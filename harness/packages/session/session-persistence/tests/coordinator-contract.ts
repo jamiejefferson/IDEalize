@@ -15,6 +15,7 @@ import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionPersistenceLiveError } from '@deepseek-ai/dsh-session-persistence'
 import { meta, oneTurnLog, appendLog } from './contract.ts'
 
 /**
@@ -236,6 +237,70 @@ export function runCoordinatorContract(name: string, makeFixture: () => Promise<
         const loaded = await ctx.sessionPersistence.load(SessionId('live'))
         expect(loaded.events).toHaveLength(6)
         expect(loaded.meta.cwd).toBe(WORK)
+      } finally {
+        await fiber.dispose()
+        await fix.cleanup()
+      }
+    })
+
+    // --- delete: the one operation that removes committed events ---
+
+    it('erases a stored session and leaves every other session whole', async () => {
+      const fix = await makeFixture()
+      const { ctx, fiber } = await freshCtx(fix)
+      try {
+        const gone = meta('erase-me', WORK)
+        const kept = meta('keep-me', WORK)
+        for (const header of [gone, kept]) {
+          await ctx.sessionPersistence.create(header)
+          await ctx.sessionPersistence.append(header.id, oneTurnLog())
+        }
+        // A cached inspection must not outlive the log it was read from.
+        await ctx.sessionPersistence.inspect(gone.id)
+
+        expect(await ctx.sessionPersistence.delete(gone.id)).toBe(true)
+        expect((await ctx.sessionPersistence.list()).map(header => header.id)).toEqual([kept.id])
+        await expect(ctx.sessionPersistence.inspect(gone.id)).rejects.toThrow()
+        expect((await ctx.sessionPersistence.load(kept.id)).events).toHaveLength(6)
+
+        // Absent ids resolve false, so a retry after a partial failure is safe.
+        expect(await ctx.sessionPersistence.delete(gone.id)).toBe(false)
+        expect(await ctx.sessionPersistence.delete(SessionId('never-stored'))).toBe(false)
+
+        // The id is free again: nothing in memory still claims the erased log.
+        await ctx.sessionPersistence.create(gone)
+        await ctx.sessionPersistence.append(gone.id, oneTurnLog())
+        expect((await ctx.sessionPersistence.load(gone.id)).events).toHaveLength(6)
+      } finally {
+        await fiber.dispose()
+        await fix.cleanup()
+      }
+    })
+
+    it('refuses to erase a live session, then erases it once the session is disposed', async () => {
+      const fix = await makeFixture()
+      const { ctx, fiber } = await freshCtx(fix)
+      try {
+        let session!: Session
+        const sessionFiber = await ctx.plugin(Object.assign((inner: Context) => {
+          session = inner.sessions.create(SessionId('live-delete'), { meta: { cwd: WORK } })
+        }, { inject: ['sessions'] }))
+        send(session, oneTurnLog())
+        await ctx.sessions.flush(session)
+
+        const refusal = ctx.sessionPersistence.delete(session.id)
+        await expect(refusal).rejects.toBeInstanceOf(SessionPersistenceLiveError)
+        await expect(refusal).rejects.toThrow(/the session is live/)
+        expect((await ctx.sessionPersistence.list()).map(header => header.id)).toContain(session.id)
+
+        // An event still buffered at disposal drains before the erase runs, so
+        // the retiring lifecycle cannot write the log back afterwards.
+        session.append('turn/start', { turn: 2 })
+        session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+        await sessionFiber.dispose()
+        expect(await ctx.sessionPersistence.delete(session.id)).toBe(true)
+        expect((await ctx.sessionPersistence.list()).map(header => header.id)).not.toContain(session.id)
+        expect(await ctx.sessionPersistence.delete(session.id)).toBe(false)
       } finally {
         await fiber.dispose()
         await fix.cleanup()

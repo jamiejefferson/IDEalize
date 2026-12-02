@@ -702,7 +702,7 @@ export function currentProjectRoots(roots: RootEntry[], cwd: string | undefined)
 
 export function FilesPanel({
   canReveal, canTrash, canOpenExternal, currentCwd, pickDirectory, onOpenFile, onAddToChat, onIdealize,
-  reveal, onRevealDone, externalReload, t,
+  reveal, onRevealDone, externalReload, archived, t,
 }: {
   canReveal: boolean
   /** Offer Move to Trash on rows (macOS only: the Finder does the moving). */
@@ -725,12 +725,19 @@ export function FilesPanel({
   onRevealDone: () => void
   /** Bumped by the bar when an artefact lands; every loaded folder is listed again. */
   externalReload: number
+  /**
+   * The archived chats of the current project, or of every folder: a third
+   * view beside Project files and Documentation. Absent, the view is not offered.
+   */
+  archived?: ((scope: 'project' | 'all') => React.ReactNode) | undefined
   t: BarTranslate
 }) {
   const [tabs, setTabs] = useState<AliasTab[] | 'error' | undefined>(undefined)
   const [projectDocs, setProjectDocs] = useState<ProjectDocsEntry[]>([])
   const [scope, setScope] = useState<Scope>('project')
   const [kind, setKind] = useState<Kind>('files')
+  /** Archived chats stand in for the folder tree while this is set. */
+  const [archivedShown, setArchivedShown] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [browseRoot, setBrowseRoot] = useState<RootEntry | undefined>(undefined)
   const [browseOpen, setBrowseOpen] = useState(false)
@@ -826,6 +833,7 @@ export function FilesPanel({
       onRevealDone()
       return
     }
+    setArchivedShown(false)
     setScope(owner.scope)
     setKind(owner.kind)
     const dir = dirName(reveal.path)
@@ -1127,7 +1135,8 @@ export function FilesPanel({
   // The folder is one project's to choose: with several projects in view
   // (no chat open) the documentation view lists what they have and offers no choice.
   const docsEntry = activeView === 'projectDocs' && docsEntries.length === 1 ? docsEntries[0] : undefined
-  const selectView = (nextScope: Scope, nextKind: Kind): void => {
+  const selectView = (nextScope: Scope, nextKind: Kind, keepArchived = false): void => {
+    if (!keepArchived) setArchivedShown(false)
     setScope(nextScope)
     setKind(nextKind)
     setTarget(rootsOfView(viewOf(nextScope, nextKind))[0])
@@ -1198,8 +1207,9 @@ export function FilesPanel({
     )
   }
 
-  return (
-    <div className={css.split}>
+  // The two tab rows head both bodies: the folder tree, and the archived chats that stand in for it.
+  const header = (
+    <>
       <div className={css.tabs} role="tablist" aria-label={t('files.tabs')}>
         {SCOPES.filter(entry => tabs.some(tab => tab.id === entry.tab)).map(entry => (
           <button
@@ -1209,7 +1219,7 @@ export function FilesPanel({
             className={css.tab}
             data-tab={entry.tab}
             aria-selected={entry.scope === scope}
-            onClick={() => { selectView(entry.scope, kind) }}
+            onClick={() => { selectView(entry.scope, kind, entry.scope !== 'skills') }}
           >
             {t(entry.label)}
             {(entry.scope === 'skills' ? viewDead('skills') : viewDead(viewOf(entry.scope, 'files')) || viewDead(viewOf(entry.scope, 'docs'))) && (
@@ -1227,7 +1237,7 @@ export function FilesPanel({
               role="tab"
               className={css.kind}
               data-kind={option}
-              aria-selected={option === kind}
+              aria-selected={!archivedShown && option === kind}
               onClick={() => { selectView(scope, option) }}
             >
               {t(KIND_LABELS[scope][option])}
@@ -1236,8 +1246,34 @@ export function FilesPanel({
               )}
             </button>
           ))}
+          {archived !== undefined && (
+            <button
+              type="button"
+              role="tab"
+              className={css.kind}
+              data-kind="archived"
+              aria-selected={archivedShown}
+              onClick={() => { setArchivedShown(true) }}
+            >
+              {t(scope === 'project' ? 'files.kind.archivedChats' : 'files.kind.allArchivedChats')}
+            </button>
+          )}
         </div>
       )}
+    </>
+  )
+  if (archivedShown && archived !== undefined && scope !== 'skills') {
+    return (
+      <div className={css.split}>
+        {header}
+        <div className={css.tree}>{archived(scope)}</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className={css.split}>
+      {header}
       <div className={css.toolbar}>
         <span className={css.toolbarTarget}>{target?.name ?? ''}</span>
         <Tooltip label={t('files.newFile')} delayMs={400}>

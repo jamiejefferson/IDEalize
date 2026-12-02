@@ -10,16 +10,19 @@ import clsx from 'clsx'
 import {
   HoverCard, IconArchiveOutline20, IconBranchOutline16, IconEditOutline16,
   IconEllipsisOutline16, IconFolderClose16, IconPlusOutline16,
-  IconTrashOutline16, IconTriangleRightFill14, Menu, StateDot,
+  IconTriangleRightFill14, Menu, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { WorkspaceId } from '@deepseek-ai/dsh-client-runtime/client'
-import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
+import type { GroupActivity, GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import { POWELL_KEY, relativeTime } from '../tree.ts'
 import { SpaceGlyph } from './SpaceGlyph.tsx'
 import { ProjectSlot } from './ProjectLook.tsx'
 import css from './Rows.module.css'
+
+/** The glyph a folded project shows for each state: the same marks its chat rows use. */
+const ACTIVITY_GLYPH: Record<GroupActivity, StateDotState> = { waiting: 'warning', running: 'ongoing', finished: 'done' }
 
 /** The standard locale seat, prop-passed from the browser root. */
 type RowTranslate = WorkspaceBrowserProps['t']
@@ -135,7 +138,7 @@ export function ProjectRowItem({ group, onToggle, onCreate, actions, archiveAll,
     ? [
       { id: 'rename', label: t('rename'), icon: <IconEditOutline16 /> },
       ...actions?.look === undefined ? [] : [{ id: 'look', label: t('look.menu'), icon: <IconFolderClose16 /> }],
-      { id: 'delete', label: t('delete.workspace'), icon: <IconTrashOutline16 /> },
+      { id: 'delete', label: t('delete.workspace'), icon: <IconArchiveOutline20 size={16} /> },
     ]
     : [{
       id: 'archiveAll',
@@ -168,6 +171,13 @@ export function ProjectRowItem({ group, onToggle, onCreate, actions, archiveAll,
       <span className={css.projectText}>
         <span className={css.title}>{label}</span>
       </span>
+      {/* A folded project hides its chats' own marks, so the row carries the most pressing one. */}
+      {!row.expanded && row.activity !== undefined && (
+        <span className={css.projectActivity} data-project-activity={row.activity} title={t(`project.activity.${row.activity}`)}>
+          <StatusGlyph state={ACTIVITY_GLYPH[row.activity]} />
+          <span className={css.visuallyHidden}>{t(`project.activity.${row.activity}`)}</span>
+        </span>
+      )}
       <span className={css.rowActions}>
         {(actions !== undefined || archiveAll !== undefined) && (
           <Menu

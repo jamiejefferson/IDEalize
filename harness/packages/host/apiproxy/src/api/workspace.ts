@@ -106,4 +106,28 @@ export interface WorkspaceApi {
    */
   archiveSession(request: RpcRequest<{ sessionId: SessionId }>):
   Promise<RpcResponse<{ archivedSessionIds: SessionId[] }>>
+
+  /**
+   * Removes one session from the registry-global archive set, so grouping
+   * surfaces show it again in the workspace slot it kept. Idempotent: an id
+   * that is not archived succeeds without a write or a frame. Whether the
+   * session still exists is not checked. Returns the full updated set (same
+   * snapshot the changed frame carries).
+   */
+  unarchiveSession(request: RpcRequest<{ sessionId: SessionId }>):
+  Promise<RpcResponse<{ archivedSessionIds: SessionId[] }>>
+
+  /**
+   * Permanently erases one archived session: its stored log, the logs of its
+   * subagent descendants, its archive entry, and its slot in every workspace
+   * account. Nothing can restore it. An id outside the archive set fails
+   * with `session-not-archived` and nothing is touched. A session that is
+   * running a turn, being created, or loaded by an owner the host cannot
+   * unload fails with `agent-busy` and keeps its log; a loaded idle session
+   * the host created is unloaded first. Success pushes
+   * `host/session-removed` for the id besides the archive and workspace
+   * frames. Returns the full updated archive set.
+   */
+  deleteSession(request: RpcRequest<{ sessionId: SessionId }>):
+  Promise<RpcResponse<{ archivedSessionIds: SessionId[] }>>
 }

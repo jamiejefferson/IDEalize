@@ -71,6 +71,7 @@ import { viewsInBar } from './chat-viewer.ts'
 import { MinimodeButton } from './MinimodeButton.tsx'
 import { PauseControl, type PauseControlInjected } from './PauseControl.tsx'
 import { PauseStore, type PauseAction } from './pause-store.ts'
+import type { ArchivedChat } from './archived-chats.ts'
 import { DrawerPanel, type AppearanceHost, type DrawerPanelInjected, type TerminalHost } from './DrawerPanel.tsx'
 import { FILE_DRAG_TYPE } from './FilesPanel.tsx'
 import { joinHostPath } from './host-path.ts'
@@ -1140,6 +1141,32 @@ export function apply(ctx: ClientContext): void {
     }),
   }, StudioCard))
 
+  /**
+   * Bring a chat back from the archived list and open it. A chat whose folder
+   * is not a project gets the folder opened as one first, and the host then
+   * lists the chat under it; an archived chat leaves the archive list.
+   * @param chat - the row to restore.
+   */
+  const restoreChat = async (chat: ArchivedChat): Promise<void> => {
+    if (chat.folder === undefined) throw new Error('this chat has no folder to return to')
+    const projects = workspacesFace.list.getSnapshot().items
+    if (!projects.some(item => item.path === chat.folder || item.sessionIds.includes(chat.id as SessionId))) {
+      await workspacesFace.create({ path: chat.folder })
+    }
+    if (chat.archived) await workspacesFace.unarchiveSession(chat.id as SessionId)
+    sessionsFace.open(chat.id as SessionId)
+  }
+
+  /**
+   * Erase a chat from the archived list for good. The host deletes archived
+   * chats only, so a chat put away by closing its project is archived first.
+   * @param chat - the row to erase.
+   */
+  const deleteChat = async (chat: ArchivedChat): Promise<void> => {
+    if (!chat.archived) await workspacesFace.archiveSession(chat.id as SessionId)
+    await workspacesFace.deleteSession(chat.id as SessionId)
+  }
+
   const drawerInjected = (): DrawerPanelInjected => ({
     hooks: { barView },
     closePanel,
@@ -1148,6 +1175,9 @@ export function apply(ctx: ClientContext): void {
     currentCwd,
     pickDirectory: () => workspacesFace.pickDirectory(),
     idealize: (path: string) => { void openFolder(path) },
+    projectRoot,
+    restoreChat,
+    deleteChat,
     modelsHost: modelsHost(),
     clearBrainsRequest,
     trajectoryHost: trajectoryHost(),

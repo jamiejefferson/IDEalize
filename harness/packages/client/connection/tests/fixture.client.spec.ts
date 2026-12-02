@@ -654,6 +654,60 @@ describe('createFixtureApi', () => {
     expect(titleFrames[0]).toMatchObject({ seq: acceptedSeq })
   })
 
+  it('workspace.unarchiveSession and deleteSession mirror the host: gate on the archive, then drop the id everywhere', async () => {
+    const api = createFixtureApi()
+    const archived = async (): Promise<SessionId[]> => {
+      const listed = await api.workspace.list(req({}))
+      if (!listed.result.ok) throw new Error('list failed')
+      return listed.result.value.archivedSessionIds
+    }
+    const frames: HostFrame[] = []
+    const abort = new AbortController()
+    void (async () => {
+      for await (const envelope of api.events.host(req({}), abort.signal)) frames.push(envelope.payload)
+    })().catch(() => {})
+
+    // Unarchive is idempotent and needs no known session.
+    expect((await api.workspace.unarchiveSession(req({ sessionId: sid('fx-ghost') }))).result)
+      .toEqual({ ok: true, value: { archivedSessionIds: [] } })
+    await api.workspace.archiveSession(req({ sessionId: sid('fx-gamma') }))
+    await api.workspace.archiveSession(req({ sessionId: sid('fx-beta') }))
+    expect((await api.workspace.unarchiveSession(req({ sessionId: sid('fx-gamma') }))).result)
+      .toEqual({ ok: true, value: { archivedSessionIds: ['fx-beta'] } })
+
+    // Delete refuses anything outside the archive set and touches nothing.
+    const refused = await api.workspace.deleteSession(req({ sessionId: sid('fx-gamma') }))
+    expect(refused.result).toMatchObject({ ok: false, error: { code: 'session-not-archived', details: { sessionId: 'fx-gamma' } } })
+    const before = await api.sessions.list(req({}))
+    if (!before.result.ok) throw new Error('list failed')
+    expect(before.result.value.items.map(item => item.sessionId)).toContain('fx-gamma')
+
+    // A running session is refused even when archived.
+    await api.workspace.archiveSession(req({ sessionId: sid('fx-alpha') }))
+    expect((await api.workspace.deleteSession(req({ sessionId: sid('fx-alpha') }))).result)
+      .toMatchObject({ ok: false, error: { code: 'agent-busy' } })
+    expect(await archived()).toEqual(['fx-beta', 'fx-alpha'])
+
+    expect((await api.workspace.deleteSession(req({ sessionId: sid('fx-beta') }))).result)
+      .toEqual({ ok: true, value: { archivedSessionIds: ['fx-alpha'] } })
+    const after = await api.sessions.list(req({}))
+    const workspaces = await api.workspace.list(req({}))
+    if (!after.result.ok || !workspaces.result.ok) throw new Error('list failed')
+    expect(after.result.value.items.map(item => item.sessionId)).not.toContain('fx-beta')
+    expect(workspaces.result.value.items.flatMap(item => item.sessionIds)).not.toContain('fx-beta')
+    // Earlier archive frames precede these; the delete's own three come last.
+    await vi.waitFor(() => {
+      expect(frames.slice(-3).map(frame => frame.type)).toEqual([
+        'host/workspace-changed', 'host/archived-sessions-changed', 'host/session-removed',
+      ])
+    })
+    expect(frames.slice(-2)).toEqual([
+      { type: 'host/archived-sessions-changed', archivedSessionIds: ['fx-alpha'] },
+      { type: 'host/session-removed', sessionId: 'fx-beta' },
+    ])
+    abort.abort()
+  })
+
   it('workspace.insertSessionBefore moves, appends, no-ops, and rejects invalid ids', async () => {
     const api = createFixtureApi()
     const wsid = 'fx-ws-fixture' as WorkspaceId

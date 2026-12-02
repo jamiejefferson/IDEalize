@@ -9,11 +9,14 @@ import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import type { DomainChanged } from '@deepseek-ai/dsh-storage-domain'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
+import { SessionPersistenceLiveError } from '@deepseek-ai/dsh-session-persistence'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import WorkspaceRegistry, {
   WorkspaceId,
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
+  WorkspaceSessionLiveError,
+  WorkspaceSessionNotArchivedError,
 } from '../src/index.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from '../src/index.ts'
 
@@ -48,7 +51,13 @@ async function harness(options: HarnessOptions = {}) {
   const list = vi.fn(async () => listed)
   const load = vi.fn(() => { throw new Error('event bodies must not be loaded') })
   const inspect = vi.fn(() => { throw new Error('event bodies must not be inspected') })
-  ctx.provide('sessionPersistence', { list, load, inspect } as never)
+  // Erasing drops the header from later listings, as a real backend does.
+  const erase = vi.fn(async (id: SessionId) => {
+    const before = listed.length
+    listed = listed.filter(meta => meta.id !== id)
+    return listed.length < before
+  })
+  ctx.provide('sessionPersistence', { list, load, inspect, delete: erase } as never)
 
   if (options.sessionStore === true) {
     await ctx.plugin(SessionStore)
@@ -75,6 +84,7 @@ async function harness(options: HarnessOptions = {}) {
     list,
     load,
     inspect,
+    erase,
     setSessions: (headers: SessionHeader[]) => { listed = headers },
   }
 }
@@ -981,5 +991,185 @@ describe('registry-global session archive', () => {
     )
     const upgraded = await harness({ pool: legacy })
     expect(upgraded.registry.archivedSessionIds).toEqual([])
+  })
+})
+
+describe('unarchiving a session', () => {
+  it('shrinks the set durably, keeps the remaining order, and skips an id that is not archived', async () => {
+    const dir = await makeDir('unarchive-home')
+    const result = await harness({
+      sessions: [header('a', dir, 100), header('b', dir, 200), header('c', dir, 300)],
+    })
+    const workspace = result.registry.list()[0]!
+    for (const id of ['a', 'b', 'c']) await result.registry.archiveSession(SessionId(id))
+
+    await result.registry.unarchiveSession(SessionId('b'))
+    expect(result.registry.archivedSessionIds).toEqual(['a', 'c'])
+    expect(storedState(result.pool).archivedSessionIds).toEqual(['a', 'c'])
+    // The account never lost the id, so the session is back where it was.
+    expect(workspace.sessionIds).toEqual(['c', 'b', 'a'])
+    const writes = result.changes.filter(change => change.table === '').length
+
+    await result.registry.unarchiveSession(SessionId('b'))
+    // No session-known check either: an id the store never held is a no-op.
+    await result.registry.unarchiveSession(SessionId('ghost'))
+    expect(result.registry.archivedSessionIds).toEqual(['a', 'c'])
+    expect(result.changes.filter(change => change.table === '').length).toBe(writes)
+    expect(result.erase).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleting an archived session', () => {
+  it('refuses a session that is not archived and erases nothing', async () => {
+    const dir = await makeDir('delete-guard')
+    const result = await harness({ sessions: [header('open', dir, 100), header('parked', dir, 200)] })
+    const workspace = result.registry.list()[0]!
+    await result.registry.archiveSession(SessionId('parked'))
+    result.list.mockClear()
+
+    const refusal = result.registry.deleteSession(SessionId('open'))
+    await expect(refusal).rejects.toBeInstanceOf(WorkspaceSessionNotArchivedError)
+    await expect(refusal).rejects.toThrow(/only an archived session can be deleted/)
+    await expect(result.registry.deleteSession(SessionId('ghost')))
+      .rejects.toBeInstanceOf(WorkspaceSessionNotArchivedError)
+    // The gate comes before every read and write: the store was not even listed.
+    expect(result.erase).not.toHaveBeenCalled()
+    expect(result.list).not.toHaveBeenCalled()
+    expect(workspace.sessionIds).toEqual(['parked', 'open'])
+    expect(storedRecord(result.pool, workspace.id).sessionIds).toEqual(['parked', 'open'])
+    expect(storedState(result.pool).archivedSessionIds).toEqual(['parked'])
+  })
+
+  it('erases the log, then drops the id from the archive set and every workspace account', async () => {
+    const dir = await makeDir('delete-home')
+    const other = await makeDir('delete-other')
+    const result = await harness({
+      sessions: [header('kept', dir, 100), header('gone', dir, 200), header('elsewhere', other, 300)],
+    })
+    const workspace = result.registry.list().find(candidate => candidate.path === dir)!
+    const untouched = result.registry.list().find(candidate => candidate.path === other)!
+    await result.registry.archiveSession(SessionId('kept'))
+    await result.registry.archiveSession(SessionId('gone'))
+
+    await result.registry.deleteSession(SessionId('gone'))
+    expect(result.erase.mock.calls).toEqual([['gone']])
+    expect(result.registry.archivedSessionIds).toEqual(['kept'])
+    expect(storedState(result.pool).archivedSessionIds).toEqual(['kept'])
+    expect(workspace.sessionIds).toEqual(['kept'])
+    expect(storedRecord(result.pool, workspace.id).sessionIds).toEqual(['kept'])
+    expect(untouched.sessionIds).toEqual(['elsewhere'])
+    for (const candidate of result.registry.list()) expect(candidate.sessionIds).not.toContain('gone')
+
+    // The id is no longer archived, so a second delete is refused, not repeated.
+    await expect(result.registry.deleteSession(SessionId('gone')))
+      .rejects.toBeInstanceOf(WorkspaceSessionNotArchivedError)
+    // Nor is it known: the header index forgot it along with the log.
+    await expect(result.registry.archiveSession(SessionId('gone')))
+      .rejects.toThrow(/cannot archive session 'gone'/)
+    expect(result.erase).toHaveBeenCalledTimes(1)
+  })
+
+  it('erases subagent descendants before the session and leaves its forks alone', async () => {
+    const dir = await makeDir('delete-lineage')
+    const child = { ...header('child', dir, 210), parentSession: SessionId('root'), origin: 'subagent' as const }
+    const grandchild = { ...header('grandchild', dir, 220), parentSession: SessionId('child'), origin: 'subagent' as const }
+    // A fork names its source as parentSession too, but it is its own chat.
+    const fork = { ...header('fork', dir, 230), parentSession: SessionId('root') }
+    const forkChild = { ...header('fork-child', dir, 240), parentSession: SessionId('fork'), origin: 'subagent' as const }
+    const result = await harness({
+      sessions: [header('root', dir, 200), child, grandchild, fork, forkChild],
+    })
+    const workspace = result.registry.list()[0]!
+    await result.registry.archiveSession(SessionId('root'))
+
+    await result.registry.deleteSession(SessionId('root'))
+    expect(result.erase.mock.calls).toEqual([['grandchild'], ['child'], ['root']])
+    // The fork and its own subagent survive; the erased lineage is gone
+    // from the account the first-start bootstrap had written it into.
+    expect(workspace.sessionIds).toEqual(['fork-child', 'fork'])
+    expect(storedRecord(result.pool, workspace.id).sessionIds).toEqual(['fork-child', 'fork'])
+    expect(result.registry.archivedSessionIds).toEqual([])
+  })
+
+  it('refuses a loaded session, or one whose subagent is loaded, before erasing anything', async () => {
+    const dir = await makeDir('delete-live')
+    const child = { ...header('child', dir, 210), parentSession: SessionId('parent'), origin: 'subagent' as const }
+    const result = await harness({
+      sessions: [header('loaded', dir, 100), header('parent', dir, 200), child],
+      liveSessions: [header('loaded', dir, 100), child],
+    })
+    await result.registry.archiveSession(SessionId('loaded'))
+    await result.registry.archiveSession(SessionId('parent'))
+
+    await expect(result.registry.deleteSession(SessionId('loaded')))
+      .rejects.toBeInstanceOf(WorkspaceSessionLiveError)
+    await expect(result.registry.deleteSession(SessionId('parent')))
+      .rejects.toThrow(/its subagent session 'child' is loaded/)
+    expect(result.erase).not.toHaveBeenCalled()
+    expect(result.registry.archivedSessionIds).toEqual(['loaded', 'parent'])
+  })
+
+  it('keeps the session archived and accounted when the store refuses or fails the erase', async () => {
+    const dir = await makeDir('delete-store-fault')
+    const result = await harness({ sessions: [header('stuck', dir, 100)] })
+    const workspace = result.registry.list()[0]!
+    await result.registry.archiveSession(SessionId('stuck'))
+
+    result.erase.mockRejectedValueOnce(new SessionPersistenceLiveError(SessionId('stuck'), 'a resume in flight holds its log'))
+    await expect(result.registry.deleteSession(SessionId('stuck')))
+      .rejects.toBeInstanceOf(WorkspaceSessionLiveError)
+    result.erase.mockRejectedValueOnce(new Error('disk refused the remove'))
+    await expect(result.registry.deleteSession(SessionId('stuck')))
+      .rejects.toThrow(/disk refused the remove/)
+    expect(result.registry.archivedSessionIds).toEqual(['stuck'])
+    expect(workspace.sessionIds).toEqual(['stuck'])
+    expect(storedRecord(result.pool, workspace.id).sessionIds).toEqual(['stuck'])
+
+    // Still archived, so the same call finishes once the store cooperates.
+    await result.registry.deleteSession(SessionId('stuck'))
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(workspace.sessionIds).toEqual([])
+  })
+
+  it('says the log is gone when the registry write fails after the erase, and finishes on a retry', async () => {
+    const dir = await makeDir('delete-registry-fault')
+    const pool = new MemoryMediaPool()
+    const inner = new MemoryStorageBackend(pool)
+    let failGlobal = false
+    const backend: StorageBackend = {
+      kv: {
+        open: async (descriptor) => {
+          const unit = await inner.kv.open(descriptor)
+          return {
+            loadAll: () => unit.loadAll(),
+            putRecord: (table, key, value) => unit.putRecord(table, key, value),
+            deleteRecord: (table, key) => unit.deleteRecord(table, key),
+            setGlobal: async (value) => {
+              if (failGlobal) throw new Error('selected archive-set write failure')
+              await unit.setGlobal(value)
+            },
+            close: () => unit.close(),
+          }
+        },
+      },
+      close: () => inner.close(),
+    }
+    const result = await harness({ pool, backend, sessions: [header('half', dir, 100)] })
+    const workspace = result.registry.list()[0]!
+    await result.registry.archiveSession(SessionId('half'))
+
+    failGlobal = true
+    await expect(result.registry.deleteSession(SessionId('half')))
+      .rejects.toThrow(/session 'half' was erased, but the workspace registry still references it/)
+    // The log is gone and no surface lists the session; only the archive
+    // entry is stale, which is what lets the retry through the gate.
+    expect(result.erase.mock.calls).toEqual([['half']])
+    expect(workspace.sessionIds).toEqual([])
+    expect(result.registry.archivedSessionIds).toEqual(['half'])
+
+    failGlobal = false
+    await result.registry.deleteSession(SessionId('half'))
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(storedState(result.pool).archivedSessionIds).toEqual([])
   })
 })

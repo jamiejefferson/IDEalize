@@ -10,7 +10,7 @@ import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-session-persistence'
+import { SessionPersistenceLiveError } from '@deepseek-ai/dsh-session-persistence'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { WorkspaceEntity } from './entity.ts'
 import type { WorkspaceEntityHost } from './entity.ts'
@@ -49,6 +49,39 @@ export class WorkspaceUnknownSessionError extends Error {
   constructor(readonly sessionId: SessionId) {
     super(`cannot archive session '${sessionId}': live sessions and session persistence hold no such session`)
     this.name = 'WorkspaceUnknownSessionError'
+  }
+}
+
+/**
+ * A deleteSession request named a session outside the archive set. Erasing is
+ * permanent, so the archive is the one gate: a chat must be archived first,
+ * and nothing is read, unloaded, or removed for one that is not.
+ */
+export class WorkspaceSessionNotArchivedError extends Error {
+  /**
+   * @param sessionId - The session that is not archived.
+   */
+  constructor(readonly sessionId: SessionId) {
+    super(`cannot delete session '${sessionId}': only an archived session can be deleted`)
+    this.name = 'WorkspaceSessionNotArchivedError'
+  }
+}
+
+/**
+ * A deleteSession request named a session that is loaded, or whose subagent
+ * child is. Its owner would keep writing to an erased log, so nothing is
+ * removed; the caller that owns the session unloads it and asks again.
+ */
+export class WorkspaceSessionLiveError extends Error {
+  /**
+   * @param sessionId - The session whose deletion was requested.
+   * @param liveSessionId - The loaded session that blocked it: the same id, or one of its subagent children.
+   */
+  constructor(readonly sessionId: SessionId, readonly liveSessionId: SessionId) {
+    super(liveSessionId === sessionId
+      ? `cannot delete session '${sessionId}': it is loaded`
+      : `cannot delete session '${sessionId}': its subagent session '${liveSessionId}' is loaded`)
+    this.name = 'WorkspaceSessionLiveError'
   }
 }
 
@@ -252,6 +285,101 @@ export class WorkspaceRegistry extends Service {
       }
       const state = this.requireState()
       await this.setState({ ...state, archivedSessionIds: [...state.archivedSessionIds, sessionId] })
+    })
+  }
+
+  /**
+   * Take one session out of the archive set durably, so grouping surfaces
+   * show it again in the `sessionIds` slot it kept. An id that is not
+   * archived resolves without writing; whether the session still exists is
+   * not checked, because removing a stale id is always safe.
+   * @param sessionId - The session to unarchive.
+   * @returns resolution after durability.
+   */
+  unarchiveSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      // Same chain-slot reasoning as archiveSession: no other registry write
+      // can land between this membership check and the write.
+      const state = this.requireState()
+      if (!state.archivedSessionIds.includes(sessionId)) return
+      await this.setState({
+        ...state,
+        archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+      })
+    })
+  }
+
+  /**
+   * Permanently erase one archived session: its stored log, the logs of its
+   * subagent descendants, and every registry reference to them. The archive
+   * set is the gate — an id outside it rejects before anything is read or
+   * removed. A loaded session, or a loaded subagent descendant, rejects too.
+   *
+   * The logs go first, descendants before the session itself, and the
+   * registry is cleaned only after all of them are gone. A failed erase
+   * therefore leaves the session archived with its own log intact, and a
+   * failed cleanup leaves only a stale archived id that no surface can open;
+   * either way the id stays archived, so calling again finishes the job.
+   * @param sessionId - The archived session to erase.
+   * @returns resolution after the logs are erased and the registry is durable.
+   * @throws when the id is not archived ({@link WorkspaceSessionNotArchivedError}),
+   *   or when the session or a subagent descendant is loaded ({@link WorkspaceSessionLiveError}).
+   */
+  deleteSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      if (!this.requireState().archivedSessionIds.includes(sessionId)) {
+        throw new WorkspaceSessionNotArchivedError(sessionId)
+      }
+      // A fresh listing, not the header index: a subagent child created since
+      // the last refresh must not be left behind as an unreachable log.
+      const stored = await this.ctx.sessionPersistence.list()
+      const targets = [...subagentDescendants(sessionId, stored), sessionId]
+      const sessions = this.ctx.get('sessions')
+      for (const id of targets) {
+        if (sessions?.get(id) !== undefined) throw new WorkspaceSessionLiveError(sessionId, id)
+      }
+      for (const id of targets) {
+        try {
+          await this.ctx.sessionPersistence.delete(id)
+        } catch (error) {
+          // The store's own refusal covers what the check above cannot see:
+          // a session that became live, or began resuming, in between.
+          if (error instanceof SessionPersistenceLiveError) throw new WorkspaceSessionLiveError(sessionId, id)
+          throw error
+        }
+        this.headers.delete(id)
+        this.sessionPaths.delete(id)
+        this.invalidSessionPaths.delete(id)
+      }
+      try {
+        await this.forgetSessions(new Set(targets))
+      } catch (error) {
+        throw new Error(
+          `session '${sessionId}' was erased, but the workspace registry still references it: `
+          + 'delete it again to finish',
+          { cause: error },
+        )
+      }
+    })
+  }
+
+  /**
+   * Drop erased sessions from every stored account, then from the archive
+   * set. Accounts go first so the archive entry — the only thing that lets a
+   * retry through the deleteSession gate — is the last reference removed.
+   */
+  private async forgetSessions(ids: ReadonlySet<SessionId>): Promise<void> {
+    const table = this.requireTable()
+    for (const entity of this.entities.values()) {
+      for (const id of table.get(entity.id)?.sessionIds ?? []) {
+        if (ids.has(id)) await entity.detachSession(id)
+      }
+    }
+    const state = this.requireState()
+    if (!state.archivedSessionIds.some(id => ids.has(id))) return
+    await this.setState({
+      ...state,
+      archivedSessionIds: state.archivedSessionIds.filter(id => !ids.has(id)),
     })
   }
 
@@ -669,6 +797,32 @@ export class WorkspaceRegistry extends Service {
     this.operationTail = result.then(() => {}, () => {})
     return result
   }
+}
+
+/**
+ * The stored subagent sessions spawned, directly or through other subagents,
+ * by one session. Only `origin: 'subagent'` links are followed: a fork also
+ * names its source as `parentSession`, and a fork is the person's own chat.
+ * @param rootId - The session whose subagent lineage is wanted.
+ * @param headers - Every stored session header.
+ * @returns descendant ids, deepest generation first.
+ */
+function subagentDescendants(rootId: SessionId, headers: readonly SessionHeader[]): SessionId[] {
+  const found: SessionId[] = []
+  let generation = new Set<SessionId>([rootId])
+  while (generation.size > 0) {
+    const next = new Set<SessionId>()
+    for (const header of headers) {
+      if (header.origin !== 'subagent' || header.parentSession === undefined) continue
+      // The membership test on `found` stops a malformed parent cycle from looping.
+      if (generation.has(header.parentSession) && header.id !== rootId && !found.includes(header.id)) {
+        next.add(header.id)
+      }
+    }
+    found.push(...next)
+    generation = next
+  }
+  return found.reverse()
 }
 
 const sameSessionIds = (left: readonly SessionId[], right: readonly SessionId[]): boolean =>

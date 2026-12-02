@@ -24,9 +24,8 @@ const workspace = (id: string, sessionIds: string[], title = id): WorkspaceView 
   workspaceId: wid(id), path: `/projects/${id}`, title,
   sessionIds: sessionIds.map(sid), createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
 })
-const view = (collapsedGroups: readonly string[] = [], ungroupedOrder?: readonly string[]) => ({
+const view = (collapsedGroups: readonly string[] = []) => ({
   collapsedGroups,
-  ...(ungroupedOrder === undefined ? {} : { ungroupedOrder }),
 })
 const noArchive: readonly SessionId[] = []
 const archived = (...ids: string[]): readonly SessionId[] => ids.map(sid)
@@ -78,24 +77,14 @@ describe('deriveGroups', () => {
     expect(deriveFlat(sessions, noArchive)[0]).toMatchObject({ pendingInteraction: 'plan-review', running: true })
   })
 
-  it('puts only real unaccounted Sessions in the trailing Ungrouped group', () => {
-    const sessions = list(summary('owned', 1, '/projects/first'), summary('loose', 9, '/other'))
+  it('lists no chat whose folder is not a project, except the one on screen', () => {
+    const sessions = list(summary('owned', 1, '/projects/first'), summary('loose', 9, '/other'), summary('open', 8, '/elsewhere'))
     const groups = deriveGroups(sessions, [workspace('first', ['owned'])], noArchive, view())
-    expect(groups.map(group => group.key)).toEqual(['first', UNGROUPED_KEY])
-    expect(groups[1]!.sessions.map(session => session.id)).toEqual([sid('loose')])
-  })
-
-  it('applies stored Ungrouped order and appends new loose Sessions by recency', () => {
-    const sessions = list(summary('one', 3), summary('two', 2), summary('new', 4))
-    const groups = deriveGroups(
-      sessions,
-      [],
-      noArchive,
-      view([], ['two', 'stale', 'two']),
-    )
-    expect(groups[0]!.sessions.map(session => session.id)).toEqual([
-      sid('two'), sid('new'), sid('one'),
-    ])
+    // Chats from closed folders are found under the Files pane's archived chats.
+    expect(groups.map(group => group.key)).toEqual(['first'])
+    const current = deriveGroups({ ...sessions, current: sid('open') }, [workspace('first', ['owned'])], noArchive, view())
+    expect(current.map(group => group.key)).toEqual(['first', UNGROUPED_KEY])
+    expect(current[1]!.sessions.map(session => session.id)).toEqual([sid('open')])
   })
 
   it('shows only the current blank session in its Workspace count and tree', () => {
@@ -207,7 +196,7 @@ describe('deriveGroups', () => {
     ).items[0]).toMatchObject({ id: parent.id, runningSubagentCount: 2 })
   })
 
-  it('ignores fork lineage and sorts every ungrouped session as a top-level row', () => {
+  it('ignores fork lineage and lists every session of a project as a top-level row', () => {
     const parent = summary('parent', 1)
     const oldChild = { ...summary('old-child', 10), parentId: parent.id }
     const newChild = { ...summary('new-child', 20), parentId: parent.id }
@@ -217,22 +206,16 @@ describe('deriveGroups', () => {
     const orphan = { ...summary('orphan', 3), parentId: sid('missing') }
     const cycleA = { ...summary('cycle-a', 4), parentId: sid('cycle-b') }
     const cycleB = { ...summary('cycle-b', 5), parentId: sid('cycle-a') }
+    const order = ['new-child', 'tie-a', 'tie-b', 'old-child', 'cycle-b', 'cycle-a', 'orphan', 'self', 'parent']
     const groups = deriveGroups(
       list(parent, oldChild, newChild, tieB, tieA, self, orphan, cycleA, cycleB),
-      [],
+      [workspace('first', order)],
       noArchive,
       { collapsedGroups: [] },
     )
 
     expect(groups).toHaveLength(1)
-    expect(groups[0]!.sessions.map(node => node.id)).toEqual([
-      newChild.id, tieA.id, tieB.id, oldChild.id,
-      cycleB.id, cycleA.id, orphan.id, self.id, parent.id,
-    ])
-
-    // Equal timestamps use ids as a deterministic tiebreak in either input order.
-    expect(deriveGroups(list(summary('tie-a', 1), summary('tie-b', 1)), [], noArchive, view())[0]!
-      .sessions.map(node => node.id)).toEqual([sid('tie-a'), sid('tie-b')])
+    expect(groups[0]!.sessions.map(node => node.id)).toEqual(order.map(sid))
   })
 
   it('tolerates Workspace membership arriving before its Session summary', () => {

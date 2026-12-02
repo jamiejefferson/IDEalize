@@ -375,6 +375,20 @@ abstract list(signal?: AbortSignal): Promise<SessionHeader[]>
  * @returns one header and opaque revision per materialized session without loading full logs.
  */
 abstract listSnapshots(signal?: AbortSignal): Promise<SessionPersistenceSnapshot[]>
+
+/**
+ * Permanently erase one stored session: its header, its whole event log,
+ * and anything else the backend keeps for that id alone. This is the only
+ * operation that removes committed events, so it is addressed by id like
+ * every other method and never touches another session's storage. An id
+ * with nothing stored resolves `false`, which makes a retry after a
+ * partial failure safe. A session that is live, or reserved by a resume in
+ * flight, rejects with {@link SessionPersistenceLiveError} and keeps its
+ * log: the owner would otherwise keep appending to storage that is gone.
+ * @param id - the persisted session to erase.
+ * @returns `true` when stored data was erased, `false` when none existed.
+ */
+abstract delete(id: SessionId): Promise<boolean>
 ```
 
 Types: [SessionEvent](session.md) · [SessionId](core.md)

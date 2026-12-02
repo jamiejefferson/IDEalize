@@ -1515,6 +1515,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'signal', description: 'optional cancellation for backend snapshot-listing work.' }],
         returns: 'one header and opaque revision per materialized session without loading full logs.',
       },
+      {
+        signature: 'abstract delete(id: SessionId): Promise<boolean>',
+        description: 'Permanently erase one stored session: its header, its whole event log, and anything else the backend keeps for that id alone. This is the only operation that removes committed events, so it is addressed by id like every other method and never touches another session\'s storage. An id with nothing stored resolves `false`, which makes a retry after a partial failure safe. A session that is live, or reserved by a resume in flight, rejects with SessionPersistenceLiveError and keeps its log: the owner would otherwise keep appending to storage that is gone.',
+        parameters: [{ name: 'id', description: 'the persisted session to erase.' }],
+        returns: '`true` when stored data was erased, `false` when none existed.',
+      },
     ],
   },
   {
@@ -2685,6 +2691,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Archive one session durably. The session must exist (live or in session persistence); its workspace accounting — or lack of one — is irrelevant. An already archived id resolves without writing.',
         parameters: [{ name: 'sessionId', description: 'The session to archive.' }],
         returns: 'resolution after durability.',
+      },
+      {
+        signature: 'unarchiveSession(sessionId: SessionId): Promise<void>',
+        description: 'Take one session out of the archive set durably, so grouping surfaces show it again in the `sessionIds` slot it kept. An id that is not archived resolves without writing; whether the session still exists is not checked, because removing a stale id is always safe.',
+        parameters: [{ name: 'sessionId', description: 'The session to unarchive.' }],
+        returns: 'resolution after durability.',
+      },
+      {
+        signature: 'deleteSession(sessionId: SessionId): Promise<void>',
+        description: 'Permanently erase one archived session: its stored log, the logs of its subagent descendants, and every registry reference to them. The archive set is the gate — an id outside it rejects before anything is read or removed. A loaded session, or a loaded subagent descendant, rejects too.\n\nThe logs go first, descendants before the session itself, and the registry is cleaned only after all of them are gone. A failed erase therefore leaves the session archived with its own log intact, and a failed cleanup leaves only a stale archived id that no surface can open; either way the id stays archived, so calling again finishes the job.',
+        parameters: [{ name: 'sessionId', description: 'The archived session to erase.' }],
+        returns: 'resolution after the logs are erased and the registry is durable.',
+        throws: ['when the id is not archived (WorkspaceSessionNotArchivedError), or when the session or a subagent descendant is loaded (WorkspaceSessionLiveError).'],
       },
       {
         signature: 'async resolveByPath(path: string): Promise<Workspace | undefined>',

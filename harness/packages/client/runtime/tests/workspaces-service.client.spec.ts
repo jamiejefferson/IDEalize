@@ -608,6 +608,78 @@ describe('WorkspaceRuntime', () => {
     expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-open'])
   })
 
+  it('unarchives and deletes through the host, installs each shrunk set, and throws the host message on refusal', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onWorkspaceList = () => Promise.resolve(ok({
+      items: [], archivedSessionIds: [sid('s-a'), sid('s-b'), sid('s-c')],
+    }) as never)
+    await workspaces.refresh()
+    const before = workspaces.list.getSnapshot().archivedSessionIds
+
+    // A set that only lost a member must be installed: same order, shorter.
+    api.onWorkspaceUnarchiveSession = () => Promise.resolve(ok({ archivedSessionIds: [sid('s-a'), sid('s-c')] }))
+    await expect(workspaces.unarchiveSession(sid('s-b'))).resolves.toBeUndefined()
+    expect(api.callsOf('workspace.unarchiveSession')).toEqual([{ sessionId: 's-b' }])
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-a', 's-c'])
+    expect(workspaces.list.getSnapshot().archivedSessionIds).not.toBe(before)
+
+    api.onWorkspaceDeleteSession = () => Promise.resolve(ok({ archivedSessionIds: [sid('s-c')] }))
+    await expect(workspaces.deleteSession(sid('s-a'))).resolves.toBeUndefined()
+    expect(api.callsOf('workspace.deleteSession')).toEqual([{ sessionId: 's-a' }])
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-c'])
+
+    // An idempotent echo of the same set keeps the array identity renderers compare by.
+    const settled = workspaces.list.getSnapshot().archivedSessionIds
+    api.onWorkspaceUnarchiveSession = () => Promise.resolve(ok({ archivedSessionIds: [sid('s-c')] }))
+    await workspaces.unarchiveSession(sid('s-b'))
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toBe(settled)
+
+    // A refusal surfaces the host's own words and changes nothing.
+    api.onWorkspaceDeleteSession = () => Promise.resolve(err({
+      code: 'session-not-archived',
+      message: "cannot delete session 's-open': only an archived session can be deleted",
+      details: { sessionId: sid('s-open') },
+    }))
+    await expect(workspaces.deleteSession(sid('s-open')))
+      .rejects.toThrow(/session-not-archived: cannot delete session 's-open': only an archived session can be deleted/)
+    api.onWorkspaceDeleteSession = () => Promise.resolve(err({
+      code: 'agent-busy',
+      message: 'cannot delete session "s-c": it is running a turn; stop it first',
+      details: { reason: 'it is running a turn; stop it first' },
+    }))
+    await expect(workspaces.deleteSession(sid('s-c'))).rejects.toThrow(/agent-busy: .*it is running a turn/)
+    api.onWorkspaceUnarchiveSession = () => Promise.resolve(err({ code: 'internal', message: 'disk full', details: {} }))
+    await expect(workspaces.unarchiveSession(sid('s-c'))).rejects.toThrow(/session unarchive failed: internal: disk full/)
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toBe(settled)
+  })
+
+  it('keeps a shrunk archive set from another tab when an older baseline resolves after it', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onWorkspaceList = () => Promise.resolve(ok({ items: [], archivedSessionIds: [sid('s-a'), sid('s-b')] }) as never)
+    await workspaces.refresh()
+
+    // The baseline in flight still carries both ids; the frame for another
+    // tab's delete is newer and must not be rolled back by it.
+    const gate = deferred<Awaited<ReturnType<FakeApiClient['onWorkspaceList']>>>()
+    api.onWorkspaceList = () => gate.promise
+    const hydration = workspaces.refresh()
+    workspaces.handleHostEnvelope({
+      rpcId: 'frame' as never,
+      payload: { type: 'host/archived-sessions-changed', archivedSessionIds: [sid('s-b')] },
+    } as never)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-b'])
+    gate.resolve(ok({ items: [], archivedSessionIds: [sid('s-a'), sid('s-b')] }) as never)
+    await hydration
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-b'])
+  })
+
   it('clears a current archived by a remote frame and shields the set from a stale in-flight baseline', async () => {
     const ctx = new Context()
     const api = new FakeApiClient()

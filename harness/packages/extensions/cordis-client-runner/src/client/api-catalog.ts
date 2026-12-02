@@ -363,6 +363,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Archive a session into the registry-global set (hidden from grouping surfaces; session log and accounting slot remain). Archiving the current session clears the selection into the New Session view state.',
         parameters: [{ name: 'sessionId', description: 'session to archive.' }],
       },
+      {
+        signature: 'unarchiveSession(sessionId: SessionId): Promise<void>',
+        description: 'Take a session out of the registry-global archive set; it returns to the accounting slot it kept. A session that is not archived resolves without a change.',
+        parameters: [{ name: 'sessionId', description: 'session to unarchive.' }],
+      },
+      {
+        signature: 'deleteSession(sessionId: SessionId): Promise<void>',
+        description: 'Permanently erase an archived session: its stored conversation, its subagent conversations, and its place in every list. Nothing restores it. Rejects with the host\'s message when the session is not archived or is running a turn.',
+        parameters: [{ name: 'sessionId', description: 'archived session to erase.' }],
+      },
     ],
   },
 ]

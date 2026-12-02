@@ -1,7 +1,7 @@
 import { MessageId, createUserMessage, createMessage } from '@deepseek-ai/dsh-llm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { appendFile, mkdtemp, mkdir, rm, readFile, writeFile, readdir, stat, symlink } from 'node:fs/promises'
+import { appendFile, lstat, mkdtemp, mkdir, rename, rm, readFile, writeFile, readdir, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -285,6 +285,52 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
     expect((await stat(dir)).isDirectory()).toBe(true)
     expect((await stat(rawLogPath(root, '/work', m.id))).isFile()).toBe(true)
     expect((await ctx.sessionPersistence.list()).map(h => h.id)).toContain(m.id)
+  })
+
+  it('delete removes exactly one session directory and keeps its project folder and siblings', async () => {
+    const gone = meta('delete-one', '/work')
+    const sibling = meta('delete-sibling', '/work')
+    const elsewhere = meta('delete-elsewhere', '/other')
+    for (const m of [gone, sibling, elsewhere]) {
+      await ctx.sessionPersistence.create(m)
+      await ctx.sessionPersistence.append(m.id, oneTurnLog())
+    }
+    // A session-local artifact beside the log belongs to the session and goes with it.
+    await writeFile(join(sessionDir(root, '/work', gone.id), 'notes.txt'), 'session-local')
+    const siblingBytes = await readFile(rawLogPath(root, '/work', sibling.id))
+
+    expect(await ctx.sessionPersistence.delete(gone.id)).toBe(true)
+    await expect(stat(sessionDir(root, '/work', gone.id))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readdir(projectDir(root, '/work'))).toEqual([encodeSegment(sibling.id)])
+    expect(await readFile(rawLogPath(root, '/work', sibling.id))).toEqual(siblingBytes)
+    expect((await stat(rawLogPath(root, '/other', elsewhere.id))).isFile()).toBe(true)
+    expect((await ctx.sessionPersistence.list()).map(h => h.id).sort()).toEqual([elsewhere.id, sibling.id].sort())
+
+    // Emptying a project leaves its folder: nothing above a session directory is removed.
+    expect(await ctx.sessionPersistence.delete(sibling.id)).toBe(true)
+    expect(await readdir(projectDir(root, '/work'))).toEqual([])
+    expect((await stat(root)).isDirectory()).toBe(true)
+    expect(await ctx.sessionPersistence.delete(sibling.id)).toBe(false)
+  })
+
+  it('delete refuses a session directory that resolves outside the root and removes nothing', async () => {
+    const m = meta('delete-escape', '/work')
+    await ctx.sessionPersistence.create(m)
+    await ctx.sessionPersistence.append(m.id, oneTurnLog())
+    // Move the real directory out of the root and leave a symlink in its
+    // place: the log is still found by id, but a recursive remove would now
+    // erase a folder this backend does not own.
+    const outside = join(await freshRoot(), 'not-ours')
+    const dir = sessionDir(root, '/work', m.id)
+    await rename(dir, outside)
+    await symlink(outside, dir)
+    await writeFile(join(outside, 'precious.txt'), 'keep')
+
+    await expect(ctx.sessionPersistence.delete(m.id))
+      .rejects.toThrow(/refusing to delete session "delete-escape".*outside the session root/)
+    expect(await readFile(join(outside, 'precious.txt'), 'utf8')).toBe('keep')
+    expect((await stat(join(outside, 'session.jsonl'))).isFile()).toBe(true)
+    expect((await lstat(dir)).isSymbolicLink()).toBe(true)
   })
 
   it('readRaw returns the stored artifact text verbatim with its original filename', async () => {

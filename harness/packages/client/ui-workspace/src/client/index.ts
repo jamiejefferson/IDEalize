@@ -17,6 +17,7 @@ import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from './contra
 import { createWorkspaceViewStore } from './stores.ts'
 import { WorkspaceBrowser } from './WorkspaceBrowser.tsx'
 import { WorkspacePicker } from './WorkspacePicker.tsx'
+import { closeProject } from './close-project.ts'
 import { en, zh, type WorkspaceKey } from './locales.ts'
 
 export type {
@@ -115,7 +116,7 @@ export function apply(ctx: ClientContext): void {
       await ctx.workspaces.archiveSession(sessionId)
     },
     renameWorkspace: async (workspaceId, title) => { await ctx.workspaces.rename(workspaceId, title) },
-    deleteWorkspace: async (workspaceId) => { await ctx.workspaces.delete(workspaceId) },
+    deleteWorkspace: workspaceId => closeProject(ctx.workspaces, workspaceId),
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
       await ctx.workspaces.insertBefore(workspaceId, beforeWorkspaceId)
     },

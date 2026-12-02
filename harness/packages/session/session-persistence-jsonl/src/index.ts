@@ -10,7 +10,7 @@ import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { readdirSync, type Dirent } from 'node:fs'
 import { open, mkdir, readFile, readdir, realpath, link, rename, rm, stat, truncate } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
@@ -197,6 +197,10 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
   // parses the stored prefix (both encodings) and skips forward to fromSeq.
   readFrom(id: SessionId, fromSeq: number, signal?: AbortSignal): Promise<{ meta: SessionHeader; events: SessionEvent[] }> {
     return this.coordinator.readFrom(id, fromSeq, signal)
+  }
+
+  delete(id: SessionId): Promise<boolean> {
+    return this.coordinator.delete(id)
   }
 
   // One method serves both public `list` and the backend hook; delegating it to
@@ -489,6 +493,51 @@ export class JsonlSessionPersistence extends SessionPersistence implements Persi
     if (tornMarker !== undefined) await this.repair(meta, tornMarker.truncateTo)
     const repairedEvents = [...(tornMarker?.recoveredEvents ?? []), ...closers]
     if (repairedEvents.length > 0) await this.appendLines(meta, repairedEvents)
+  }
+
+  /**
+   * Erase one session's whole directory: the log and any session-local
+   * artifact beside it. The directory is found by id across the project
+   * folders, exactly as a read finds it, and nothing above it is removed, so
+   * an emptied project folder stays.
+   * @param id - the persisted session to erase.
+   * @returns `true` when a directory was removed, `false` when the id has no log.
+   * @throws when the directory does not resolve to `<root>/<project>/<id>`.
+   */
+  async deleteStored(id: SessionId): Promise<boolean> {
+    await this.ensureRootEncoding()
+    const path = await this.findLog(id)
+    if (path === undefined) return false
+    const dir = dirname(path)
+    await this.assertSessionDirInsideRoot(dir, id)
+    await rm(dir, { recursive: true })
+    /* v8 ignore next -- Windows namespace operations are write-through; POSIX coverage exercises the directory fsync. */
+    if (process.platform !== 'win32') await this.syncDirPosix(dirname(dir))
+    return true
+  }
+
+  /**
+   * Refuse a recursive remove anywhere but one session's own directory. The
+   * lexical check pins the shape `<root>/<project>/<encoded id>`; the
+   * resolved check catches a session or project folder that is a symlink to
+   * somewhere else, where the remove would erase files this backend does not own.
+   * @param dir - the directory about to be removed.
+   * @param id - the session it must belong to.
+   */
+  private async assertSessionDirInsideRoot(dir: string, id: SessionId): Promise<void> {
+    const refuse = (why: string): Error =>
+      new Error(`refusing to delete session "${id}": "${dir}" ${why}`)
+    const lexical = relative(this.root, dir).split(sep)
+    if (isAbsolute(relative(this.root, dir)) || lexical.length !== 2
+      || lexical.includes('..') || lexical.includes('') || lexical[1] !== encodeSegment(id)) {
+      throw refuse('is not a session directory under the session root')
+    }
+    const [resolvedRoot, resolvedDir] = await Promise.all([realpath(this.root), realpath(dir)])
+    const resolved = relative(resolvedRoot, resolvedDir).split(sep)
+    if (isAbsolute(relative(resolvedRoot, resolvedDir)) || resolved.length !== 2
+      || resolved.includes('..') || resolved.includes('')) {
+      throw refuse(`resolves to "${resolvedDir}", outside the session root`)
+    }
   }
 
   /** List valid unique stored sessions' metadata (header line only — no full-log parse). */

@@ -106,4 +106,19 @@ export interface IWorkspaces {
    * @param sessionId - session to archive.
    */
   archiveSession(sessionId: SessionId): Promise<void>
+  /**
+   * Take a session out of the registry-global archive set; it returns to the
+   * accounting slot it kept. A session that is not archived resolves without
+   * a change.
+   * @param sessionId - session to unarchive.
+   */
+  unarchiveSession(sessionId: SessionId): Promise<void>
+  /**
+   * Permanently erase an archived session: its stored conversation, its
+   * subagent conversations, and its place in every list. Nothing restores
+   * it. Rejects with the host's message when the session is not archived or
+   * is running a turn.
+   * @param sessionId - archived session to erase.
+   */
+  deleteSession(sessionId: SessionId): Promise<void>
 }

@@ -201,6 +201,22 @@
   mask: var(--space-icon) center / contain no-repeat;
 }
 
+/* A folded project's mark: the most pressing state among its chats, at the row's trailing edge. */
+.projectActivity {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.projectRow:hover .projectActivity,
+.projectRow.menuOpen .projectActivity {
+  display: none;
+}
+
 /* V0 badge glyphs in the status slot. */
 .bellGlyph {
   color: var(--dsw-alias-state-warn-primary);

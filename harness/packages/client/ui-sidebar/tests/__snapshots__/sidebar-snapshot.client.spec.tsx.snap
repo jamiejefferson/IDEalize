@@ -48,6 +48,8 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           </button>
         </div>
         <button
+          aria-expanded="false"
+          aria-haspopup="menu"
           aria-label="New chat"
           class="iconButton newChat"
           type="button"
@@ -63,7 +65,7 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           <span
             class="newChatLabel"
           >
-            New chat
+            New
           </span>
         </button>
       </div>
@@ -148,6 +150,8 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
           </button>
         </div>
         <button
+          aria-expanded="false"
+          aria-haspopup="menu"
           aria-label="New chat"
           class="iconButton newChat"
           type="button"
@@ -163,7 +167,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
           <span
             class="newChatLabel"
           >
-            New chat
+            New
           </span>
         </button>
       </div>
@@ -248,6 +252,8 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           </button>
         </div>
         <button
+          aria-expanded="false"
+          aria-haspopup="menu"
           aria-label="新建会话"
           class="iconButton newChat"
           type="button"
@@ -263,7 +269,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           <span
             class="newChatLabel"
           >
-            新会话
+            新建
           </span>
         </button>
       </div>

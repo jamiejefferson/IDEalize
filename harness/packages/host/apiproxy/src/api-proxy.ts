@@ -9,7 +9,7 @@ import { dirname } from 'node:path'
 import { runsWhenOpened } from './runnable-path.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
-import type { Agent, ModelSelection, ModelSelectionRef, AgentOptions, AgentStatus } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, ModelSelection, ModelSelectionRef, AgentOptions, AgentStatus } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-presets/types'
 import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -26,7 +26,8 @@ import { isUserInvocable } from '@deepseek-ai/dsh-skill'
 import type { Workspace, WorkspaceRecord } from '@deepseek-ai/dsh-workspace'
 import {
   workspaceDomainState, workspaceRecord, WorkspaceId as brandWorkspaceId,
-  WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError,
+  WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceSessionLiveError,
+  WorkspaceSessionNotArchivedError, WorkspaceUnknownSessionError,
 } from '@deepseek-ai/dsh-workspace'
 // Type-only: brings the `ctx.tools` Context merge into this program (viewFor reads presenters).
 import {
@@ -1118,6 +1119,32 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
   const pendingQuestions = new Map<RpcId, PendingQuestion>()
   const pendingApprovals = new Map<RpcId, PendingApproval>()
   const muxQueues = new Set<FrameQueue<RpcRequest<MuxFrame>>>()
+  /**
+   * Open host streams. Every other host frame comes from a context event;
+   * erasing a session that was never loaded raises none, so
+   * `workspace.deleteSession` pushes its removal frame to these directly.
+   */
+  const hostQueues = new Set<FrameQueue<RpcRequest<HostFrame>>>()
+  /**
+   * Teardown handles for the agents this host created or resumed. The handle
+   * is the only supported way to unload one agent, and `ctx.agents` gives it
+   * to the creator alone, so `workspace.deleteSession` can unload exactly
+   * these. An agent published by another owner has no entry here.
+   */
+  const sessionHandles = new Map<SessionId, AgentHandle>()
+  ctx.on('session/disposed', (session: Session) => {
+    if (sessionHandles.get(session.id)?.agent.session === session) sessionHandles.delete(session.id)
+  })
+
+  /**
+   * Keep a created or resumed agent's teardown handle for a later unload.
+   * @param handle - the handle `ctx.agents` returned to this host.
+   * @returns the handle's agent.
+   */
+  function retain(handle: AgentHandle): Agent {
+    sessionHandles.set(handle.agent.id, handle)
+    return handle.agent
+  }
   const imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
 
   /** Serialize image admission with model selection for one agent. */
@@ -1642,11 +1669,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
           // session's history was produced under that composition, and
           // rebuilding it differently would replay tool calls the model can no
           // longer make.
-          return (await ctx.agents.resume({
+          return retain(await ctx.agents.resume({
             resumeSessionId: sessionId,
             agentOptions: agentOptions(),
             setup: (await composeAgent(storedPreset)).setup,
-          })).agent
+          }))
         }
 
         try {
@@ -1655,7 +1682,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
           throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
         }
         const composition = await composeAgent(presetId)
-        return (await ctx.agents.create({
+        return retain(await ctx.agents.create({
           sessionId,
           agentOptions: agentOptions(),
           meta: {
@@ -1663,7 +1690,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             ...composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset },
           },
           setup: composition.setup,
-        })).agent
+        }))
       })().catch((error: unknown) => {
         // Another Host entry path may have published the same identity while
         // this operation crossed an asynchronous persistence/filesystem step.
@@ -2387,7 +2414,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         // plane, composing nothing would leave the child with no tools at all.
         const forkComposition = await composeAgent(resolveSessionPreset(source))
         try {
-          await ctx.agents.create({
+          retain(await ctx.agents.create({
             sessionId: childId,
             seed: events.slice(0, cut),
             meta: {
@@ -2402,7 +2429,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             },
             agentOptions: agentOptions(),
             setup: forkComposition.setup,
-          })
+          }))
         } catch (error: unknown) {
           return err(request, {
             code: 'internal',
@@ -2885,6 +2912,57 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             details: { sessionId },
           })
         }
+        return ok(request, { archivedSessionIds: [...ctx.workspaceRegistry.archivedSessionIds] })
+      },
+
+      async unarchiveSession(request) {
+        // No business failure exists: the registry treats an id that is not
+        // archived as already done, and storage faults are internal errors.
+        await ctx.workspaceRegistry.unarchiveSession(request.payload.sessionId)
+        return ok(request, { archivedSessionIds: [...ctx.workspaceRegistry.archivedSessionIds] })
+      },
+
+      async deleteSession(request) {
+        const { sessionId } = request.payload
+        const notArchived = (error: WorkspaceSessionNotArchivedError): RpcResponse<never> => err(request, {
+          code: 'session-not-archived',
+          message: error.message,
+          details: { sessionId },
+        })
+        const busy = (reason: string): RpcResponse<never> => err(request, {
+          code: 'agent-busy',
+          message: `cannot delete session "${sessionId}": ${reason}`,
+          details: { reason },
+        })
+        // The registry repeats this check on its write chain. It runs here
+        // too because the unload below must never touch a session that is not
+        // archived: a wrong id would otherwise close a chat someone is using.
+        if (!ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) {
+          return notArchived(new WorkspaceSessionNotArchivedError(sessionId))
+        }
+        if (sessionCreations.has(sessionId)) return busy('it is being opened')
+        const agent = ctx.agents.get(sessionId)
+        if (agent?.status === 'running') return busy('it is running a turn; stop it first')
+        if (agent !== undefined || ctx.sessions.get(sessionId) !== undefined) {
+          const handle = sessionHandles.get(sessionId)
+          if (handle === undefined || handle.agent !== agent) {
+            return busy('it is loaded by an owner this host cannot unload; restart the app, then delete it')
+          }
+          // Disposal cancels, waits for the agent to go idle, and takes it and
+          // its session out of their registries, which lets session
+          // persistence drain the buffered tail before the log is erased.
+          await handle.dispose()
+        }
+        try {
+          await ctx.workspaceRegistry.deleteSession(sessionId)
+        } catch (error: unknown) {
+          if (error instanceof WorkspaceSessionNotArchivedError) return notArchived(error)
+          if (error instanceof WorkspaceSessionLiveError) return busy(error.message)
+          throw error
+        }
+        // Pushed for a loaded session as well: a client that listed sessions
+        // between the unload and the erase has the row again as a stored one.
+        for (const queue of hostQueues) queue.push(frame({ type: 'host/session-removed', sessionId }))
         return ok(request, { archivedSessionIds: [...ctx.workspaceRegistry.archivedSessionIds] })
       },
     },
@@ -3608,7 +3686,11 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             }),
           )),
         ]
-        return queue.iterate(signal, () => { for (const dispose of disposers) dispose() })
+        hostQueues.add(queue)
+        return queue.iterate(signal, () => {
+          hostQueues.delete(queue)
+          for (const dispose of disposers) dispose()
+        })
       },
     },
 

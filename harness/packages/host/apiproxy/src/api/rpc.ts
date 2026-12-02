@@ -92,6 +92,8 @@ export interface RpcErrorDetailsMap {
   'subagent-not-resumable': { childSessionId: SessionId }
   'subagent-unauthorized': { childSessionId: SessionId }
   'subagent-delivery-unavailable': { childSessionId: SessionId }
+  /** A permanent delete named a session outside the archive set; only archived sessions can be erased. */
+  'session-not-archived': { sessionId: SessionId }
   'internal': {}
 }
 

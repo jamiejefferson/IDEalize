@@ -21,6 +21,8 @@ import {
 } from '../src/api/host.schema.ts'
 import {
   workspaceArchiveSessionRequestSchema, workspaceArchiveSessionValueSchema,
+  workspaceDeleteSessionRequestSchema, workspaceDeleteSessionValueSchema,
+  workspaceUnarchiveSessionRequestSchema, workspaceUnarchiveSessionValueSchema,
   workspaceCreateRequestSchema, workspaceCreateValueSchema, workspaceIdSchema,
   workspaceDeleteRequestSchema, workspaceDeleteValueSchema,
   workspaceInsertBeforeRequestSchema, workspaceInsertBeforeValueSchema,
@@ -60,6 +62,8 @@ describe('rpcErrorSchema', () => {
     expect(rpcErrorSchema.parse({ code: 'bad-request', message: 'm', details: { issues: [] } }).code).toBe('bad-request')
     expect(rpcErrorSchema.parse({ code: 'cancelled', message: 'm', details: {} }).code).toBe('cancelled')
     expect(rpcErrorSchema.parse({ code: 'session-not-found', message: 'm', details: { sessionId: 's' } }).code).toBe('session-not-found')
+    expect(rpcErrorSchema.parse({ code: 'session-not-archived', message: 'm', details: { sessionId: 's' } }).code).toBe('session-not-archived')
+    expect(() => rpcErrorSchema.parse({ code: 'session-not-archived', message: 'm', details: {} })).toThrow()
     expect(rpcErrorSchema.parse({ code: 'session-conflict', message: 'm', details: { sessionId: 's', requestedCwd: '/a', existingCwd: '/b' } }).code).toBe('session-conflict')
     expect(rpcErrorSchema.parse({ code: 'invalid-time-zone', message: 'm', details: { value: 'CST' } }).code).toBe('invalid-time-zone')
     expect(rpcErrorSchema.parse({ code: 'workspace-attach-failed', message: 'm', details: { sessionId: 's', workspaceId: 'w' } }).code).toBe('workspace-attach-failed')
@@ -366,6 +370,19 @@ describe('workspace domain schemas', () => {
     expect(workspaceArchiveSessionValueSchema.parse({ archivedSessionIds: ['s1', 's2'] }).archivedSessionIds)
       .toEqual(['s1', 's2'])
     expect(() => workspaceArchiveSessionValueSchema.parse({ archivedSessionIds: 's1' })).toThrow()
+  })
+
+  it('unarchiveSession and deleteSession request/value carry the id and the full updated set', () => {
+    for (const [requestSchema, valueSchema] of [
+      [workspaceUnarchiveSessionRequestSchema, workspaceUnarchiveSessionValueSchema],
+      [workspaceDeleteSessionRequestSchema, workspaceDeleteSessionValueSchema],
+    ] as const) {
+      expect(requestSchema.parse({ sessionId: 's1' }).sessionId).toBe('s1')
+      expect(() => requestSchema.parse({})).toThrow()
+      expect(valueSchema.parse({ archivedSessionIds: [] }).archivedSessionIds).toEqual([])
+      expect(valueSchema.parse({ archivedSessionIds: ['s2'] }).archivedSessionIds).toEqual(['s2'])
+      expect(() => valueSchema.parse({ archivedSessionIds: 's1' })).toThrow()
+    }
   })
 
   it('insertSessionBefore accepts an anchored and an anchorless move', () => {

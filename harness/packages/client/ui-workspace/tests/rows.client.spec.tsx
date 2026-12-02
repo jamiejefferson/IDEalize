@@ -272,12 +272,12 @@ describe('workspace browser rows', () => {
     // Opening the menu neither toggles the group nor renames yet.
     expect(onToggle).not.toHaveBeenCalled()
     // Remove is not destructive (the folder and chat logs remain): no danger styling.
-    expect(screen.getByRole('menuitem', { name: '移除工作区' }).className).not.toMatch(/danger/)
+    expect(screen.getByRole('menuitem', { name: '关闭工作区' }).className).not.toMatch(/danger/)
     fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }))
     expect(onRename).toHaveBeenCalledOnce()
     expect(screen.queryByRole('menu')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '工作区“Project”的操作' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '移除工作区' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭工作区' }))
     expect(screen.queryByRole('menu')).toBeNull()
     expect(onRename).toHaveBeenCalledOnce()
     expect(onDelete).toHaveBeenCalledOnce()
@@ -331,7 +331,7 @@ describe('workspace browser rows', () => {
       archiveAll={{ count: 3, run }} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: '工作区“未分组”的操作' }))
     expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['归档全部会话（3）'])
-    expect(screen.queryByRole('menuitem', { name: '移除工作区' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '关闭工作区' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: '归档全部会话（3）' }))
     expect(run).toHaveBeenCalledOnce()
     expect(screen.queryByRole('menu')).toBeNull()

@@ -88,6 +88,8 @@ function scriptedApi(overrides: {
       insertBefore: r => ok(r, { workspaceIds: [r.payload.workspaceId] }),
       insertSessionBefore: r => ok(r, { workspace: { workspaceId: 'w1' as never, path: '/t', title: 't', sessionIds: [], createdAt: '0', updatedAt: '0' } }),
       archiveSession: r => ok(r, { archivedSessionIds: [r.payload.sessionId] }),
+      unarchiveSession: r => ok(r, { archivedSessionIds: [] }),
+      deleteSession: r => ok(r, { archivedSessionIds: ['s-kept' as never] }),
     },
     skills: { list: r => ok(r, { skills: [] }), ...overrides.skills },
     agentPresets: {
@@ -433,6 +435,21 @@ describe('workspace domain round trip', () => {
     if (created.result.ok) expect(created.result.value.created).toBe(true)
     const archivedResponse = await c.workspace.archiveSession({ sessionId: 's-arch' as never })
     expect(archivedResponse.result).toEqual({ ok: true, value: { archivedSessionIds: ['s-arch'] } })
+    const unarchived = await c.workspace.unarchiveSession({ sessionId: 's-arch' as never })
+    expect(unarchived.result).toEqual({ ok: true, value: { archivedSessionIds: [] } })
+    const deleted = await c.workspace.deleteSession({ sessionId: 's-arch' as never })
+    expect(deleted.result).toEqual({ ok: true, value: { archivedSessionIds: ['s-kept'] } })
+  })
+
+  it('rejects an unarchive or delete payload without a session id at the handler schema', async () => {
+    const c = client(scriptedApi())
+    for (const response of [
+      await c.workspace.unarchiveSession({} as never),
+      await c.workspace.deleteSession({} as never),
+    ]) {
+      expect(response.result.ok).toBe(false)
+      if (!response.result.ok) expect(response.result.error.code).toBe('bad-request')
+    }
   })
 
   it('rejects a pathless create payload at the handler schema', async () => {

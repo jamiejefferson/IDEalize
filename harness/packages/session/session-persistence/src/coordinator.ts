@@ -65,6 +65,22 @@ export class SessionFormatUnsupportedError extends Error {
 }
 
 /**
+ * A delete named a session that is live, still draining after disposal, or
+ * reserved by a resume in flight. Nothing was erased. Callers that own the
+ * session unload it first and retry; everyone else reports the refusal.
+ */
+export class SessionPersistenceLiveError extends Error {
+  /**
+   * @param sessionId - the session whose log was kept.
+   * @param reason - which kind of use blocked the erase, for the message.
+   */
+  constructor(readonly sessionId: SessionId, reason: string) {
+    super(`cannot delete session "${sessionId}": ${reason}`)
+    this.name = 'SessionPersistenceLiveError'
+  }
+}
+
+/**
  * Direction-aware refusal text for a stored session whose format version this
  * build does not read. Shared by the coordinator's load-time check and by
  * backends that must refuse BEFORE decoding version-dependent structure (a
@@ -197,6 +213,17 @@ export interface PersistenceBackend<TornMarker = unknown> {
    * @param signal - optional cancellation for backend listing work.
    */
   list(signal?: AbortSignal): Promise<SessionHeader[]>
+
+  /**
+   * Permanently erase everything stored for one session id, in every backend
+   * storage scope, and nothing stored for any other id. The coordinator calls
+   * this on the id's serialization chain after proving no live Session or
+   * reserved preparation owns the id, so no append can interleave. Returns
+   * once the erase is durable.
+   * @param id - persisted session id to erase.
+   * @returns `true` when stored data was erased, `false` when none existed.
+   */
+  deleteStored(id: SessionId): Promise<boolean>
 
   /**
    * Optional side-effect-free artifact locator, used to point refusal
@@ -816,6 +843,42 @@ export class PersistenceCoordinator<TornMarker = unknown> {
         throw error
       }
     }
+  }
+
+  /**
+   * Permanently erase one stored session and forget every in-memory trace of
+   * it. Runs on the id's chain behind any queued write, after a disposed
+   * lifecycle has finished draining, so the erase can never race an append.
+   * @param id - persisted session to erase.
+   * @returns `true` when stored data was erased, `false` when none existed.
+   * @throws {SessionPersistenceLiveError} when the session is live or a
+   *   resume holds it; the log is kept.
+   */
+  async delete(id: SessionId): Promise<boolean> {
+    // A just-disposed session may still be writing its buffered tail. Erasing
+    // first would let that drain materialize the log again.
+    await this.waitForRetirement(id)
+    return this.serialize(id, () => this.deleteCore(id))
+  }
+
+  private async deleteCore(id: SessionId): Promise<boolean> {
+    if (this.ctx.sessions.get(id) !== undefined) {
+      throw new SessionPersistenceLiveError(id, 'the session is live')
+    }
+    if (this.retirements.has(id) || this.states.get(id)?.owner !== undefined) {
+      throw new SessionPersistenceLiveError(id, 'a live session still owns its log')
+    }
+    try {
+      this.preparations.assertWritable(id)
+    } catch {
+      throw new SessionPersistenceLiveError(id, 'a resume in flight holds its log')
+    }
+    const erased = await this.backend.deleteStored(id)
+    // Dropped only after the backend succeeded: a failed erase leaves the log
+    // on disk, and the cursor and cached view still describe it.
+    this.states.delete(id)
+    this.preparations.invalidate(id)
+    return erased
   }
 
   /**

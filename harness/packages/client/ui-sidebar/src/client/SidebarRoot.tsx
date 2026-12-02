@@ -17,7 +17,7 @@
  * scrollbar indirection away while it is elsewhere, so a list the user is not
  * pointing at carries no bar.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   BrandMark,
@@ -46,13 +46,28 @@ const SCROLLBAR_LINGER_MS = 2000
 export function SidebarRoot({
   collapsed,
   width,
-  startSession,
   toggleSidebar,
   useRailOccupied,
   t,
   renderSlot,
 }: SidebarRootComponentProps) {
   const railOccupied = useRailOccupied()
+  // New asks which project the chat belongs to. The browsing region owns the
+  // project menu, so the shell only holds the request and its anchor. While a
+  // rail occupant has the collapsed region the browser is not mounted: the
+  // column opens first and the menu follows once the wide control has landed.
+  const newControl = useRef<HTMLButtonElement>(null)
+  const [newOpen, setNewOpen] = useState(false)
+  const [newPending, setNewPending] = useState(false)
+  useEffect(() => {
+    if (!newPending || collapsed) return
+    const timer = window.setTimeout(() => {
+      setNewPending(false)
+      setNewOpen(true)
+    }, COLLAPSE_SETTLE_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [newPending, collapsed])
+  const closeNew = useCallback(() => { setNewOpen(false) }, [])
   // Wide content stays mounted while the collapse animates (fading via
   // .collapsed .wide), unmounts at settle, and remounts right away on expand.
   const [settled, setSettled] = useState(collapsed)
@@ -165,9 +180,12 @@ export function SidebarRoot({
             <Tooltip label={t('session.new.label')} delayMs={500}>
               <button
                 type="button"
+                ref={newControl}
                 className={clsx(css.iconButton, css.newChat)}
                 aria-label={t('session.new.label')}
-                onClick={() => { startSession() }}
+                aria-haspopup="menu"
+                aria-expanded={newOpen}
+                onClick={() => { setNewOpen(open => !open) }}
               >
                 <IconNewChatOutline16 size={16} />
                 <span className={css.newChatLabel}>{t('session.new')}</span>
@@ -183,9 +201,16 @@ export function SidebarRoot({
         <Tooltip label={t('session.new.label')} delayMs={500}>
           <button
             type="button"
+            ref={newControl}
             className={css.newSession}
             aria-label={t('session.new.label')}
-            onClick={() => { startSession() }}
+            aria-haspopup="menu"
+            aria-expanded={newOpen}
+            onClick={() => {
+              if (!railOccupied) { setNewOpen(open => !open); return }
+              setNewPending(true)
+              toggleSidebar()
+            }}
           >
             <IconNewChatOutline16 size={18} />
           </button>
@@ -202,6 +227,7 @@ export function SidebarRoot({
           : renderSlot('sidebar.workspaces', {
             wide,
             expandSidebar: () => { if (collapsed) toggleSidebar() },
+            newChat: { open: newOpen, anchorRef: newControl, onClose: closeNew },
           })}
       </div>
 

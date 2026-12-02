@@ -232,6 +232,31 @@ export class WorkspaceManager {
   }
 
   /**
+   * Unarchive a session; a successful unary echo installs the returned full
+   * set exactly as the archive echo does.
+   * @param sessionId - session to unarchive.
+   * @returns the wire result.
+   */
+  async unarchiveSession(sessionId: SessionId): Promise<RpcResult<{ archivedSessionIds: SessionId[] }>> {
+    const { result } = await this.api.workspace.unarchiveSession({ sessionId })
+    if (result.ok) this.installArchived(result.value.archivedSessionIds)
+    return result
+  }
+
+  /**
+   * Permanently delete an archived session. The echo installs the returned
+   * archive set; the Workspace rows and the session list drop the id through
+   * their own host frames, which the host pushes for every tab alike.
+   * @param sessionId - archived session to erase.
+   * @returns the wire result.
+   */
+  async deleteSession(sessionId: SessionId): Promise<RpcResult<{ archivedSessionIds: SessionId[] }>> {
+    const { result } = await this.api.workspace.deleteSession({ sessionId })
+    if (result.ok) this.installArchived(result.value.archivedSessionIds)
+    return result
+  }
+
+  /**
    * Host-frame entry. Non-workspace frames are ignored so the runtime can
    * fan one host stream out to both object managers.
    * @param envelope - host stream envelope.
@@ -283,8 +308,9 @@ export class WorkspaceManager {
 
   /**
    * Replace the archive set when membership actually changed (array identity
-   * backs Object.is short-circuits). Host snapshots are append-ordered, so
-   * positional comparison is exact, not merely heuristic.
+   * backs Object.is short-circuits). Host snapshots keep archive order: an
+   * archive appends and an unarchive or delete removes one id without moving
+   * the rest, so positional comparison is exact for a grown and a shrunk set.
    */
   private installArchived(archivedSessionIds: readonly SessionId[]): void {
     if (this.refreshFrames !== null) this.archivedSupersedesRefresh = true

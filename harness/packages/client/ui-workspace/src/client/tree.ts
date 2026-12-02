@@ -105,6 +105,31 @@ export interface GroupNode {
   containsCurrent: boolean
   /** Visible session rows (empty while the group is folded). */
   sessions: readonly SessionNode[]
+  /**
+   * What the group's chats need noticing for, counted while folded too: a chat
+   * waiting on the person, else one running, else one finished and not yet
+   * opened. Absent when every chat is idle.
+   */
+  activity?: GroupActivity
+}
+
+/** The most pressing state among a group's chats. */
+export type GroupActivity = 'waiting' | 'running' | 'finished'
+
+/**
+ * The most pressing state among a group's chats.
+ * @param sessions - the group's unarchived chats.
+ * @param descendants - running subagents by root chat.
+ * @returns the state, or undefined when every chat is idle.
+ */
+function groupActivity(
+  sessions: readonly SessionSummary[],
+  descendants: ReadonlyMap<SessionId, SubagentDescendantSummary>,
+): GroupActivity | undefined {
+  if (sessions.some(s => s.pendingInteraction !== undefined)) return 'waiting'
+  if (sessions.some(s => s.running || (descendants.get(s.id)?.runningCount ?? 0) > 0)) return 'running'
+  if (sessions.some(s => s.completed === true)) return 'finished'
+  return undefined
 }
 
 /** One flat search row combining list metadata with an optional content match. */
@@ -132,8 +157,6 @@ export interface SearchResultSet {
 export interface TreeView {
   /** Groups the user folded; every other group shows its sessions. */
   collapsedGroups: readonly string[]
-  /** Browser-local order for Sessions without a backing Workspace account. */
-  ungroupedOrder?: readonly string[]
 }
 
 interface Group {
@@ -216,24 +239,6 @@ function buildGroup(
   return { key, workspaceId, cwd, createdAt, label, sessions }
 }
 
-/** Apply a stored Ungrouped order and append newly loose Sessions by recency. */
-function orderedUngrouped(members: readonly SessionSummary[], stored: readonly string[]): SessionSummary[] {
-  const byId = new Map(members.map(session => [session.id as string, session]))
-  const included = new Set<string>()
-  const ordered: SessionSummary[] = []
-  for (const key of stored) {
-    const session = byId.get(key)
-    if (session === undefined || included.has(key)) continue
-    ordered.push(session)
-    included.add(key)
-  }
-  for (const session of [...members].sort(byRecency)) {
-    if (included.has(session.id)) continue
-    ordered.push(session)
-  }
-  return ordered
-}
-
 /**
  * Group Sessions by Host Workspace: one group per entity in stable Host
  * order, with members resolved from sessionIds in their stored order. Sessions
@@ -244,7 +249,6 @@ function groupByWorkspace(
   list: SessionListState,
   workspaces: readonly WorkspaceView[],
   archived: ReadonlySet<SessionId>,
-  ungroupedOrder: readonly string[] | undefined,
 ): Group[] {
   const groups: Group[] = []
   const accounted = new Set<SessionId>()
@@ -270,17 +274,13 @@ function groupByWorkspace(
   if (powell.length > 0) {
     groups.unshift(buildGroup(POWELL_KEY, undefined, undefined, undefined, POWELL_LABEL, powell, 'recency'))
   }
-  const stray = loose.filter(s => !isPowell(s))
+  // A chat whose folder is no project is put away with the archived ones (the
+  // Files pane lists both), so no bucket of them trails the projects. The one
+  // exception is the chat on screen: hiding its row would leave the person in
+  // a chat the sidebar denies exists.
+  const stray = loose.filter(s => !isPowell(s) && s.id === list.current)
   if (stray.length > 0) {
-    groups.push(buildGroup(
-      UNGROUPED_KEY,
-      undefined,
-      undefined,
-      undefined,
-      UNGROUPED_LABEL,
-      ungroupedOrder === undefined ? stray : orderedUngrouped(stray, ungroupedOrder),
-      ungroupedOrder === undefined ? 'recency' : 'account',
-    ))
+    groups.push(buildGroup(UNGROUPED_KEY, undefined, undefined, undefined, UNGROUPED_LABEL, stray, 'recency'))
   }
   return groups
 }
@@ -347,9 +347,11 @@ export function deriveGroups(
     : (workspaces.find(w => w.sessionIds.includes(list.current as SessionId))?.workspaceId as string | undefined)
         ?? (currentSummary !== undefined && isPowell(currentSummary) ? POWELL_KEY : UNGROUPED_KEY)
   const groups: GroupNode[] = []
-  for (const g of groupByWorkspace(list, workspaces, archived, view.ungroupedOrder)) {
+  for (const g of groupByWorkspace(list, workspaces, archived)) {
     const expanded = !collapsedGroups.has(g.key)
+    const activity = groupActivity(g.sessions, descendants)
     groups.push({
+      ...activity === undefined ? {} : { activity },
       key: g.key,
       workspaceId: g.workspaceId,
       cwd: g.cwd,

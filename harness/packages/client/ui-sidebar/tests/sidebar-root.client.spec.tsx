@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type {
   SidebarFooterActionOwnerProps, SidebarHeaderActionOwnerProps, SidebarRailOwnerProps, SidebarRootComponentProps,
   SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
@@ -89,13 +89,19 @@ function mountShell(
 }
 
 describe('SidebarRoot shell', () => {
-  it('routes New Session (the header icon) and the column toggle', () => {
+  it('routes New (the header control) to the region as a project question, and the column toggle', () => {
     const b = mountShell()
-    // Expanded, the single New-chat icon under the toggle starts a session.
+    // Expanded, the single New control under the toggle asks which project; it starts nothing itself.
     const starters = screen.getAllByRole('button', { name: 'New chat' })
     expect(starters).toHaveLength(1)
-    for (const button of starters) fireEvent.click(button)
-    expect(b.startSession).toHaveBeenCalledTimes(1)
+    expect(starters[0]?.textContent).toBe('New')
+    expect(b.regionOwner().newChat.open).toBe(false)
+    fireEvent.click(starters[0]!)
+    expect(b.regionOwner().newChat.open).toBe(true)
+    expect(b.regionOwner().newChat.anchorRef.current).toBe(starters[0])
+    expect(b.startSession).not.toHaveBeenCalled()
+    act(() => { b.regionOwner().newChat.onClose() })
+    expect(b.regionOwner().newChat.open).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
   })
@@ -138,9 +144,20 @@ describe('SidebarRoot shell', () => {
     expect(screen.queryByTestId('region')).toBeNull()
     b.railOwner().expandSidebar()
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
-    // The shell's own rail control stays above the seat.
+  })
+
+  it('collapsed with the rail seat occupied, New opens the column and then asks which project', () => {
+    vi.useFakeTimers()
+    const b = mountShell({ collapsed: true, railOccupied: true })
+    // The browser owns the project menu and is not mounted under a rail occupant.
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
-    expect(b.startSession).toHaveBeenCalledOnce()
+    expect(b.toggleSidebar).toHaveBeenCalledOnce()
+    expect(b.startSession).not.toHaveBeenCalled()
+    b.rerender({ collapsed: false })
+    expect(b.regionOwner().newChat.open).toBe(false)
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(b.regionOwner().newChat.open).toBe(true)
+    expect(b.regionOwner().newChat.anchorRef.current).toBe(screen.getByRole('button', { name: 'New chat' }))
   })
 
   it('never renders the rail seat while wide, and hands the region back when the seat empties', () => {

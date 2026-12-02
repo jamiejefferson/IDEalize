@@ -10,7 +10,7 @@
  * plugin's plain-shell grid, seated from `ctx.terminalMode`), and the
  * Appearance inspector seated from the appearance plugin's service.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type React from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AppearancePanelComponentProps } from '@idealize/appearance/client'
@@ -20,6 +20,8 @@ import { BarIconClose } from './BarIcons.tsx'
 import { CompositionSection } from './CompositionSection.tsx'
 import { FeedbackPanel } from './FeedbackPanel.tsx'
 import { FilesPanel } from './FilesPanel.tsx'
+import { ArchivedChats } from './ArchivedChats.tsx'
+import { archivedChats, type ArchivedChat } from './archived-chats.ts'
 import { BrainsPanel, type BrainsPanelHost } from './BrainsPanel.tsx'
 import { ServiceSection, type ServiceSectionInjected } from './ServiceSection.tsx'
 import { TrajectoryPane, type TrajectoryHost } from './TrajectoryPane.tsx'
@@ -60,6 +62,12 @@ export interface DrawerPanelInjected {
   pickDirectory: () => Promise<string | null>
   /** Register a folder as a project and open a chat in it (the Files pane's "Idealize this"). */
   idealize: (path: string) => void
+  /** The active chat's project folder; the archived-chats view lists what was put away from it. */
+  projectRoot: () => string | undefined
+  /** Bring an archived chat back into its folder's project and open it. */
+  restoreChat: (chat: ArchivedChat) => Promise<void>
+  /** Erase an archived chat for good. */
+  deleteChat: (chat: ArchivedChat) => Promise<void>
   /** The Brains pane's re-hosted provider editor (index.ts). */
   modelsHost: BrainsPanelHost
   /** Mark the pending Brains request handled, so reopening the pane does not replay it. */
@@ -120,6 +128,36 @@ interface Capabilities {
 }
 
 /**
+ * The archived-chats view's data seat: it reads the chat and project lists
+ * only while the view is shown, the same two lists the sidebar reads.
+ * @param props - the lists, the project to limit to, the two actions and the locale seat.
+ * @param props.projectPath - limit the list to this project's folder; undefined lists every folder.
+ * @param props.useSessions - selector hook over the chat list.
+ * @param props.useWorkspaces - selector hook over the project list.
+ * @param props.restore - bring a chat back and open it.
+ * @param props.remove - erase a chat for good.
+ * @param props.t - the bar's translator.
+ * @returns the list.
+ */
+function ArchivedChatsSeat({ projectPath, useSessions, useWorkspaces, restore, remove, t }: {
+  projectPath: string | undefined
+  useSessions: DrawerPanelProps['useSessions']
+  useWorkspaces: DrawerPanelProps['useWorkspaces']
+  restore: (chat: ArchivedChat) => Promise<void>
+  remove: (chat: ArchivedChat) => Promise<void>
+  t: DrawerPanelProps['t']
+}) {
+  const sessionsById = useSessions(state => state.byId)
+  const projects = useWorkspaces(state => state.items)
+  const archivedIds = useWorkspaces(state => state.archivedSessionIds)
+  const chats = useMemo(
+    () => archivedChats(Object.values(sessionsById), projects, archivedIds, projectPath),
+    [sessionsById, projects, archivedIds, projectPath],
+  )
+  return <ArchivedChats chats={chats} showFolder={projectPath === undefined} restore={restore} remove={remove} t={t} />
+}
+
+/**
  * The Terminal pane's seat: the terminal plugin's grid over the plain shell.
  * Renders nothing while the terminal service is absent, which the rail's
  * hidden entry already makes unreachable.
@@ -132,7 +170,8 @@ function TerminalPaneSeat({ host, cwd }: { host: TerminalHost | undefined; cwd: 
 
 export function DrawerPanel(props: DrawerPanelProps) {
   const {
-    useBarView, useSessions, closePanel, setHatchTab, openFile, currentCwd, pickDirectory, idealize,
+    useBarView, useSessions, useWorkspaces, closePanel, setHatchTab, openFile, currentCwd, pickDirectory, idealize,
+    projectRoot, restoreChat, deleteChat,
     addToChat, notifyDone, modelsHost, clearBrainsRequest, trajectoryHost, clearInspect, clearReveal,
     scheduleHost, terminalHost, service, appearanceHost, t,
   } = props
@@ -218,6 +257,16 @@ export function DrawerPanel(props: DrawerPanelProps) {
             reveal={reveal}
             onRevealDone={clearReveal}
             externalReload={filesReload}
+            archived={scope => (
+              <ArchivedChatsSeat
+                projectPath={scope === 'project' ? projectRoot() ?? '' : undefined}
+                useSessions={useSessions}
+                useWorkspaces={useWorkspaces}
+                restore={restoreChat}
+                remove={deleteChat}
+                t={t}
+              />
+            )}
             t={t}
           />
         )}

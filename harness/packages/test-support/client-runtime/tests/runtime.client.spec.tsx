@@ -585,8 +585,17 @@ describe('workspaces action face', () => {
     // state's archive set (features render against the same snapshot).
     await ws.archiveSession('s1' as SessionId)
     expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])
-    expect(ws.calls.map(c => c.method)).toEqual(
-      ['create', 'create', 'pickDirectory', 'rename', 'delete', 'openPath', 'insertBefore', 'insertSessionBefore', 'archiveSession'])
+    // Unarchive and delete mirror it the other way: the id leaves the set.
+    await ws.archiveSession('s0' as SessionId)
+    await ws.unarchiveSession('s0' as SessionId)
+    expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])
+    await ws.deleteSession('s1' as SessionId)
+    expect(ws.list.getSnapshot().archivedSessionIds).toEqual([])
+    await ws.archiveSession('s1' as SessionId)
+    expect(ws.calls.map(c => c.method)).toEqual([
+      'create', 'create', 'pickDirectory', 'rename', 'delete', 'openPath', 'insertBefore', 'insertSessionBefore',
+      'archiveSession', 'archiveSession', 'unarchiveSession', 'deleteSession', 'archiveSession',
+    ])
 
     ws.stub('create', () => Promise.resolve({ workspaceId: 'ws-x', title: 'X', path: '/x', sessionIds: [] } as never))
     ws.stub('pickDirectory', () => Promise.resolve('/picked'))
@@ -607,6 +616,15 @@ describe('workspaces action face', () => {
     expect((await ws.insertSessionBefore('w1' as WorkspaceId, 's1' as SessionId)).sessionIds).toEqual([])
     // The stub replaces the default set mutation: the set stays as-is.
     await ws.archiveSession('s2' as SessionId)
+    expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])
+    const unarchive = vi.fn(() => Promise.resolve())
+    const erase = vi.fn(() => Promise.resolve())
+    ws.stub('unarchiveSession', unarchive)
+    ws.stub('deleteSession', erase)
+    await ws.unarchiveSession('s1' as SessionId)
+    await ws.deleteSession('s1' as SessionId)
+    expect(unarchive).toHaveBeenCalledWith('s1')
+    expect(erase).toHaveBeenCalledWith('s1')
     expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])
     await runtime.dispose()
   })

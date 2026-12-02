@@ -198,6 +198,10 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
     return this.coordinator.readFrom(id, fromSeq, signal)
   }
 
+  delete(id: SessionId): Promise<boolean> {
+    return this.coordinator.delete(id)
+  }
+
   // One method serves both public `list` and the backend hook; delegating it to
   // the coordinator would call this hook recursively.
 
@@ -272,6 +276,27 @@ export class SqliteSessionPersistence extends SessionPersistence implements Pers
       events: preserved,
       revision: sqliteRevision(this.storeIdentity, row),
       ...tornFrom !== undefined ? { tornMarker: tornFrom } : {},
+    }
+  }
+
+  /**
+   * Erase one session's metadata row and every event row in ONE transaction,
+   * so a failure leaves the stored log whole. The freed pages return to the
+   * database's free list; the file itself shrinks only on a vacuum.
+   * @param id - the persisted session to erase.
+   * @returns `true` when a session row was removed, `false` when none existed.
+   */
+  async deleteStored(id: SessionId): Promise<boolean> {
+    await this.ready
+    this.db.exec('BEGIN')
+    try {
+      this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id)
+      const { changes } = this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id)
+      this.db.exec('COMMIT')
+      return Number(changes) > 0
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
     }
   }
 

@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCloseFill14, IconPersonalizationOutline16,
-  IconProjectAddOutline16, IconSearchOutline16, IconWarningOutline16, Menu, Modal, Toast, Tooltip,
+  IconSearchOutline16, IconWarningOutline16, Menu, Modal, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   SessionId, SessionListState, SessionSearchResultItem, WorkspaceId, WorkspaceView,
@@ -333,13 +333,8 @@ function SessionTree({
     [sessionOrderByAccount, ungroupedSessionIds],
   )
   const groups = useMemo(
-    () => deriveGroups(list, orderedWorkspaces, archivedSessionIds, {
-      collapsedGroups,
-      ...(sessionOrderByAccount[UNGROUPED_KEY] === undefined
-        ? {}
-        : { ungroupedOrder: sessionOrderByAccount[UNGROUPED_KEY] }),
-    }),
-    [list, orderedWorkspaces, archivedSessionIds, collapsedGroups, sessionOrderByAccount],
+    () => deriveGroups(list, orderedWorkspaces, archivedSessionIds, { collapsedGroups }),
+    [list, orderedWorkspaces, archivedSessionIds, collapsedGroups],
   )
   const now = Date.now()
   const commitSessionDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
@@ -771,6 +766,7 @@ function SearchResults({
 export function WorkspaceBrowser({
   wide,
   expandSidebar,
+  newChat,
   useSessions,
   useWorkspaces,
   useStore,
@@ -824,10 +820,15 @@ export function WorkspaceBrowser({
   })
   const searchRoot = useRef<HTMLDivElement | null>(null)
   const searchInput = useRef<HTMLInputElement | null>(null)
-  // Section-header ＋ opens the picker menu (same popover in wide and rail
-  // states; the menu anchors on this button).
-  const [wsPickerOpen, setWsPickerOpen] = useState(false)
-  const wsPlusRef = useRef<HTMLButtonElement>(null)
+  // The shell's New control asks which project the chat goes in: the menu
+  // lists every project with the add-a-folder action under them. With no
+  // project and no way to add one there is nothing to ask, so the chat starts.
+  const nothingToPick = workspacePhase === 'ready' && workspaces.length === 0 && !directoryFlowAvailable
+  useEffect(() => {
+    if (!newChat.open || !nothingToPick) return
+    newChat.onClose()
+    startSession()
+  }, [newChat.open, newChat.onClose, nothingToPick, startSession])
   const composingRef = useRef(false)
 
   // Rail search = expand + land in the search box: the flag arms before the
@@ -1042,7 +1043,7 @@ export function WorkspaceBrowser({
               ref={searchRoot}
               className={clsx(css.search, searchExpanded && css.searchExpanded)}
               onClick={() => {
-                setWsPickerOpen(false)
+                newChat.onClose()
                 setSearchExpanded(true)
                 searchInput.current?.focus()
               }}
@@ -1054,7 +1055,7 @@ export function WorkspaceBrowser({
                   aria-label={t('search.sessions.aria')}
                   aria-expanded={searchExpanded}
                   onClick={() => {
-                    setWsPickerOpen(false)
+                    newChat.onClose()
                     setSearchExpanded(true)
                   }}
                 >
@@ -1103,41 +1104,22 @@ export function WorkspaceBrowser({
               t={t}
             />
           )}
-          {/* Adding is the button's one action, so a composition with no
-              picking affordance has nothing to offer here: the region hides the
-              button rather than leaving a dead one in the header. */}
-          {directoryFlowAvailable && (
-            <Tooltip label={t('workspace.add')} side="bottom" delayMs={500}>
-              <button
-                ref={wsPlusRef}
-                type="button"
-                className={css.iconButton}
-                aria-label={t('workspace.add')}
-                onClick={() => {
-                  setWsPickerOpen(v => !v)
-                }}
-              >
-                <IconProjectAddOutline16 size={wide ? 16 : 18} />
-              </button>
-            </Tooltip>
-          )}
         </div>
-        {/* Add flow + its error dialog (same package — direct composition). */}
+        {/* The New control's project menu, the add flow and its error dialog (same package — direct composition). */}
         <WorkspacePickFlow
           t={t}
-          open={wsPickerOpen}
-          anchorRef={wsPlusRef}
+          open={newChat.open}
+          anchorRef={newChat.anchorRef}
           useWorkspaces={useWorkspaces}
           createWorkspace={createWorkspace}
           useDirectoryFlow={useDirectoryFlow}
           renderDirectoryFlow={owner => renderSlot('sidebar.workspaces.directoryFlow', owner)}
-          addOnly
-          side="right"
+          side={wide ? 'bottom' : 'right'}
           onPick={(workspaceId) => {
-            setWsPickerOpen(false)
+            newChat.onClose()
             startSession(workspaceId)
           }}
-          onClose={() => { setWsPickerOpen(false) }}
+          onClose={newChat.onClose}
         />
       </div>
 

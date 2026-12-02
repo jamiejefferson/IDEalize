@@ -12,6 +12,7 @@ import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/d
 // Type-only: pulls ui-layout's SlotMap merge (the 'sidebar' entry) into every
 // program that sees this contract, so PropsRuntime<'sidebar'> resolves.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { RefObject } from 'react'
 import type { WorkspaceId } from '@deepseek-ai/dsh-client-runtime/client'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -71,6 +72,22 @@ export interface SidebarSectionOwnerProps {
   wide: boolean
   /** Rail icons request expansion; the browser rides the wide flip for focus. */
   expandSidebar: () => void
+  /**
+   * The shell's New control asks where the new chat goes: the browser shows
+   * its project menu (every project, then the add-a-folder action) against
+   * the control and starts the chat in the one picked.
+   */
+  newChat: SidebarNewChatRequest
+}
+
+/** The New control's open request, as the browsing region receives it. */
+export interface SidebarNewChatRequest {
+  /** Whether the project menu is asked for. */
+  open: boolean
+  /** The New control, the menu's placement anchor. */
+  anchorRef: RefObject<HTMLButtonElement | null>
+  /** The menu closed: a project was picked, or the person dismissed it. */
+  onClose: () => void
 }
 
 /**
