@@ -720,7 +720,7 @@ __metadata:
 
 "@deepseek-ai/dsh-agent-presets@file:./vendor/idealize/deepseek-ai-dsh-agent-presets-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-agent-presets@file:./vendor/idealize/deepseek-ai-dsh-agent-presets-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-agent-presets-0.1.0-rc.7.tgz::hash=8921de&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-agent-presets@file:./vendor/idealize/deepseek-ai-dsh-agent-presets-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-agent-presets-0.1.0-rc.7.tgz::hash=19fe5a&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     js-yaml: "npm:^4.1.0"
@@ -736,7 +736,7 @@ __metadata:
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     "@deepseek-ai/dsh-system-prompt": ^0.1.0-rc.7
-  checksum: 10c0/a52f494e1ba5d6501d1ace2074e8b2a5f3264c8a43ad139a0c3149c3b08c6e54d0afda5d6ad300a9120f811350bcf331833d133c35993c4f5d0c7472c1f59f1d
+  checksum: 10c0/e8416dd141f1eed2c81d92cdb6b50a29a275fa3bc16856dc47093733d604aa3456bde59770f60378a7259e363db4487799ca9a332ff20b1b91137b13f9ff6b2b
   languageName: node
   linkType: hard
 
@@ -822,7 +822,7 @@ __metadata:
 
 "@deepseek-ai/dsh-app-boot@file:./vendor/idealize/deepseek-ai-dsh-app-boot-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-app-boot@file:./vendor/idealize/deepseek-ai-dsh-app-boot-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-app-boot-0.1.0-rc.7.tgz::hash=dd2803&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-app-boot@file:./vendor/idealize/deepseek-ai-dsh-app-boot-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-app-boot-0.1.0-rc.7.tgz::hash=17bf60&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     js-yaml: "npm:^4.2.0"
   peerDependencies:
@@ -838,7 +838,7 @@ __metadata:
   peerDependenciesMeta:
     "@deepseek-ai/cordis-plugin-hmr":
       optional: true
-  checksum: 10c0/85161f0f8e4768d24f3acfe1cad477a87ae78e4ef6d687ac0421ed340b3c4a93906f58634ae5b9eff83493f4b80d741accbc19da91d2d4d241d9854809970144
+  checksum: 10c0/8ab24c9495e2c10b95032becdf53633eeb489468590cf91ab8cf10bbb6fc0ee1d7fc8e8bcae84aeb7800bff4f8d265dd43ca307aec45075244bfb3a06d4a5c11
   languageName: node
   linkType: hard
 
@@ -1008,7 +1008,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-connection@file:./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-connection@file:./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz::hash=4ca841&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-connection@file:./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz::hash=c145a4&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-attachment": "npm:^0.1.0-rc.7"
     "@deepseek-ai/dsh-commands": "npm:^0.1.0-rc.7"
@@ -1022,7 +1022,7 @@ __metadata:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-host-webserver": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/2cfe47d5c7a5ac43b7bbabdf64863522560d82dee04f2947795804f17344de0f2d924a396b37fd8b0ff106c5190682bfb9c237371ad88f6680b0759bfb94cc75
+  checksum: 10c0/b8ac54912b9fdc36b988275a7bf0ab4f7ad0e426859cccc951b3c1eef5692312ac9976b42d8939a69c87b7235ba973de7c42c90964198a1dd1b4b4065112ffd6
   languageName: node
   linkType: hard
 
@@ -1073,7 +1073,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-runtime@file:./vendor/idealize/deepseek-ai-dsh-client-runtime-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-runtime@file:./vendor/idealize/deepseek-ai-dsh-client-runtime-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-runtime-0.1.0-rc.7.tgz::hash=4b0e82&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-runtime@file:./vendor/idealize/deepseek-ai-dsh-client-runtime-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-runtime-0.1.0-rc.7.tgz::hash=6f2f14&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
     "@deepseek-ai/dsh-attachment": "npm:^0.1.0-rc.7"
@@ -1096,7 +1096,7 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-typert-protocol": ^0.1.0-rc.7
     "@deepseek-ai/dsh-typert-registry": ^0.1.0-rc.7
-  checksum: 10c0/eb95cb1ead5e23c2f66abac602a450bca37bf12bde1d27b262d5d67266b04c9c4318529d1794e7c0b62a5ad03a806e715d54d596018556657fa55cd070debe46
+  checksum: 10c0/482b52a6836a10d828eb57ead0297434bea2a6378358fc9d578db108046bcb34ac95f05d7c89c4d6ec311205004b1e74811626b64c722f07ba628cd4afa6b2da
   languageName: node
   linkType: hard
 
@@ -1114,7 +1114,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-agent-preset@file:./vendor/idealize/deepseek-ai-dsh-client-ui-agent-preset-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-agent-preset@file:./vendor/idealize/deepseek-ai-dsh-client-ui-agent-preset-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-agent-preset-0.1.0-rc.7.tgz::hash=a4e0a3&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-agent-preset@file:./vendor/idealize/deepseek-ai-dsh-client-ui-agent-preset-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-agent-preset-0.1.0-rc.7.tgz::hash=24b1f0&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -1128,13 +1128,13 @@ __metadata:
     "@deepseek-ai/dsh-client-web-react": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/ead04edbace80bcaa4cad4d0a618545c519d9e2d570f3eb276aa874dbec88854ceb264c6c5aa407be7ac588306def7010caf1486bc0b6342a2061d1ad66fc1fd
+  checksum: 10c0/7bbaba20b54ccb48a4e669df3dddf2b953188e7e1eaef7a2d53c8e8dc922d19e533c3710a158cd5ad2116de83746ea392e374e957d5f14166dd691062adf6ec6
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-attachment@file:./vendor/idealize/deepseek-ai-dsh-client-ui-attachment-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-attachment@file:./vendor/idealize/deepseek-ai-dsh-client-ui-attachment-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-attachment-0.1.0-rc.7.tgz::hash=dba1aa&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-attachment@file:./vendor/idealize/deepseek-ai-dsh-client-ui-attachment-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-attachment-0.1.0-rc.7.tgz::hash=1aa27d&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-attachment": "npm:^0.1.0-rc.7"
     "@deepseek-ai/dsh-client-ui-primitives": "npm:^0.1.0-rc.7"
@@ -1144,7 +1144,7 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/e6097539eab3ca0e7a7a15995306f6ff5188ff794fc51f8852b8715d409913c5ccf380413ece5c25e4c93795fa71e3eab33359660a116c2629a99d156e68ab8c
+  checksum: 10c0/3cfb39adda99d1010349c021d62c93fa46bbe9b7bc4b4a319a5547e25914639c6bcbaf19173d27310ba3adb789c746d912c00a63cbf19123373b07bc0deb32c3
   languageName: node
   linkType: hard
 
@@ -1171,7 +1171,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-conversation@file:./vendor/idealize/deepseek-ai-dsh-client-ui-conversation-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-conversation@file:./vendor/idealize/deepseek-ai-dsh-client-ui-conversation-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-conversation-0.1.0-rc.7.tgz::hash=6f316a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-conversation@file:./vendor/idealize/deepseek-ai-dsh-client-ui-conversation-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-conversation-0.1.0-rc.7.tgz::hash=cfaf72&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-settings": "npm:^0.1.0-rc.7"
     "@deepseek-ai/schemastery": "npm:^3.18.1"
@@ -1198,7 +1198,7 @@ __metadata:
     "@deepseek-ai/dsh-token-meter": ^0.1.0-rc.7
     "@deepseek-ai/dsh-tools": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/b6388623808847952c6b3e1b71ad6a11cebdc1609412b79f0c9f18146a5ebe573351bfd509dd0889009ca02f94f1e914d6384df4102a29627bd1a1f9c08f66f8
+  checksum: 10c0/47d6b1f285211fe01e96e5efd5724b34631483220dea356c509eb80188313ae6f268c185468725b841b97984fb4f3792d52099151ab13a191093e2143c41d3d5
   languageName: node
   linkType: hard
 
@@ -1329,7 +1329,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-jobs@file:./vendor/idealize/deepseek-ai-dsh-client-ui-jobs-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-jobs@file:./vendor/idealize/deepseek-ai-dsh-client-ui-jobs-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-jobs-0.1.0-rc.7.tgz::hash=f7b8ff&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-jobs@file:./vendor/idealize/deepseek-ai-dsh-client-ui-jobs-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-jobs-0.1.0-rc.7.tgz::hash=64ab3d&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     react: "npm:^18.2.0"
     react-dom: "npm:^18.2.0"
@@ -1341,13 +1341,13 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-primitives": ^0.1.0-rc.7
     "@deepseek-ai/dsh-client-ui-slots": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/25e60e3b836c3fdebfdd8727b3a6d2846e2f1c1836d76331e4fae678e783c4327065e5047aeb7f55b9a5e7ccbc1dc99455c2267f2862f12be1462666a14ddce9
+  checksum: 10c0/fa9042c9a2ec25951ece756cc451c65a45a9ee6df056bbc895f8ca0ab9378cf5fd36db65b4bbf3d634238279ef9907f9c4e225c55867ac1e53729951551e0ce8
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-layout@file:./vendor/idealize/deepseek-ai-dsh-client-ui-layout-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-layout@file:./vendor/idealize/deepseek-ai-dsh-client-ui-layout-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-layout-0.1.0-rc.7.tgz::hash=765e2f&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-layout@file:./vendor/idealize/deepseek-ai-dsh-client-ui-layout-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-layout-0.1.0-rc.7.tgz::hash=9ac9d9&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-runtime": ^0.1.0-rc.7
@@ -1355,13 +1355,13 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-theme": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/2e44a1b6308a1e4f3ea09652c9a944c36bb1317d99d7e00b05dca0db34f1af4c079df4044fc7fc426d742f06450c661e4f84b53fc033c338acf6867ee0c31e59
+  checksum: 10c0/a9ca25ca8428a0464a0c9a048433ab635298b1a4325c370d39665f88f2f321ba02dbf33a3aa000e6e944cc70e2b6c5ab9d75e2136c39e03ac0c235344bd5426d
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-message-feedback@file:./vendor/idealize/deepseek-ai-dsh-client-ui-message-feedback-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-message-feedback@file:./vendor/idealize/deepseek-ai-dsh-client-ui-message-feedback-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-message-feedback-0.1.0-rc.7.tgz::hash=c1902c&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-message-feedback@file:./vendor/idealize/deepseek-ai-dsh-client-ui-message-feedback-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-message-feedback-0.1.0-rc.7.tgz::hash=da95e4&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -1375,13 +1375,13 @@ __metadata:
     "@deepseek-ai/dsh-message-feedback": ^0.1.0-rc.7
     "@deepseek-ai/dsh-typert-protocol": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/8a9c8c501951e73a2495304bbf50ab58c9cb4ff7c8f5aac69d0c19477e78c5be168f2e02991b232d8d6a3c2234d8fbcd1e9920482b77fa1aa9943b24fa19d030
+  checksum: 10c0/2fe5d68d78359b4e06410e1a7ead07342610504b82596d9f827262903b72c74a8dd402c6decf16e9e04f08dc11036165cc0b197ab87dce67bb9fb85d93edc4f5
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-model-selection@file:./vendor/idealize/deepseek-ai-dsh-client-ui-model-selection-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-model-selection@file:./vendor/idealize/deepseek-ai-dsh-client-ui-model-selection-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-model-selection-0.1.0-rc.7.tgz::hash=1f5517&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-model-selection@file:./vendor/idealize/deepseek-ai-dsh-client-ui-model-selection-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-model-selection-0.1.0-rc.7.tgz::hash=617730&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -1396,7 +1396,7 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     clsx: ^2.1.1
     react: ^18.2.0
-  checksum: 10c0/f2cac61b4369627892584eb8bce4cdace3e6fbaf16f5b6557acbd53525c31dfaef079aa0978b93746b481db48dd59c1cf1f3a6f063161a3e822908f3a39eae65
+  checksum: 10c0/4d61b2b9b47b55c7ae27aa18f5ecd8a2dc5c15ef4d5d5d9e38c142bb4468af927da5930efa30db04a2fb209e9913b4000dd01193112a96081c548bec37329d76
   languageName: node
   linkType: hard
 
@@ -1442,7 +1442,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-primitives@file:./vendor/idealize/deepseek-ai-dsh-client-ui-primitives-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-primitives@file:./vendor/idealize/deepseek-ai-dsh-client-ui-primitives-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-primitives-0.1.0-rc.7.tgz::hash=4b602a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-primitives@file:./vendor/idealize/deepseek-ai-dsh-client-ui-primitives-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-primitives-0.1.0-rc.7.tgz::hash=422405&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@shikijs/langs": "npm:^4.3.1"
     "@types/mdast": "npm:^4.0.4"
@@ -1467,13 +1467,13 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/9d237c165ecf023ef8b9ecd4b11266fa7a2f9bc403cd10d234df40f70d51df67dc62f3eaa8b17cc000f5d1822d0d0136b3d8b3ede6d74d386c61b939d72f70d7
+  checksum: 10c0/c928b050201b1e9b22090b378516bfe3477cf07cf083d9aadf69b943f0f1d68f6970b994059cf03f825a4326dbaf20f70e51034fffdfb4279c82972ed1a161c0
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-settings-general@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-general-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-settings-general@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-general-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-settings-general-0.1.0-rc.7.tgz::hash=b10a16&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-settings-general@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-general-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-settings-general-0.1.0-rc.7.tgz::hash=927bcd&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-settings": "npm:^0.1.0-rc.7"
     "@deepseek-ai/schemastery": "npm:^3.18.1"
@@ -1491,13 +1491,13 @@ __metadata:
     "@deepseek-ai/dsh-client-web-react": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/5b8a15c5907b0488ee9e9594ee46ef4922a451fe49d89c51db808c801ca9ec150aad3fb8507a8805cdd88d6678b4e670bee8b0caf01b00e90d32bf3e0c9a5300
+  checksum: 10c0/157918711b0f6211b470341173ec4342cae1662bf5c86257182782856542e2d050d40bdb45d2b2a0171252f1a5a926eef702a8df30545d1a91b34d4c522ffd8f
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-settings-models@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-models-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-settings-models@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-models-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-settings-models-0.1.0-rc.7.tgz::hash=3cab5d&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-settings-models@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-models-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-settings-models-0.1.0-rc.7.tgz::hash=6fb466&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -1509,7 +1509,7 @@ __metadata:
     "@deepseek-ai/dsh-client-web-react": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/c1f4b22212e42f196790d823e8391ec6adac33e2b16d2072cb1f172500610dbe966176de72edad646487d881fd43a214ba3fd36e2ed5c9ed362c7e9207a0ee5b
+  checksum: 10c0/f54a17ee4db69c6f42a8b1692d135a684baf9bf67aea143ae4fc32a43488ada5d5b091b8e16fc403dc6a26e9294d6fb2fab9e4584fbb39981fb96e5626a2beac
   languageName: node
   linkType: hard
 
@@ -1553,7 +1553,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-settings@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-settings@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-settings-0.1.0-rc.7.tgz::hash=84e8b2&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-settings@file:./vendor/idealize/deepseek-ai-dsh-client-ui-settings-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-settings-0.1.0-rc.7.tgz::hash=7c930b&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -1564,13 +1564,13 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/90f84676ed4c0011a7efe15caa3d6556ad25cfb5970ac6db3c39c105cfeda1317d3f4278005bb1a185bb7ede98d49fb94738743ca50f4dbdaf5f88335b0df07e
+  checksum: 10c0/1b9087f29aa9d0a8181e7dea8bfb6bfc79eb9c9b022ec2d11851f6c1d911a9dbdb0e59eb5a3ef40cd87a2485a970eb1bf1cb34a59b70d32efa3d4c9c33cc93e8
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-sidebar@file:./vendor/idealize/deepseek-ai-dsh-client-ui-sidebar-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-sidebar@file:./vendor/idealize/deepseek-ai-dsh-client-ui-sidebar-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-sidebar-0.1.0-rc.7.tgz::hash=7aa11b&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-sidebar@file:./vendor/idealize/deepseek-ai-dsh-client-ui-sidebar-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-sidebar-0.1.0-rc.7.tgz::hash=869d29&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     clsx: "npm:^2.0.0"
   peerDependencies:
@@ -1581,13 +1581,13 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-slots": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/540fa7b5d93d6c8b4fc8ef18fd23db18f86dc94eae96736c30a465539b85035617efe147c5911630db20e231660c4b5bc511e045fe58a5989d3d71a65256e422
+  checksum: 10c0/71871ec0f1534253451a60916b6e30e6a77f54683198071276ddf5ec88db653126eb2ad5324ba8ba700d6e8bea519d0fd45604df54f1a3be9c1e5825c8cb61ff
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-skill@file:./vendor/idealize/deepseek-ai-dsh-client-ui-skill-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-skill@file:./vendor/idealize/deepseek-ai-dsh-client-ui-skill-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-skill-0.1.0-rc.7.tgz::hash=942176&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-skill@file:./vendor/idealize/deepseek-ai-dsh-client-ui-skill-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-skill-0.1.0-rc.7.tgz::hash=379978&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -1600,7 +1600,7 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-tool": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/8826ac8572fd41a97615de7ca6a7cf0e4cdad2355d787473e4ade6546b5642f0140af38b199bf19bec8b0f027a7c0f0dd340f2715225d6d307575c3405e33c30
+  checksum: 10c0/7e8ec7942c0f923bdaabb28b094c9ae7dedec73559404c28eaee29d7785acba46dc9dd842c407349f0b7351225cffd1a3256ecba5d0765a4b0a62791496c2d0e
   languageName: node
   linkType: hard
 
@@ -1616,7 +1616,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-subagent@file:./vendor/idealize/deepseek-ai-dsh-client-ui-subagent-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-subagent@file:./vendor/idealize/deepseek-ai-dsh-client-ui-subagent-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-subagent-0.1.0-rc.7.tgz::hash=c1393c&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-subagent@file:./vendor/idealize/deepseek-ai-dsh-client-ui-subagent-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-subagent-0.1.0-rc.7.tgz::hash=dd64f0&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     react: "npm:^18.2.0"
   peerDependencies:
@@ -1630,13 +1630,13 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-subagent": ^0.1.0-rc.7
     "@deepseek-ai/dsh-token-meter": ^0.1.0-rc.7
-  checksum: 10c0/ca4975190f0460c653a50e1686af944ebee192c2072fad552794a86725f3643701de72b936a0e03ffced04a0d3e3fd1d1abb25e22e062077a0548feb4a17fbf0
+  checksum: 10c0/71272975e09281415dd9df62898c5debf94c5d6bc6c537335ba0b7b0f7e028c988fd07e8bcdfb04ba6f5303b51f8414e8f71206bedd9d2915a62222f9f6b78dc
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-theme@file:./vendor/idealize/deepseek-ai-dsh-client-ui-theme-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-theme@file:./vendor/idealize/deepseek-ai-dsh-client-ui-theme-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-theme-0.1.0-rc.7.tgz::hash=dfc68c&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-theme@file:./vendor/idealize/deepseek-ai-dsh-client-ui-theme-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-theme-0.1.0-rc.7.tgz::hash=f9b879&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-settings": "npm:^0.1.0-rc.7"
     "@deepseek-ai/schemastery": "npm:^3.18.1"
@@ -1653,7 +1653,7 @@ __metadata:
     "@deepseek-ai/dsh-host-webserver": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/343b9faa5fcb0da22ec41dbac760da392d02711fb230418a8efb761ef568bff1b16cf976cc6fcfdb7f148f590fa007295230fe8e5cfe26bac7d7936115ffc1ae
+  checksum: 10c0/77825a2c899deef37903d5f556c99e905b489259758446f1aa114b119828629fbc678c8fc37a02ffaf8cab1793f94705062152ab51bd4de47f13801988299b85
   languageName: node
   linkType: hard
 
@@ -1678,7 +1678,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-trajectory@file:./vendor/idealize/deepseek-ai-dsh-client-ui-trajectory-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-trajectory@file:./vendor/idealize/deepseek-ai-dsh-client-ui-trajectory-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-trajectory-0.1.0-rc.7.tgz::hash=41efac&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-trajectory@file:./vendor/idealize/deepseek-ai-dsh-client-ui-trajectory-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-trajectory-0.1.0-rc.7.tgz::hash=7902a5&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@tanstack/react-virtual": "npm:^3.14.9"
     diff: "npm:^9.0.0"
@@ -1694,13 +1694,13 @@ __metadata:
     "@deepseek-ai/dsh-tools": ^0.1.0-rc.7
     react: ^18.2.0
     react-dom: ^18.2.0
-  checksum: 10c0/a0ed6e19e9f1b5b301fe93b736e68379626483b1d66d33c23fb01621793bccdf01458572ed5abf4c7b8f5c9cbabff861eb76f882537dceb1159db9ccd335ab02
+  checksum: 10c0/c216d6ea122a910225e2ae61d879012a3f1aba87669997d89c9b3ca4536797953859d5867eb0d0c12fc1dc9d674a8a5c7088df82ba232205a43ec8ab1cbc5035
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-user-questions@file:./vendor/idealize/deepseek-ai-dsh-client-ui-user-questions-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-user-questions@file:./vendor/idealize/deepseek-ai-dsh-client-ui-user-questions-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-user-questions-0.1.0-rc.7.tgz::hash=000b2b&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-user-questions@file:./vendor/idealize/deepseek-ai-dsh-client-ui-user-questions-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-user-questions-0.1.0-rc.7.tgz::hash=6bd400&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-client-connection": "npm:^0.1.0-rc.7"
     "@deepseek-ai/dsh-client-runtime": "npm:^0.1.0-rc.7"
@@ -1714,7 +1714,7 @@ __metadata:
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/2a47d2560fe46d8435294740322c0fcfefc60b1b812496685da1025c6bea37a533558ab2ca5784a0a4406b1355f196e8e34501e8000c7cffb9b3c60553ad2eb7
+  checksum: 10c0/9008df27762341e45561055ecf9e5c513d2bb51b55c303a065b10b767049c362a8ffc8d55f8cf96ef8de4e89947a2c8c62afff5778571c685d2d9bb9f08a48b9
   languageName: node
   linkType: hard
 
@@ -1740,7 +1740,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-workspace@file:./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-workspace@file:./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz::hash=956c1c&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-workspace@file:./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz::hash=2a0ac3&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     clsx: "npm:^2.0.0"
   peerDependencies:
@@ -1754,13 +1754,13 @@ __metadata:
     "@idealize/comm": ^1.0.0-dev.0
     "@idealize/spaces": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/9c3fcbe4355568d9717703bad3136c63c221491d379d7f8d42254b4597f195440ffdfaed6039907c7396a0f6e79cf93ec45ec0971ddd690dece87d89a3ec74ea
+  checksum: 10c0/32fd775838aa8694292e0d2b1cc1d6d218bcbd206e8a2d3e90ab48e6056d72d02f6b56264bdcfae53125387a0903de857f08927e65432b39d1254dfb01557873
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-client-ui-workspace@patch:@deepseek-ai/dsh-client-ui-workspace@file%3A./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz#./patches/dsh-client-ui-workspace@0.1.0-rc.7.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-ui-workspace@patch:@deepseek-ai/dsh-client-ui-workspace@file%3A./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz%23./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz%3A%3Ahash=956c1c&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-workspace@0.1.0-rc.7.patch::version=0.1.0-rc.7&hash=d1464d&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-workspace@patch:@deepseek-ai/dsh-client-ui-workspace@file%3A./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz%23./vendor/idealize/deepseek-ai-dsh-client-ui-workspace-0.1.0-rc.7.tgz%3A%3Ahash=2a0ac3&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-workspace@0.1.0-rc.7.patch::version=0.1.0-rc.7&hash=d1464d&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     clsx: "npm:^2.0.0"
   peerDependencies:
@@ -1774,7 +1774,7 @@ __metadata:
     "@idealize/comm": ^1.0.0-dev.0
     "@idealize/spaces": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/7607358601f7ae5e00715089b83e088aa1f54bec1283161bad02cc6bb78a9bdd960367cca2cabd10201fda2367424d6d0be84c13f5caef20a8a31a813866b990
+  checksum: 10c0/25190d16f35731169b1bda1f55becfe664ab2372ae62137630fd435383aae3a483bd36fb4b74c309174dd725355e959487b60a1f8e01e9e88a434175854c47c3
   languageName: node
   linkType: hard
 
@@ -1958,7 +1958,7 @@ __metadata:
 
 "@deepseek-ai/dsh-cordis-client-runner@file:./vendor/idealize/deepseek-ai-dsh-cordis-client-runner-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-cordis-client-runner@file:./vendor/idealize/deepseek-ai-dsh-cordis-client-runner-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-cordis-client-runner-0.1.0-rc.7.tgz::hash=dfc5a5&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-cordis-client-runner@file:./vendor/idealize/deepseek-ai-dsh-cordis-client-runner-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-cordis-client-runner-0.1.0-rc.7.tgz::hash=7fa3ce&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/cordis-plugin-loader": ^1.0.2
@@ -1970,7 +1970,7 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-theme": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/267996e1abe302cfb12ea4ad33d02c427525b27c693d5cc713b6772565bb3db94322e7ae80395dc2b60dd651b04485732ecfac20f325ea21c731204dd407f23a
+  checksum: 10c0/c5437766186df98d698d12d723eb0f19081b4baaab25c4a8a2896b2d9d58683bd39067463afedc12fe5e3a269bde187fdc67ac63178654308d43bb797f3bc4ce
   languageName: node
   linkType: hard
 
@@ -2050,7 +2050,7 @@ __metadata:
 
 "@deepseek-ai/dsh-fs-sandbox@file:./vendor/idealize/deepseek-ai-dsh-fs-sandbox-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-fs-sandbox@file:./vendor/idealize/deepseek-ai-dsh-fs-sandbox-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-fs-sandbox-0.1.0-rc.7.tgz::hash=751c97&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-fs-sandbox@file:./vendor/idealize/deepseek-ai-dsh-fs-sandbox-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-fs-sandbox-0.1.0-rc.7.tgz::hash=dd7106&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-fs": ^0.1.0-rc.7
@@ -2059,7 +2059,7 @@ __metadata:
     "@deepseek-ai/dsh-sandbox": ^0.1.0-rc.7
     "@deepseek-ai/dsh-sandbox-policy": ^0.1.0-rc.7
     "@deepseek-ai/dsh-tools": ^0.1.0-rc.7
-  checksum: 10c0/6f480b7484ee17cb289e2982bcdfc6ee2166745e82b017bbb723e9127ee8a4cd018889c3dbb663f196de09f3ff5440ea4fdd9019a453b41ecf87d6ba41de5c90
+  checksum: 10c0/72d63146d4199b693adf402ff0e53a8dcc4fa04c8db6adfe99d4ad58010e16319e63d3ff47308d71c1474048d2b5ada48935e2eeb9e19e213cb2a01335b28cd6
   languageName: node
   linkType: hard
 
@@ -2155,7 +2155,7 @@ __metadata:
 
 "@deepseek-ai/dsh-host-apiproxy@file:./vendor/idealize/deepseek-ai-dsh-host-apiproxy-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-host-apiproxy@file:./vendor/idealize/deepseek-ai-dsh-host-apiproxy-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-host-apiproxy-0.1.0-rc.7.tgz::hash=cd350a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-host-apiproxy@file:./vendor/idealize/deepseek-ai-dsh-host-apiproxy-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-host-apiproxy-0.1.0-rc.7.tgz::hash=cfd133&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
     "@deepseek-ai/dsh-agent-default-model": "npm:^0.1.0-rc.7"
@@ -2190,7 +2190,7 @@ __metadata:
     "@deepseek-ai/dsh-agent-presets": ^0.1.0-rc.7
     "@deepseek-ai/dsh-cordis-host-runner": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/d5ceee0416f287e24d6790a3ee4aaf4720ab61a8e45e499b39d8d97c1ada77fc52218acfd966d0fb145bda4b7b952d616063bc1309b55598c077217a449d53fb
+  checksum: 10c0/8d2c5d50ef4600e6e0c3a710bbb058e7f7977f1a9ea384162b1ce51fa19b13b83c24e4f5baa3635edbec40b1d63eaeaf9adde9856500ad474302be35a797e614
   languageName: node
   linkType: hard
 
@@ -2277,13 +2277,13 @@ __metadata:
 
 "@deepseek-ai/dsh-host-webserver@file:./vendor/idealize/deepseek-ai-dsh-host-webserver-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-host-webserver@file:./vendor/idealize/deepseek-ai-dsh-host-webserver-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-host-webserver-0.1.0-rc.7.tgz::hash=67e3de&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-host-webserver@file:./vendor/idealize/deepseek-ai-dsh-host-webserver-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-host-webserver-0.1.0-rc.7.tgz::hash=55506b&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/79fce1caddf3240101580f5a18d0a23150da7e1b8562dea06a9c0af0df79d7520c817f960e953e6b321e4b8297b08c955fc8910a458d1de104ccd536e5fe1e89
+  checksum: 10c0/31b7d0188c3d4e48a6fe3b37b62b1459d9b714292270ff8d2b9a713282114633d6738b14a4ade2c70fe17ee373198df6391c5bb03817262e91a0897a9df96b2f
   languageName: node
   linkType: hard
 
@@ -2377,7 +2377,7 @@ __metadata:
 
 "@deepseek-ai/dsh-llm-pi-ai@file:./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-llm-pi-ai@file:./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz::hash=a5b19f&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-llm-pi-ai@file:./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz::hash=3d2dd3&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     "@earendil-works/pi-ai": "npm:^0.85.1"
@@ -2390,7 +2390,7 @@ __metadata:
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     "@deepseek-ai/dsh-timeout": ^0.1.0-rc.7
-  checksum: 10c0/aca90385d798002a3d50c109c85191b6883446a331fbfabb7a9dc63561c8c88b550b95dd6dd5501ef09bd1f9f18ec8de22f5ccbf53128c7ce92713b544833183
+  checksum: 10c0/75f97587c3e74fc4f1ea9b9957fe70215c73021bdb1c775f1f08939194d9496856a4dd8716a9ccd00f8a7836cdfe058e92775bc8707fb0f6a0a41586f8b46e8c
   languageName: node
   linkType: hard
 
@@ -2428,7 +2428,7 @@ __metadata:
 
 "@deepseek-ai/dsh-mcp-client@file:./vendor/idealize/deepseek-ai-dsh-mcp-client-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-mcp-client@file:./vendor/idealize/deepseek-ai-dsh-mcp-client-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-mcp-client-0.1.0-rc.7.tgz::hash=045e3a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-mcp-client@file:./vendor/idealize/deepseek-ai-dsh-mcp-client-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-mcp-client-0.1.0-rc.7.tgz::hash=574e54&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     "@modelcontextprotocol/sdk": "npm:^1.12.0"
@@ -2441,7 +2441,7 @@ __metadata:
     "@deepseek-ai/dsh-subprocess": ^0.1.0-rc.7
     "@deepseek-ai/dsh-timeout": ^0.1.0-rc.7
     "@deepseek-ai/dsh-tools": ^0.1.0-rc.7
-  checksum: 10c0/3838d023a3b796b5ff8d25f541ee78c85eaf5d6c8aa1d4497a1618f345b0d089bd1f57ebadd39f3ee218acbe6a90e115af3ae3c2a52a89163e191c2ece679d8b
+  checksum: 10c0/f13ae44ede2761cb434e480b3b21a982236f34b22f33acdf922d8e6e177473c0d00ad668009886e4705628c83f8a00546e088a7d4bfacd1873c23fbbc66b02be
   languageName: node
   linkType: hard
 
@@ -2486,7 +2486,7 @@ __metadata:
 
 "@deepseek-ai/dsh-permission-presets@file:./vendor/idealize/deepseek-ai-dsh-permission-presets-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-permission-presets@file:./vendor/idealize/deepseek-ai-dsh-permission-presets-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-permission-presets-0.1.0-rc.7.tgz::hash=6d86c3&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-permission-presets@file:./vendor/idealize/deepseek-ai-dsh-permission-presets-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-permission-presets-0.1.0-rc.7.tgz::hash=12bef8&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     zod: "npm:^4.4.3"
@@ -2501,7 +2501,7 @@ __metadata:
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     "@deepseek-ai/dsh-shell": ^0.1.0-rc.7
     "@deepseek-ai/dsh-user-approval": ^0.1.0-rc.7
-  checksum: 10c0/d7a88cef94571740857e9d9a2c2502bc2703a0c54d9b692304893b28e75bde1361516c1a5fd8439c42f8518e013101214c850ecc31bf4c16c7a983df5e84cb48
+  checksum: 10c0/8a47fb9fafe49b91c42f582584512bee923a18639cb96e8d4303b772b1977cfe2589d0667e69b2fb3942ecc1e82ba59f0313db6f41f1464bdc42bf0aabec3fdb
   languageName: node
   linkType: hard
 
@@ -2587,7 +2587,7 @@ __metadata:
 
 "@deepseek-ai/dsh-sandbox-local@file:./vendor/idealize/deepseek-ai-dsh-sandbox-local-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-sandbox-local@file:./vendor/idealize/deepseek-ai-dsh-sandbox-local-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-sandbox-local-0.1.0-rc.7.tgz::hash=2ffa04&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-sandbox-local@file:./vendor/idealize/deepseek-ai-dsh-sandbox-local-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-sandbox-local-0.1.0-rc.7.tgz::hash=2036f7&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-sandbox-windows-acl": "npm:^0.1.0-rc.7"
     "@deepseek-ai/node-addon-landlock-run": "npm:^0.1.1"
@@ -2598,13 +2598,13 @@ __metadata:
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-sandbox": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
-  checksum: 10c0/93ec51b69de85feaa533562c770c283e2a03274a2be4d773afbc2d83cb7ab5cb19cdc5003799bdd89023495ce43958b0ed1eec550010d98f75c258a175729d33
+  checksum: 10c0/2853fdc5180fd9fd361ff1f21d5cee140810d949e7baf305304284c270f5eee70e3098c0dc54e4283c348377f6d9f182a06a1b683d6972f62124f1d3c74111f6
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-sandbox-policy@file:./vendor/idealize/deepseek-ai-dsh-sandbox-policy-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-sandbox-policy@file:./vendor/idealize/deepseek-ai-dsh-sandbox-policy-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-sandbox-policy-0.1.0-rc.7.tgz::hash=72c0d0&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-sandbox-policy@file:./vendor/idealize/deepseek-ai-dsh-sandbox-policy-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-sandbox-policy-0.1.0-rc.7.tgz::hash=5cfe55&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
@@ -2614,7 +2614,7 @@ __metadata:
     "@deepseek-ai/dsh-sandbox": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-system-prompt": ^0.1.0-rc.7
-  checksum: 10c0/1065e0ed9ee47590faa9ace3eb0e6b91081df4aba3a2bf2f14cd83c68cec766e3e69903f6585e8d72b7ed2b19f8e04e8652e8f302d7efc14924dddd36e5e2b55
+  checksum: 10c0/ee0d7dcc8a01317aaf7adbb5061a93ea0967a79ab53fc127b0a8d3dd0534f8e8ba68e1520a45ac76e82aa81148578d87fd833a93c8aa78fb03832cc41bf4e9f7
   languageName: node
   linkType: hard
 
@@ -2644,14 +2644,14 @@ __metadata:
 
 "@deepseek-ai/dsh-sandbox@file:./vendor/idealize/deepseek-ai-dsh-sandbox-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-sandbox@file:./vendor/idealize/deepseek-ai-dsh-sandbox-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-sandbox-0.1.0-rc.7.tgz::hash=568699&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-sandbox@file:./vendor/idealize/deepseek-ai-dsh-sandbox-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-sandbox-0.1.0-rc.7.tgz::hash=dff428&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-home-paths": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
-  checksum: 10c0/e85f6d2633ca2b9355aa1a93848bac37ecf16df5e2b2290d9abc4026a4897dcc76fd0d12ffd187db2f23f79dde4ca03b6f3c6574f09ba5981dea85c77fe91ce7
+  checksum: 10c0/e739a02c3dc61c9442587fea7ee8c97a1e5aa25acc590f946b45ccfb562bcd754896a9a8adf8f14cf09cecc213d7768d12cc147d8c61f06e2a50a0d4a2484739
   languageName: node
   linkType: hard
 
@@ -2708,7 +2708,7 @@ __metadata:
 
 "@deepseek-ai/dsh-session-log-export@file:./vendor/idealize/deepseek-ai-dsh-session-log-export-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-session-log-export@file:./vendor/idealize/deepseek-ai-dsh-session-log-export-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-log-export-0.1.0-rc.7.tgz::hash=1a2a80&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-session-log-export@file:./vendor/idealize/deepseek-ai-dsh-session-log-export-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-log-export-0.1.0-rc.7.tgz::hash=445deb&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -2720,13 +2720,13 @@ __metadata:
     "@deepseek-ai/dsh-commands": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/dc9d15f3d9982b08c4ebac10ab37dbc2534765f9bf8de1dae1f468b51cb0d9155bc77c43a5e507f60a7c2c7290d855c7a26bc0cff5e4db4a248092593666cfad
+  checksum: 10c0/931623e48a714b548d89ea16dc2b7bea34c6ff71797254ce9dc55710368e07dbd0f0dfbcba493d644ecf3f413bee4301452c4dc2eef4a9649104820c017e1f80
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-session-persistence-jsonl@file:./vendor/idealize/deepseek-ai-dsh-session-persistence-jsonl-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-session-persistence-jsonl@file:./vendor/idealize/deepseek-ai-dsh-session-persistence-jsonl-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-persistence-jsonl-0.1.0-rc.7.tgz::hash=4377a8&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-session-persistence-jsonl@file:./vendor/idealize/deepseek-ai-dsh-session-persistence-jsonl-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-persistence-jsonl-0.1.0-rc.7.tgz::hash=18b32f&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     koffi: "npm:^3.1.0"
@@ -2735,20 +2735,20 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session-persistence": ^0.1.0-rc.7
-  checksum: 10c0/e46a646417088c3e5828a3b01dfe3006f0ca61427d22c1c4d2bcd3a13ed8177be9ab4d72c611da07aad3b2eaf2c5e2aea8e40198d62434a46043ceb7337fb77a
+  checksum: 10c0/e3b303ba0c7d3fb79157bbb4e54e52957525420179a7707bcff7c99021fafd8466e9506e6653f729d2318108ad529c6717cd76b2a0f5e9a1c191ce0a84924e7f
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-session-persistence@file:./vendor/idealize/deepseek-ai-dsh-session-persistence-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-session-persistence@file:./vendor/idealize/deepseek-ai-dsh-session-persistence-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-persistence-0.1.0-rc.7.tgz::hash=41c9bd&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-session-persistence@file:./vendor/idealize/deepseek-ai-dsh-session-persistence-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-persistence-0.1.0-rc.7.tgz::hash=29b133&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-brand": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-timeout": ^0.1.0-rc.7
-  checksum: 10c0/f8c097cb52001cf06b64208b89fd1bc74056016a6b04c448ff37c0dd8bcf32c129479331f5683fd4fac3144e199f9d0cf996f177551756aab8a8a7489d74fe4e
+  checksum: 10c0/9186a18a67a7b88f25dc823074d98a2b5144e4519ec80483ae5cde40fa7362a2de554d188f316ed71bd8a51b32ff6cb76411e1d56f4b4dea110c69b83b655720
   languageName: node
   linkType: hard
 
@@ -2888,7 +2888,7 @@ __metadata:
 
 "@deepseek-ai/dsh-session-title-first-prompt-llm@file:./vendor/idealize/deepseek-ai-dsh-session-title-first-prompt-llm-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-session-title-first-prompt-llm@file:./vendor/idealize/deepseek-ai-dsh-session-title-first-prompt-llm-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-title-first-prompt-llm-0.1.0-rc.7.tgz::hash=258103&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-session-title-first-prompt-llm@file:./vendor/idealize/deepseek-ai-dsh-session-title-first-prompt-llm-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-title-first-prompt-llm-0.1.0-rc.7.tgz::hash=60ff10&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
@@ -2898,13 +2898,13 @@ __metadata:
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session-title": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session-title-llm": ^0.1.0-rc.7
-  checksum: 10c0/4715c9a721a2d4967cd73041ccc7082041b761d3418a5da73946dc17474c73d4706669a519bdf899a012762f50c43236681393aec9912741d56e1d48f1cbb99f
+  checksum: 10c0/b917c8a686548a01711b4c54817ac27355f7be939c8776719bf97ab304cf85bbe841f0a7beb0c595017baffd99c15d573e990d9941718861815b7324b5d413bc
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-session-title-llm@file:./vendor/idealize/deepseek-ai-dsh-session-title-llm-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-session-title-llm@file:./vendor/idealize/deepseek-ai-dsh-session-title-llm-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-title-llm-0.1.0-rc.7.tgz::hash=c42433&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-session-title-llm@file:./vendor/idealize/deepseek-ai-dsh-session-title-llm-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-title-llm-0.1.0-rc.7.tgz::hash=e18cf8&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
@@ -2914,7 +2914,7 @@ __metadata:
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-session-title": ^0.1.0-rc.7
     "@deepseek-ai/dsh-timeout": ^0.1.0-rc.7
-  checksum: 10c0/4f2297436b4e9f55f291ed1ce9e298ef4f344068b5f14c90f71b1c25556662c393a40d9db2713077dc81042bf350f71f9470200a448491b19757af41bccccdd8
+  checksum: 10c0/667a947be83d8f596c6644057a1e1cf14e4f69a6309b442e3e9fb01a0b6c15b9b2ffe32ee7ffeefbe52222e692ece117e8f54ca20fd6f0c5a6658889fb68b2cd
   languageName: node
   linkType: hard
 
@@ -2937,7 +2937,7 @@ __metadata:
 
 "@deepseek-ai/dsh-session@file:./vendor/idealize/deepseek-ai-dsh-session-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-session@file:./vendor/idealize/deepseek-ai-dsh-session-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-0.1.0-rc.7.tgz::hash=79045e&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-session@file:./vendor/idealize/deepseek-ai-dsh-session-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-session-0.1.0-rc.7.tgz::hash=9f1994&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-brand": ^0.1.0-rc.7
@@ -2945,13 +2945,13 @@ __metadata:
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-scope": ^0.1.0-rc.7
     "@deepseek-ai/dsh-typert-protocol": ^0.1.0-rc.7
-  checksum: 10c0/4fd9e26cc98b02916990855df4757fabb8bf5520e04d652a3abb02d5b609a9d4b896a5bd50ea50270edb2ec7759970099854584f5197854f3d1f7dfc77b82381
+  checksum: 10c0/d9c75af0b745abb49cbc0a42e39f4c09da341cb8c265977818a0be14da098be52dc56489751895ee29bf96eb7715c6b03e1f3b0d1ae32558ad3ffcd2b8b608ca
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-settings-file@file:./vendor/idealize/deepseek-ai-dsh-settings-file-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-settings-file@file:./vendor/idealize/deepseek-ai-dsh-settings-file-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-settings-file-0.1.0-rc.7.tgz::hash=eb6edb&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-settings-file@file:./vendor/idealize/deepseek-ai-dsh-settings-file-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-settings-file-0.1.0-rc.7.tgz::hash=189aa0&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     chokidar: "npm:^4.0.3"
@@ -2962,7 +2962,7 @@ __metadata:
     "@deepseek-ai/dsh-home-paths": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
-  checksum: 10c0/3b10d483cf9198df89a3529aaaabae200475806eb030df6ca464ca87cff46739e4bc55c411837043fae92249c0ee9d9e83ec51d64d7396cdca8d2c184a662dd5
+  checksum: 10c0/f4bcb933c4bebb5661ea8166a834fe7afdcb5762314b4f992453ad3fd393a17b5252e7e6cad4c8f858df85307c7f0e00c2de0c46166ed08735448c3149083a83
   languageName: node
   linkType: hard
 
@@ -3037,7 +3037,7 @@ __metadata:
 
 "@deepseek-ai/dsh-skill@file:./vendor/idealize/deepseek-ai-dsh-skill-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-skill@file:./vendor/idealize/deepseek-ai-dsh-skill-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-skill-0.1.0-rc.7.tgz::hash=eee2be&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-skill@file:./vendor/idealize/deepseek-ai-dsh-skill-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-skill-0.1.0-rc.7.tgz::hash=35b664&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
@@ -3045,7 +3045,7 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-scope": ^0.1.0-rc.7
-  checksum: 10c0/1e9bd1e8ca4072a0d89412c0c3708c26b8dab8a633d4b19153ef69654379ade696466f6626d4c2e5a33577df0012f10250e6e372214fbdc3c0dec24c28284bee
+  checksum: 10c0/64003beeb341dc2d110b4962496bc03d746fac79761342f512f6501c5fe00ef6a70a44b7eed42495ee8a2bd36323a3ee1d1b06d08a30b2ada73b55a4af61695a
   languageName: node
   linkType: hard
 
@@ -3108,14 +3108,14 @@ __metadata:
 
 "@deepseek-ai/dsh-storage-json@file:./vendor/idealize/deepseek-ai-dsh-storage-json-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-storage-json@file:./vendor/idealize/deepseek-ai-dsh-storage-json-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-storage-json-0.1.0-rc.7.tgz::hash=e8a457&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-storage-json@file:./vendor/idealize/deepseek-ai-dsh-storage-json-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-storage-json-0.1.0-rc.7.tgz::hash=0f0b16&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-storage": ^0.1.0-rc.7
-  checksum: 10c0/0ec1c0e8334c9f07a1910fb74d361a389028b703b7f68a865d060030464796e6c8410e0fd3f2085b080c56f3e6e8c11bb7e5193cd643479747d16df12a439fe0
+  checksum: 10c0/3810b4ac388a13929ca9a350aaf59a7fc50d73f91d2df749113b56d7d8d4bdce6329d24c24a4bb96c60c34eb6630676dd1567c8ff2771275f5295ac3b397021a
   languageName: node
   linkType: hard
 
@@ -3244,7 +3244,7 @@ __metadata:
 
 "@deepseek-ai/dsh-system-prompt@file:./vendor/idealize/deepseek-ai-dsh-system-prompt-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-system-prompt@file:./vendor/idealize/deepseek-ai-dsh-system-prompt-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-system-prompt-0.1.0-rc.7.tgz::hash=25efd7&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-system-prompt@file:./vendor/idealize/deepseek-ai-dsh-system-prompt-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-system-prompt-0.1.0-rc.7.tgz::hash=a2865a&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
@@ -3252,7 +3252,7 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-scope": ^0.1.0-rc.7
-  checksum: 10c0/86c9a2700e40a5260e0d98fbef8265fac6ef216cf15c86bf5af039cb94dd28f5ea17208a34c06c09906c44bf7343f7457c9c987cf66a7ff0ac81e54ac938b129
+  checksum: 10c0/d99d3268b5b8f165e9078c95e44e0056e39fc818a6037ab3028d635ecb02ac4c1ab4f2fbce295ac1df7facd58d7de21064da1371188f1f5e32d50a40c232a0fd
   languageName: node
   linkType: hard
 
@@ -3408,7 +3408,7 @@ __metadata:
 
 "@deepseek-ai/dsh-tool-cordis@file:./vendor/idealize/deepseek-ai-dsh-tool-cordis-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-tool-cordis@file:./vendor/idealize/deepseek-ai-dsh-tool-cordis-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-tool-cordis-0.1.0-rc.7.tgz::hash=9118b4&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-tool-cordis@file:./vendor/idealize/deepseek-ai-dsh-tool-cordis-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-tool-cordis-0.1.0-rc.7.tgz::hash=3bab9e&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-agent": ^0.1.0-rc.7
@@ -3419,7 +3419,7 @@ __metadata:
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@deepseek-ai/dsh-system-prompt": ^0.1.0-rc.7
     "@deepseek-ai/dsh-tools": ^0.1.0-rc.7
-  checksum: 10c0/2b143342532e8c1ce8aedc3822ed12012301cb62ead3870da6958ce04cb2c66a6ca6c6a23c6a2384838d01a8bd238b79cbf83ec4bc5fa97ed5f6d67e93080e7a
+  checksum: 10c0/0d79b892eb8ec38c6b9564fd43d6e0651cbb14dd7cc1a57b499e6d8151ec23f153dadbfe09db5e2986f7c5c22fade85a7ef4739c160e6d376dad29a38485ab58
   languageName: node
   linkType: hard
 
@@ -3836,12 +3836,12 @@ __metadata:
 
 "@deepseek-ai/dsh-web-frontend@file:./vendor/idealize/deepseek-ai-dsh-web-frontend-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-web-frontend@file:./vendor/idealize/deepseek-ai-dsh-web-frontend-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-web-frontend-0.1.0-rc.7.tgz::hash=517a57&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-web-frontend@file:./vendor/idealize/deepseek-ai-dsh-web-frontend-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-web-frontend-0.1.0-rc.7.tgz::hash=39c7c8&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-client-web": "npm:^0.1.0-rc.7"
     react: "npm:^18.2.0"
     react-dom: "npm:^18.2.0"
-  checksum: 10c0/31d4318d5648fa8a2839f6423c4be4daf6e0c675f23fd420cd74ce740a15af0f3da70caa5efd3d33573e6a9f4ead423fda7eb18ea2345314741598cc8f158e66
+  checksum: 10c0/fa4253a04eb8d70a68aa3104c0e52ff526c38da19357320a6fcac71cdbe394aabc634267bdae54c0baa2bacab28299c8aa3bff608cef10560fb844fa613fa5b7
   languageName: node
   linkType: hard
 
@@ -3911,7 +3911,7 @@ __metadata:
 
 "@deepseek-ai/dsh-workspace@file:./vendor/idealize/deepseek-ai-dsh-workspace-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-workspace@file:./vendor/idealize/deepseek-ai-dsh-workspace-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-workspace-0.1.0-rc.7.tgz::hash=bf11cc&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-workspace@file:./vendor/idealize/deepseek-ai-dsh-workspace-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-workspace-0.1.0-rc.7.tgz::hash=6fa304&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     zod: "npm:^4.4.3"
   peerDependencies:
@@ -3922,7 +3922,7 @@ __metadata:
     "@deepseek-ai/dsh-session-persistence": ^0.1.0-rc.7
     "@deepseek-ai/dsh-storage": ^0.1.0-rc.7
     "@deepseek-ai/dsh-storage-domain": ^0.1.0-rc.7
-  checksum: 10c0/f4d88a6cd1d2812826901efeee184cd3a4f65156901635e05633ef19b1273a80505239ecf91955516fd07a30720fd3c6bd4584c4d94cb8a4d73bdcec60f86295
+  checksum: 10c0/226013011300893595849b67b88a3c3b869a6b3e88c83b16b57602d58ac3a81161cdce9e5fee17ac9972734515c851920d3812cfd5f5dd00456aef0ff193c045
   languageName: node
   linkType: hard
 
@@ -4454,7 +4454,7 @@ __metadata:
 
 "@idealize/activity-pills@file:./vendor/idealize/idealize-activity-pills-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/activity-pills@file:./vendor/idealize/idealize-activity-pills-1.0.0-dev.0.tgz#./vendor/idealize/idealize-activity-pills-1.0.0-dev.0.tgz::hash=2039e3&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/activity-pills@file:./vendor/idealize/idealize-activity-pills-1.0.0-dev.0.tgz#./vendor/idealize/idealize-activity-pills-1.0.0-dev.0.tgz::hash=a2e2f2&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     js-yaml: "npm:^4.1.0"
   peerDependencies:
@@ -4478,13 +4478,13 @@ __metadata:
     "@idealize/router": ^1.0.0-dev.0
     "@idealize/spaces": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/e5ea52b872a884208c0f523608467126147f96a2d621fb030353260ba606990e72f4a44165f481313f8be32f6b47c545ef28f994fca47cd3fbcd0468a7f19fa8
+  checksum: 10c0/86654e682e8ff79ce2481658833379c11280575fcb5c30ca3869110993ffeb0d0e0d8a4f7bd1087e4898fb2f1bd091628d183cb842d256e9317b652264492bde
   languageName: node
   linkType: hard
 
 "@idealize/appearance@file:./vendor/idealize/idealize-appearance-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/appearance@file:./vendor/idealize/idealize-appearance-1.0.0-dev.0.tgz#./vendor/idealize/idealize-appearance-1.0.0-dev.0.tgz::hash=3ece09&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/appearance@file:./vendor/idealize/idealize-appearance-1.0.0-dev.0.tgz#./vendor/idealize/idealize-appearance-1.0.0-dev.0.tgz::hash=063783&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
@@ -4500,13 +4500,13 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/6d1b27915d3a2af0f7331ed2603bc4b092bebf72654b16ac89dd0d8c4d969f82314e53fffa3638ef93e5fba65fe0c50282b284e74c493fcb6d68a3f6fee65d8d
+  checksum: 10c0/4d99b9a06afca7b0eba598186cb2cbb068c3b76bd95fcd67c7714d436953465cc8041ae833548ffee8b9abe33787e2b8c8f9321acc83ea8ae74e9920d7333483
   languageName: node
   linkType: hard
 
 "@idealize/artefacts@file:./vendor/idealize/idealize-artefacts-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/artefacts@file:./vendor/idealize/idealize-artefacts-1.0.0-dev.0.tgz#./vendor/idealize/idealize-artefacts-1.0.0-dev.0.tgz::hash=eacb0f&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/artefacts@file:./vendor/idealize/idealize-artefacts-1.0.0-dev.0.tgz#./vendor/idealize/idealize-artefacts-1.0.0-dev.0.tgz::hash=85c9ec&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-brand": ^0.1.0-rc.7
@@ -4527,13 +4527,13 @@ __metadata:
     "@deepseek-ai/schemastery": ^3.18.1
     react: ^18.2.0
     zod: ^4.1.13
-  checksum: 10c0/4cdc244753a0d4fc8159d3d376bd3864a76c390492cec13b53ccaff01c7a5434268b66205acde7b4b5ed7f723633e899a9bcee4fa7abca8687e3231254ab3889
+  checksum: 10c0/31f5a6529916758c6859d629bb5c5b7d37b4eb7debbfc7b3deed31ca5e1c5ae09700b3c2a333d2abc0630626d1b8cc76e617271e1d297a7fa0d5ce0f4fda72f6
   languageName: node
   linkType: hard
 
 "@idealize/askbar@file:./vendor/idealize/idealize-askbar-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/askbar@file:./vendor/idealize/idealize-askbar-1.0.0-dev.0.tgz#./vendor/idealize/idealize-askbar-1.0.0-dev.0.tgz::hash=e4d2c0&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/askbar@file:./vendor/idealize/idealize-askbar-1.0.0-dev.0.tgz#./vendor/idealize/idealize-askbar-1.0.0-dev.0.tgz::hash=37027a&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-host-webserver": "npm:^0.1.0-rc.7"
@@ -4547,13 +4547,13 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-slots": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/e8bbff64568a705eec6e19ff3dc2599cec13694bf6b62a3c24d54c00afc49e3bd400d0c59496ea60ec6bf8d2412ca89e0286e9e026ab671acb3b0f4e6153318b
+  checksum: 10c0/0b7f6ca97ac9210cb992c1c5b0a136694bbb61680b23fe1dabec90fc167dfb494a691629d88187e05fa7ae3307da5059af723f508a48b7f7d0d355b7005b4082
   languageName: node
   linkType: hard
 
 "@idealize/bundle-idealize@file:./vendor/idealize/idealize-bundle-idealize-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/bundle-idealize@file:./vendor/idealize/idealize-bundle-idealize-1.0.0-dev.0.tgz#./vendor/idealize/idealize-bundle-idealize-1.0.0-dev.0.tgz::hash=dcf52e&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/bundle-idealize@file:./vendor/idealize/idealize-bundle-idealize-1.0.0-dev.0.tgz#./vendor/idealize/idealize-bundle-idealize-1.0.0-dev.0.tgz::hash=f0194d&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-mcp-client": "npm:^0.1.0-rc.7"
     "@idealize/activity-pills": "npm:^1.0.0-dev.0"
@@ -4595,13 +4595,13 @@ __metadata:
     "@idealize/web-search-openrouter": "npm:^1.0.0-dev.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/55b3ee99ee5301a15a17d276cc039e637086e540117c9efdf0d2eb857e8365619c338e6592190a6f0f3a98e5ec4f30d558777788cba6517d928df3b6ba9166fc
+  checksum: 10c0/a29bd130bd4c6999c26b131487e81d647a230961eac27995da519adbd8dceb1092854e0aba302ee8156de52cd5d0d6cd4bef12a2b25cf535cb13b645ad430014
   languageName: node
   linkType: hard
 
 "@idealize/comm@file:./vendor/idealize/idealize-comm-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/comm@file:./vendor/idealize/idealize-comm-1.0.0-dev.0.tgz#./vendor/idealize/idealize-comm-1.0.0-dev.0.tgz::hash=cdfb27&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/comm@file:./vendor/idealize/idealize-comm-1.0.0-dev.0.tgz#./vendor/idealize/idealize-comm-1.0.0-dev.0.tgz::hash=8de672&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4630,13 +4630,13 @@ __metadata:
     "@deepseek-ai/dsh-system-prompt": ^0.1.0-rc.7
   bin:
     idealize: lib/cli.js
-  checksum: 10c0/97f52494a8a704420832588795a8c42e6b82008be68f3222506195f345fc80b73570d6338765de60a98813be27c7daac93e810208687ff153b711645826eb605
+  checksum: 10c0/88aa6feabedfb0c38b810a9f90c555a7c611fb32720de61ec148ddf19e831f61ffb09e94a11eea56c2b3b4f8ea63dc081874a0f4b634ba127c8f897f71a5cdb4
   languageName: node
   linkType: hard
 
 "@idealize/cron@file:./vendor/idealize/idealize-cron-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/cron@file:./vendor/idealize/idealize-cron-1.0.0-dev.0.tgz#./vendor/idealize/idealize-cron-1.0.0-dev.0.tgz::hash=e06554&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/cron@file:./vendor/idealize/idealize-cron-1.0.0-dev.0.tgz#./vendor/idealize/idealize-cron-1.0.0-dev.0.tgz::hash=b5a031&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4649,13 +4649,13 @@ __metadata:
     "@deepseek-ai/dsh-tools": "npm:^0.1.0-rc.7"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/42adad1777a523ebf288d48792714c13ccc7839bdfcc3d3f476f70c17fd2c7765239a6551ddc8f11b8c5e9e5e5b420ab0ec9e2d740f796a582f7e66f8a64fa16
+  checksum: 10c0/2a5a523a4977ad59b63ef74d8ec8f39a14e939bf7420f619b56d1dc86667d1513781f00de0be7fe363ac25f25f448426bb6f4c6c8ee8a20fc411238db73f5be6
   languageName: node
   linkType: hard
 
 "@idealize/doc-policy@file:./vendor/idealize/idealize-doc-policy-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/doc-policy@file:./vendor/idealize/idealize-doc-policy-1.0.0-dev.0.tgz#./vendor/idealize/idealize-doc-policy-1.0.0-dev.0.tgz::hash=0652df&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/doc-policy@file:./vendor/idealize/idealize-doc-policy-1.0.0-dev.0.tgz#./vendor/idealize/idealize-doc-policy-1.0.0-dev.0.tgz::hash=5d3d0c&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4671,26 +4671,26 @@ __metadata:
     zod: "npm:^4.4.3"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/93eaa660003484cd7bb3fcaeb5cbe5f9f425233eaa1103a9ac6b4bfccf14aa615305239b2ee7c4e2fe7bb8f990bf8be97173c518466e0548f1d377c22b064fe4
+  checksum: 10c0/487cd331cda1770b167422b89b5089317b14103f6b7d94e57790e416b3a2977565eb691e3ad9425663c0bbde08d49664ef0fa651b82bc773b89800e31894945f
   languageName: node
   linkType: hard
 
 "@idealize/feedback@file:./vendor/idealize/idealize-feedback-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/feedback@file:./vendor/idealize/idealize-feedback-1.0.0-dev.0.tgz#./vendor/idealize/idealize-feedback-1.0.0-dev.0.tgz::hash=4b3e21&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/feedback@file:./vendor/idealize/idealize-feedback-1.0.0-dev.0.tgz#./vendor/idealize/idealize-feedback-1.0.0-dev.0.tgz::hash=9f262a&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-host-webserver": "npm:^0.1.0-rc.7"
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/83bfa9cc98b640eef0d6fd03dbf32f98af5f480860886dab2c46bb93e09bad844880fdd4e7d087a918ee52a0801b1509cc4058257f400fcbefda583462a7ad19
+  checksum: 10c0/d7fc9e588f6612c606269962efc17c9a5e444621aed38832779a60f0039d5c7626668f5b143af75975536c9a62ffa0eaa4b3a962b564f093e8db57c7115404b9
   languageName: node
   linkType: hard
 
 "@idealize/freetokens@file:./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/freetokens@file:./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz#./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz::hash=61f9e8&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/freetokens@file:./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz#./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz::hash=1ea8ff&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-credentials": "npm:^0.1.0-rc.7"
@@ -4701,13 +4701,13 @@ __metadata:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/19ef5002754f3f84867d403dafb8513b68cbf07bd4ac36e82eec2b121f71430591f4a90db44223f3c2c69e72c19d6223954061d5cbfd8c92a35f50a391722cf0
+  checksum: 10c0/44fdce7872862dd844de7ce2a14b4ec25c0a4c21bc785412ace511e330374d54bc6b7fbc671207d40035708ba1769dfe95fc56cf18e617482a0c1d77fe39f571
   languageName: node
   linkType: hard
 
 "@idealize/gen-tools@file:./vendor/idealize/idealize-gen-tools-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/gen-tools@file:./vendor/idealize/idealize-gen-tools-1.0.0-dev.0.tgz#./vendor/idealize/idealize-gen-tools-1.0.0-dev.0.tgz::hash=ece52a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/gen-tools@file:./vendor/idealize/idealize-gen-tools-1.0.0-dev.0.tgz#./vendor/idealize/idealize-gen-tools-1.0.0-dev.0.tgz::hash=767efb&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/cordis-plugin-include": "npm:^1.0.6"
@@ -4725,13 +4725,13 @@ __metadata:
     js-yaml: "npm:^4.1.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/572ce6db49723c58e5a962a03ac687c37098a442b25410e9a968e492f6756c2e2a8cf4052e504b4d9daf5679f8b20da01868e04b580d299ccc4ae55d5e7e1b24
+  checksum: 10c0/84c1651e14c0a6fff6539459c5f136d536284c086b09c0c6be080f3d05add9d2974754c0518a71435e4f4c6e9a3d726824ee3bef1eef3b9f757f898d82901021
   languageName: node
   linkType: hard
 
 "@idealize/generate@file:./vendor/idealize/idealize-generate-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/generate@file:./vendor/idealize/idealize-generate-1.0.0-dev.0.tgz#./vendor/idealize/idealize-generate-1.0.0-dev.0.tgz::hash=aeb7af&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/generate@file:./vendor/idealize/idealize-generate-1.0.0-dev.0.tgz#./vendor/idealize/idealize-generate-1.0.0-dev.0.tgz::hash=8156fa&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-credentials": "npm:^0.1.0-rc.7"
@@ -4740,13 +4740,13 @@ __metadata:
     "@deepseek-ai/dsh-settings": "npm:^0.1.0-rc.7"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/84937eea929d63e29296103d2d03935c65a3ef589069331822b9c94e080ae706dfe7df048d319d20dea6df967bd971f4411485ef9aab85dcebd40af26d4bf7ed
+  checksum: 10c0/22f6829b813fca3e71b7cfdf40ba0887af3f4b746b457072e4d7af9f8bb5d219a48a78aad16364175e4d599d7034567cefde194d1f908918ac65e62aed39e24d
   languageName: node
   linkType: hard
 
 "@idealize/hatch@file:./vendor/idealize/idealize-hatch-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/hatch@file:./vendor/idealize/idealize-hatch-1.0.0-dev.0.tgz#./vendor/idealize/idealize-hatch-1.0.0-dev.0.tgz::hash=ed737d&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/hatch@file:./vendor/idealize/idealize-hatch-1.0.0-dev.0.tgz#./vendor/idealize/idealize-hatch-1.0.0-dev.0.tgz::hash=d2f4b9&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-app-boot": "npm:^0.1.0-rc.7"
@@ -4757,13 +4757,13 @@ __metadata:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/533e88cfdb8c60f1ac27cd0ea7880787e00468d1a07f7a7e7b3fda5e243e10c72797d71f73ab48b2206ad208fef854066893054e16f1d7f32ae4f17286545996
+  checksum: 10c0/f70a63cde982f2e4e8305532d0c81fbcfa7426c831838690646607c5d3f0f202c3fce4a4252279e079de5c6fcc016e64a7473f6f7ae4014c99b7ca8644fe5c3a
   languageName: node
   linkType: hard
 
 "@idealize/host-bridge@file:./vendor/idealize/idealize-host-bridge-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/host-bridge@file:./vendor/idealize/idealize-host-bridge-1.0.0-dev.0.tgz#./vendor/idealize/idealize-host-bridge-1.0.0-dev.0.tgz::hash=6be53e&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/host-bridge@file:./vendor/idealize/idealize-host-bridge-1.0.0-dev.0.tgz#./vendor/idealize/idealize-host-bridge-1.0.0-dev.0.tgz::hash=783956&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4773,13 +4773,13 @@ __metadata:
     "@idealize/cron": "npm:^1.0.0-dev.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/c605b384187fe301ed5d1803e4d55d8907df5a3c6f250446a48c05c695567369c61a71059a68b72fb40a1c8d2c6e86026a893cf5f6e5f001181a63b2fe2c430f
+  checksum: 10c0/a289b4d36409258eb5cf5b51dc09ca37b7f6684d5b222352ce37e75ebd91d762aa72d1c42c9cde04391e027680626b78e7ac2a1b7d31202f3d304e7e527e4481
   languageName: node
   linkType: hard
 
 "@idealize/models@file:./vendor/idealize/idealize-models-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/models@file:./vendor/idealize/idealize-models-1.0.0-dev.0.tgz#./vendor/idealize/idealize-models-1.0.0-dev.0.tgz::hash=a65380&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/models@file:./vendor/idealize/idealize-models-1.0.0-dev.0.tgz#./vendor/idealize/idealize-models-1.0.0-dev.0.tgz::hash=c89b07&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4797,13 +4797,13 @@ __metadata:
     "@idealize/services": "npm:^1.0.0-dev.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/1f67a4cba5669dd653688deab7867d6fa14e2f226da8c42a4fd477ad06110f819836e63b19aa68d059105d88906ee4a4564667c2fcbb57b7c60a4e0f517cf562
+  checksum: 10c0/c190df9a5e30297b1423e09e9823319559d50c984170c0617c9152015c044037042c6e7a56fa6d264413fdce4d4c2dbd977ff46cb7d46e14dd81d30970ec5795
   languageName: node
   linkType: hard
 
 "@idealize/notify@file:./vendor/idealize/idealize-notify-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/notify@file:./vendor/idealize/idealize-notify-1.0.0-dev.0.tgz#./vendor/idealize/idealize-notify-1.0.0-dev.0.tgz::hash=fa5223&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/notify@file:./vendor/idealize/idealize-notify-1.0.0-dev.0.tgz#./vendor/idealize/idealize-notify-1.0.0-dev.0.tgz::hash=34eb2b&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -4821,13 +4821,13 @@ __metadata:
     "@idealize/host-bridge": ^1.0.0-dev.0
     "@idealize/studio": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/c399adb2ab5e1879a9ba22ae25809ae677de6f1bbc0b64d2d6e2db6ae1583d5b509c29d59148a7742e8df47841e42775882dbb8e96d11bbc9f2924e158d5171a
+  checksum: 10c0/93db820d8c7c06d132d967bb1bd77e08c885d15f936268761ca10be652cf7370f227329d179df2a2db18fe471754a9728d03ded7b9920f3a968aac8d8cf8c196
   languageName: node
   linkType: hard
 
 "@idealize/onboarding@file:./vendor/idealize/idealize-onboarding-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/onboarding@file:./vendor/idealize/idealize-onboarding-1.0.0-dev.0.tgz#./vendor/idealize/idealize-onboarding-1.0.0-dev.0.tgz::hash=8d8010&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/onboarding@file:./vendor/idealize/idealize-onboarding-1.0.0-dev.0.tgz#./vendor/idealize/idealize-onboarding-1.0.0-dev.0.tgz::hash=d363b9&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -4843,13 +4843,13 @@ __metadata:
     "@deepseek-ai/schemastery": ^3.18.1
     "@idealize/ui-tour": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/cee04821df72767cf835512b3bf3c8f56dac268ac28cb252213972a5c75a4d164493956b656e5b469ba7ede21d94ad2b1517599ec790700e16cee151655d745d
+  checksum: 10c0/3075467c2a82eb746a9910d7e7b0c26a3e1fac186bfc70ca3298735503722c177ae684beb0b982c23797a37577b23cdfc01910fa940ebb2cd584ef76ce3429ca
   languageName: node
   linkType: hard
 
 "@idealize/powell@file:./vendor/idealize/idealize-powell-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/powell@file:./vendor/idealize/idealize-powell-1.0.0-dev.0.tgz#./vendor/idealize/idealize-powell-1.0.0-dev.0.tgz::hash=35cdbd&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/powell@file:./vendor/idealize/idealize-powell-1.0.0-dev.0.tgz#./vendor/idealize/idealize-powell-1.0.0-dev.0.tgz::hash=e777fc&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4874,13 +4874,13 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-slots": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/3aa9ba0a0e80ce746fc565651a0d7c8714aea9a07d67a74d0164a9e773d1924615c2a2021afe66a4a537591e41c87292c41c777730eba43fb1f1521b5a2fa706
+  checksum: 10c0/d4ab4c0889942c507eb975f8e93b60f95d10ad6df44eb20868b77cce44909844e8e87e6170182282455650aefbd5aac699d575e4344143a4db91ec17d7335a3e
   languageName: node
   linkType: hard
 
 "@idealize/provider-pack@file:./vendor/idealize/idealize-provider-pack-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/provider-pack@file:./vendor/idealize/idealize-provider-pack-1.0.0-dev.0.tgz#./vendor/idealize/idealize-provider-pack-1.0.0-dev.0.tgz::hash=153d9f&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/provider-pack@file:./vendor/idealize/idealize-provider-pack-1.0.0-dev.0.tgz#./vendor/idealize/idealize-provider-pack-1.0.0-dev.0.tgz::hash=405855&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-home-paths": "npm:^0.1.0-rc.7"
@@ -4888,13 +4888,13 @@ __metadata:
     "@earendil-works/pi-ai": "npm:^0.85.1"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/8f5d2abf75257a7cc442dbfb8b1c814191f3feb49dd7d5c154c5fcfe4f7ac516b648ff994fe8d90e64bccfa2d81d4540ee6c0c63680e88f33275170b28157c0b
+  checksum: 10c0/ad1426e212563148815c439f68582b60063cb1e202f77b7a185ed764ceb19b1ee47bcc584a58f29339d716111ae0ceb4e347268e1d5953688c72bdbe36492607
   languageName: node
   linkType: hard
 
 "@idealize/router@file:./vendor/idealize/idealize-router-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/router@file:./vendor/idealize/idealize-router-1.0.0-dev.0.tgz#./vendor/idealize/idealize-router-1.0.0-dev.0.tgz::hash=164b84&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/router@file:./vendor/idealize/idealize-router-1.0.0-dev.0.tgz#./vendor/idealize/idealize-router-1.0.0-dev.0.tgz::hash=b0ef25&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4915,13 +4915,13 @@ __metadata:
     zod: "npm:^4.4.3"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/0c85c2ee9f7b958bda9ea5ebfac1bc8e90517d15e1b575aab1f6ed4ea40e2f1d340fdbce3628ad15baf86dfdeab40d645ff941c9130051c6e354ceb77b3a0434
+  checksum: 10c0/3bdc0de5428adb8a04af1e48aba3f8aa57c411e4e874601ac5ab934e9dc4de8a47de16fe89d87095681b942f2fc7b416e03bc1d93a4f73da3ad68569a8e4d4bb
   languageName: node
   linkType: hard
 
 "@idealize/services@file:./vendor/idealize/idealize-services-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/services@file:./vendor/idealize/idealize-services-1.0.0-dev.0.tgz#./vendor/idealize/idealize-services-1.0.0-dev.0.tgz::hash=aab562&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/services@file:./vendor/idealize/idealize-services-1.0.0-dev.0.tgz#./vendor/idealize/idealize-services-1.0.0-dev.0.tgz::hash=5610c1&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-credentials": "npm:^0.1.0-rc.7"
@@ -4935,13 +4935,13 @@ __metadata:
     "@idealize/generate": "npm:^1.0.0-dev.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/ddd26e15cd3d42ff0a59d541066536d35800c02e9a52f563fe269b8e01346c83afbe6de7111d86ff3e4c13031f12237b41d2b519dbd0ba499e4f977f45522cd8
+  checksum: 10c0/3d27617cbb313f833319edece08d39166e3c40fe10705c493f2b29fef87eda22702c2537d11ebd7f98746d47ee18ea5d8a9322686c2415b115659cf7cc8c6ea7
   languageName: node
   linkType: hard
 
 "@idealize/setup@file:./vendor/idealize/idealize-setup-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/setup@file:./vendor/idealize/idealize-setup-1.0.0-dev.0.tgz#./vendor/idealize/idealize-setup-1.0.0-dev.0.tgz::hash=9208e2&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/setup@file:./vendor/idealize/idealize-setup-1.0.0-dev.0.tgz#./vendor/idealize/idealize-setup-1.0.0-dev.0.tgz::hash=9b0c1e&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-skill-filesystem": "npm:^0.1.0-rc.7"
   peerDependencies:
@@ -4955,13 +4955,13 @@ __metadata:
     "@deepseek-ai/schemastery": ^3.18.1
     "@idealize/cron": ^1.0.0-dev.0
     "@idealize/doc-policy": ^1.0.0-dev.0
-  checksum: 10c0/e58f2adc1158841bf1b3f89e884aa53e9d98f66296976267b96334159b8eb6a9d61b298cc98e82bd6ddfc053d12dc93cf87b0b7251c2d0d4a555f9fe4aa55290
+  checksum: 10c0/de583d221d4d43c859807044f6ccd2e77e7630d2a10b74a4e3e81922c2436dd3ae834428c626a69a942c4be0f248483df07959fd326c36c386bf5d0a977d194c
   languageName: node
   linkType: hard
 
 "@idealize/skills@file:./vendor/idealize/idealize-skills-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/skills@file:./vendor/idealize/idealize-skills-1.0.0-dev.0.tgz#./vendor/idealize/idealize-skills-1.0.0-dev.0.tgz::hash=8cc299&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/skills@file:./vendor/idealize/idealize-skills-1.0.0-dev.0.tgz#./vendor/idealize/idealize-skills-1.0.0-dev.0.tgz::hash=3fee00&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent-presets": "npm:^0.1.0-rc.7"
@@ -4980,13 +4980,13 @@ __metadata:
     yaml: "npm:^2.4.2"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/bf7b7f81535c95e376f7908a92bd7867fa4222ed6f451cd22f33e894f569649daecff474c9e4d9123a3e1b0f2e16866a2feab6c083ebf75d7b354a16ff11aad7
+  checksum: 10c0/368db396b367ecc2986c0d1797e5087ecf9e6cebff2773c60981a240ddbd16b672e74c73055d3b915bcde421d5d0c6532b6240e0cd279769a46d05075c829e0e
   languageName: node
   linkType: hard
 
 "@idealize/skin@file:./vendor/idealize/idealize-skin-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/skin@file:./vendor/idealize/idealize-skin-1.0.0-dev.0.tgz#./vendor/idealize/idealize-skin-1.0.0-dev.0.tgz::hash=7b00fe&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/skin@file:./vendor/idealize/idealize-skin-1.0.0-dev.0.tgz#./vendor/idealize/idealize-skin-1.0.0-dev.0.tgz::hash=7a339c&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-host-webserver": "npm:^0.1.0-rc.7"
@@ -4994,13 +4994,13 @@ __metadata:
     "@idealize/appearance": "npm:^1.0.0-dev.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/b2716d8eff90b996b642c0ed103d23cae6b54cc995f17a6a7c1953b448d946850d8f8e41d47e1fc5d6fc32f5bd9a122813fc6a19cf2a1cb1adf516188e35e65c
+  checksum: 10c0/1bc7bc455d4baed311eb4a6c3ebcc1e15475807bcae8f79b3aa95f98e19e7b27eb9805342acc1f865288ece3c949eef3abf9987b7a9936f80bcc97c49fc3d847
   languageName: node
   linkType: hard
 
 "@idealize/spaces@file:./vendor/idealize/idealize-spaces-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/spaces@file:./vendor/idealize/idealize-spaces-1.0.0-dev.0.tgz#./vendor/idealize/idealize-spaces-1.0.0-dev.0.tgz::hash=d76a78&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/spaces@file:./vendor/idealize/idealize-spaces-1.0.0-dev.0.tgz#./vendor/idealize/idealize-spaces-1.0.0-dev.0.tgz::hash=5e0408&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -5016,13 +5016,13 @@ __metadata:
     zod: "npm:^4.4.3"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/b625f0d04e65735ee1cd741f9f14a855ec3c847c9214e23ce682a604ed99356ea6353ac2b2e7a169869fa7b526329ae2312aed9e7a3ca49474e7d75da0eb82bf
+  checksum: 10c0/b93c5f2869213e73f58150ee6732ee81e79f8ac8a6d16221e6875946ff77ed3d06df260a5b8b50a901ced81b918bc08451b5bd22139576a47ba902a4dc6f9da3
   languageName: node
   linkType: hard
 
 "@idealize/studio@file:./vendor/idealize/idealize-studio-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/studio@file:./vendor/idealize/idealize-studio-1.0.0-dev.0.tgz#./vendor/idealize/idealize-studio-1.0.0-dev.0.tgz::hash=a63782&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/studio@file:./vendor/idealize/idealize-studio-1.0.0-dev.0.tgz#./vendor/idealize/idealize-studio-1.0.0-dev.0.tgz::hash=47b1db&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -5034,13 +5034,13 @@ __metadata:
     zod: "npm:^4.4.3"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/6e6e65be52945a6b0bb792093de4597933872771889b22e9581c9712893e840d5757c4559bc0f4279b81a64e9288c9c8979aa023dfe137812518b11b35e99635
+  checksum: 10c0/235b660f098f09bdb7b1a83d5752174491b4cce45df7c56d93a44de85d82179fa0a630439410a4452b2722edb9b4951d741413a55963318cd8e77b07ccc9f4e3
   languageName: node
   linkType: hard
 
 "@idealize/telegram@file:./vendor/idealize/idealize-telegram-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/telegram@file:./vendor/idealize/idealize-telegram-1.0.0-dev.0.tgz#./vendor/idealize/idealize-telegram-1.0.0-dev.0.tgz::hash=f824e6&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/telegram@file:./vendor/idealize/idealize-telegram-1.0.0-dev.0.tgz#./vendor/idealize/idealize-telegram-1.0.0-dev.0.tgz::hash=dbd6f7&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -5058,13 +5058,13 @@ __metadata:
     "@idealize/host-bridge": ^1.0.0-dev.0
     "@idealize/studio": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/bb6097d67b8bd64ee06f8d700d6d525732d780b17a035478d7193c8aa114ae1a320c18ef10e452c5a651e465526c4b5d3f9c17ccdc0fff46689dad79277e9420
+  checksum: 10c0/9fe5157384cacac8f0d61d5d4847b1c4578899be2b76077038571f250b7f8a1a47c9672f17a6a0c1e4e47db7abd77886defb244d8a7ed49c12376020c50952f5
   languageName: node
   linkType: hard
 
 "@idealize/ui-bar@file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-bar@file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz::hash=f4e7e9&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-bar@file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz::hash=582ce0&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -5100,13 +5100,13 @@ __metadata:
     "@idealize/ui-schedule": ^1.0.0-dev.0
     "@idealize/ui-studio": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/2c970b478fb0c668d2d9af382eec51da89400aacbc1e332233c3ab9e64c796fb844d056310b372048f4fd86113365585953e725009b3638f7bc279023ecb0cc7
+  checksum: 10c0/b7ededf79f6ecb0fd9bedc84185df970a099ef8a247daa152080307d3921bccc82ef8490d9289cf689aaf26e6de4a554fdc38279a3dd733901d37728cb9b5cbf
   languageName: node
   linkType: hard
 
 "@idealize/ui-gallery@file:./vendor/idealize/idealize-ui-gallery-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-gallery@file:./vendor/idealize/idealize-ui-gallery-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-gallery-1.0.0-dev.0.tgz::hash=1c6c60&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-gallery@file:./vendor/idealize/idealize-ui-gallery-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-gallery-1.0.0-dev.0.tgz::hash=367f52&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -5118,13 +5118,13 @@ __metadata:
     "@deepseek-ai/dsh-session": ^0.1.0-rc.7
     "@idealize/artefacts": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/9bdab28a8b0abe7ddc412bc7ec18c34ca14005a3fa64addf9530c960e3f0b2dd4f62bc522f716c8f117d6b6a2010f3d934a1cd824675338a5db94b1f7b157818
+  checksum: 10c0/f727146cc3d04c83e6083fdaa99a99dc3e7d3c343b7f9693695e6c65256157b5c115085739972ed85f017f622eeece0b8f86cd03f82a2332944b5a68b2ce9818
   languageName: node
   linkType: hard
 
 "@idealize/ui-launch@file:./vendor/idealize/idealize-ui-launch-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-launch@file:./vendor/idealize/idealize-ui-launch-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-launch-1.0.0-dev.0.tgz::hash=63a38f&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-launch@file:./vendor/idealize/idealize-ui-launch-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-launch-1.0.0-dev.0.tgz::hash=6aa5fa&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-runtime": ^0.1.0-rc.7
@@ -5132,13 +5132,13 @@ __metadata:
     "@deepseek-ai/dsh-client-ui-slots": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/738f6776dc3302759ef73bd14b1e0b60db3ef5b8f506de47ae21779b1dfeac531d5602b67b066c6b0b2271e20a30b6247a765262f02d39bdbe87bf2b48d4993a
+  checksum: 10c0/1e20f5fe4b9bf9bb44fc9839bfab5eed28613779562faa1c053a8580ca3da36dd83db8367e2a335ad744aaceb81336cf0c4ceb806d69fc18015a8fb29da5df0f
   languageName: node
   linkType: hard
 
 "@idealize/ui-schedule@file:./vendor/idealize/idealize-ui-schedule-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-schedule@file:./vendor/idealize/idealize-ui-schedule-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-schedule-1.0.0-dev.0.tgz::hash=05aaa7&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-schedule@file:./vendor/idealize/idealize-ui-schedule-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-schedule-1.0.0-dev.0.tgz::hash=618a5d&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -5148,13 +5148,13 @@ __metadata:
     "@deepseek-ai/dsh-client-web-react": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/1d5b4643b14f4dfd1b2011311222526d825ab030732a2a9d285f1fdf3d30c0eaad9a481dcd077b258b6d789182560dfb25460c830205c10cc8f8c434a9e1887f
+  checksum: 10c0/5adc9ce40b6eaec52c6c988951fa1303755dd0877157b86734a0554e4d4a25f4629e7ad3c2c1ed601d4293392facebe4fcbb76fdf143e507c120d610e723326a
   languageName: node
   linkType: hard
 
 "@idealize/ui-soundstage@file:./vendor/idealize/idealize-ui-soundstage-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-soundstage@file:./vendor/idealize/idealize-ui-soundstage-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-soundstage-1.0.0-dev.0.tgz::hash=72d0cb&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-soundstage@file:./vendor/idealize/idealize-ui-soundstage-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-soundstage-1.0.0-dev.0.tgz::hash=c0e8cc&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@idealize/ui-gallery": "npm:^1.0.0-dev.0"
   peerDependencies:
@@ -5166,13 +5166,13 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@idealize/artefacts": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/2506def89aa1a950cf1ca218a1e71f6c3d81b4b8218dd6f1dcf344d88d8bb7fc5b31986017010881e8a614682fcdceb9eb1dccab202d9f3f211071659ed8a869
+  checksum: 10c0/c7fdea832fe68ff292da5d4a55405c3bc5d766f6b7e42e60012f69f3865f014800972d3c86b2b8c4889723e8dfaf39bbc294afb2042aa1084fe9381675577e97
   languageName: node
   linkType: hard
 
 "@idealize/ui-studio@file:./vendor/idealize/idealize-ui-studio-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-studio@file:./vendor/idealize/idealize-ui-studio-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-studio-1.0.0-dev.0.tgz::hash=3e368a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-studio@file:./vendor/idealize/idealize-ui-studio-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-studio-1.0.0-dev.0.tgz::hash=e34c68&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -5186,13 +5186,13 @@ __metadata:
     "@idealize/appearance": ^1.0.0-dev.0
     "@idealize/comm": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/401ab608c0f9614776e5680651d5e3b31f330f367c67863d2e2113697f30688c46559e494a039a7bc8b6b91e981f3f69886b8b0b46ecd022652e1efa005a4b7e
+  checksum: 10c0/fcf6dbdb5bdf026957ec497d382af461e5dd4ec17fbc3602fc330599f3034114fe2bc883e0fe7a53ed87586d5a3e8aa63763d8e95b52b64dee1122fdae44db39
   languageName: node
   linkType: hard
 
 "@idealize/ui-tasks@file:./vendor/idealize/idealize-ui-tasks-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-tasks@file:./vendor/idealize/idealize-ui-tasks-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-tasks-1.0.0-dev.0.tgz::hash=d904ce&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-tasks@file:./vendor/idealize/idealize-ui-tasks-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-tasks-1.0.0-dev.0.tgz::hash=3e68bb&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -5204,13 +5204,13 @@ __metadata:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
     "@deepseek-ai/dsh-tool-todo": ^0.1.0-rc.7
     react: ^18.2.0
-  checksum: 10c0/633ce0860a7f6d5663ae1b3e28dd17179e716099fa22ae5685e27b369849cbb19e96d44c22e4d5108c513416ff823b5a91a1a841ee70c8aa3110813f0dc45dfd
+  checksum: 10c0/e6a02d73c0ba05dbcc08cf7cf58c47a6603f7f52605141e500db629bfb3f2a4df3ffe2e84ff9820fe8acc9dc3d94120ef5122cef803243fcba5c2b9eb199a0a5
   languageName: node
   linkType: hard
 
 "@idealize/ui-terminal@file:./vendor/idealize/idealize-ui-terminal-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-terminal@file:./vendor/idealize/idealize-ui-terminal-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-terminal-1.0.0-dev.0.tgz::hash=716c8d&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-terminal@file:./vendor/idealize/idealize-ui-terminal-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-terminal-1.0.0-dev.0.tgz::hash=de3add&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@xterm/addon-fit": "npm:^0.11.0"
     "@xterm/xterm": "npm:6.0.0"
@@ -5231,13 +5231,13 @@ __metadata:
     "@idealize/activity-pills": ^1.0.0-dev.0
     "@idealize/appearance": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/ad0e6b519a4291a66cdc5de2704d0778a5deec79a06eaa262de8e4c73d0263c65203a3e3bababdad8b051314d5256ecfd7bd459695b43ddd463793d35afcea21
+  checksum: 10c0/ef733a28cddb563f6f9f86980530f4df6d8d5f3e919e7d2bc2603ceac96834107f5231edd28ed0d8420c709ba7c5287f08d752115b9e260fb4edd85c851603c6
   languageName: node
   linkType: hard
 
 "@idealize/ui-tour@file:./vendor/idealize/idealize-ui-tour-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-tour@file:./vendor/idealize/idealize-ui-tour-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-tour-1.0.0-dev.0.tgz::hash=46ae03&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-tour@file:./vendor/idealize/idealize-ui-tour-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-tour-1.0.0-dev.0.tgz::hash=d0bfd3&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-client-locale": ^0.1.0-rc.7
@@ -5250,13 +5250,13 @@ __metadata:
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     "@deepseek-ai/schemastery": ^3.18.1
     react: ^18.2.0
-  checksum: 10c0/ecfc9911cfff72e636a73e25c4bccaae3249a9e9ebecbb8ff6a33a0ad5d9ff89866f758d067acd94dd69347eb82556f3bf2750463667189855f7f5b6c3e24d95
+  checksum: 10c0/291a82dc514713e69b78f2e2d91838dbc081acbeef4c44bbe5fd4e145dd657ff8f20d770a4ab57870167b41891466da1f91534c013c9b70b77f79276f76aabf1
   languageName: node
   linkType: hard
 
 "@idealize/vault@file:./vendor/idealize/idealize-vault-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/vault@file:./vendor/idealize/idealize-vault-1.0.0-dev.0.tgz#./vendor/idealize/idealize-vault-1.0.0-dev.0.tgz::hash=d8b660&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/vault@file:./vendor/idealize/idealize-vault-1.0.0-dev.0.tgz#./vendor/idealize/idealize-vault-1.0.0-dev.0.tgz::hash=00fc46&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-host-webserver": "npm:^0.1.0-rc.7"
@@ -5266,13 +5266,13 @@ __metadata:
     "@idealize/doc-policy": "npm:^1.0.0-dev.0"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/4bd9bfb8b4b86160491bc41984a90878e9536d66a68a9e0eac9a46a9608bfae0f7cccbdf9b3f685a250c92b74cf9d9ab2638a819a3fa4c8ea17bbedf8fd65f7d
+  checksum: 10c0/c16651ed540559a2fd15590871e53d99b8721412b376975887bf6269a6c126e04222ecf921c317bd4a1e6b1b86fa15d44ba87a13d0a13244bae8560addaad374
   languageName: node
   linkType: hard
 
 "@idealize/web-search-openrouter@file:./vendor/idealize/idealize-web-search-openrouter-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/web-search-openrouter@file:./vendor/idealize/idealize-web-search-openrouter-1.0.0-dev.0.tgz#./vendor/idealize/idealize-web-search-openrouter-1.0.0-dev.0.tgz::hash=0e39a5&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/web-search-openrouter@file:./vendor/idealize/idealize-web-search-openrouter-1.0.0-dev.0.tgz#./vendor/idealize/idealize-web-search-openrouter-1.0.0-dev.0.tgz::hash=b07da3&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-credentials": "npm:^0.1.0-rc.7"
@@ -5281,7 +5281,7 @@ __metadata:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/0eb8f45ec187ca171f1d9e61d37a498f26a194ccf0bed42f0c3b7a29bbfc59b72c1c4a964c50c9587967c5c89fca7a613706cc608ad4f0a0906109304f8bf4ea
+  checksum: 10c0/d9d520727e823fd05dc71d74d8b480824485b4e519541f422f9784cb3c897cde0d2f0d1c02080ac96c76f17f210b02887b009efa4e59072c312ff8eaaac319fa
   languageName: node
   linkType: hard
 

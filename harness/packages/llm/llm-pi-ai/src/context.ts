@@ -75,6 +75,34 @@ function toolsOf(options: GenerateOptions): PiTool[] | undefined {
 }
 
 /** Assemble the request-level pi-ai context envelope shared by both conversion paths. */
+/** What a model that takes no pictures reads in place of each one. */
+export const UNSEEN_IMAGE_NOTE = '[The person attached a picture here. This model cannot see pictures, '
+  + 'so say nothing about what it shows. A tool that takes a picture can still use it.]'
+
+function noted(content: readonly ContentBlock[]): ContentBlock[] {
+  return content.map((block): ContentBlock => {
+    if (block.type === 'image') return { type: 'text', text: UNSEEN_IMAGE_NOTE }
+    if (block.type === 'tool-result' && contentHasImage(block.content)) return { ...block, content: noted(block.content) }
+    return block
+  })
+}
+
+/**
+ * The same request with every picture replaced by {@link UNSEEN_IMAGE_NOTE}.
+ * A model that takes no pictures is told one is there, so a chat that only
+ * hands the picture to a tool runs on any model (JJ, 2 Dec 2026). The request
+ * handed in is not changed.
+ * @param options - the request as the loop built it.
+ * @returns a copy whose messages carry no image block.
+ */
+export function withImagesNoted(options: GenerateOptions): GenerateOptions {
+  return {
+    ...options,
+    messages: options.messages.map(message =>
+      contentHasImage(message.content) ? { ...message, content: noted(message.content) } : message),
+  }
+}
+
 function piContext(options: GenerateOptions, messages: PiMessage[]): PiContext {
   const tools = toolsOf(options)
   return {

@@ -53,7 +53,7 @@ import { idleWatchdog, timeoutOf, TimeoutReason } from '@deepseek-ai/dsh-timeout
 import { assertKeyMayGoTo, isReachable } from './address.ts'
 import { catalogProvider, retiredReplacements } from './catalog.ts'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
-import { toPiContext } from './context.ts'
+import { toPiContext, withImagesNoted } from './context.ts'
 import { DEFAULT_FIRST_BYTE_CHECK_MS, FIRST_BYTE_CODE, watchForFirstByte } from './first-byte.ts'
 import { toStreamChunks } from './stream.ts'
 
@@ -368,10 +368,11 @@ export class PiAiAdapter extends LlmAdapter {
     })
 
     try {
-      const containsImage = options.messages.some(message => contentHasImage(message.content))
-      if (containsImage && !model.input.includes('image')) {
-        throw new LlmError(`pi-ai model "${model.id}" does not support image input`, 'UNSUPPORTED_CONTENT')
-      }
+      // A model that takes no pictures reads a note in place of each one.
+      const sent = options.messages.some(message => contentHasImage(message.content)) && !model.input.includes('image')
+        ? withImagesNoted(options)
+        : options
+      const containsImage = sent.messages.some(message => contentHasImage(message.content))
       const attachments = containsImage ? this.config.resolveAttachments?.() : undefined
       if (containsImage && attachments === undefined) {
         throw new LlmError('pi-ai image input requires the durable attachment service', 'UNSUPPORTED_CONTENT')
@@ -380,8 +381,8 @@ export class PiAiAdapter extends LlmAdapter {
         this.config.onReplayDegrade?.({ provider: options.provider, model: options.model, reason })
       }
       const context = attachments === undefined
-        ? toPiContext(options, undefined, onReplayDegrade)
-        : await toPiContext(options, attachments, onReplayDegrade)
+        ? toPiContext(sent, undefined, onReplayDegrade)
+        : await toPiContext(sent, attachments, onReplayDegrade)
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
         ...options.temperature === undefined ? {} : { temperature: options.temperature },

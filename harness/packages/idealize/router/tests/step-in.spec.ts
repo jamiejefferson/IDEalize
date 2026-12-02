@@ -453,7 +453,9 @@ describe('a video chat holding a picture its model cannot see', () => {
     }
     const signal = new AbortController().signal
     const request = () => ctx.waterfall('agent/request', { agent: { session }, turn: 1, step: 1, signal } as never, () => Promise.resolve(onModel as never))
-    return { log, request }
+    const admit = (model: { provider: string; model: string }) =>
+      ctx.waterfall('session/admit-images', { agent: { session }, model } as never, () => Promise.resolve(false))
+    return { log, request, admit }
   }
 
   const models = {
@@ -467,6 +469,12 @@ describe('a video chat holding a picture its model cannot see', () => {
     expect(chat.log[0]?.data).toMatchObject({
       outcome: 'switched', rationale: expect.stringContaining('can\'t see the pictures in this chat') as string,
     })
+  })
+
+  it('admits a picture sent to a generating chat whatever its own model takes: the picture goes to a tool', async () => {
+    const chat = await mountVideo(false, models, { provider: 'openrouter', model: 'deepseek/deepseek-v4-flash' })
+    expect(await chat.admit({ provider: 'openrouter', model: 'deepseek/deepseek-v4-flash' })).toBe(true)
+    expect(await chat.admit({ provider: 'deepseek', model: 'deepseek-v4-flash' })).toBe(true)
   })
 
   it('offers a model at another company that can see it, as any rescue would', async () => {

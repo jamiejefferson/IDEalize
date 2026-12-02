@@ -243,6 +243,16 @@ declare module '@deepseek-ai/cordis' {
     */
     'agent/request'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; signal: AbortSignal }, next: () => Promise<LlmCallConfig>): Promise<LlmCallConfig>
     /**
+     * A message carrying pictures reached a chat whose own model takes none.
+     * Answer true to admit it because the deployment serves the pictures
+     * another way (a router that moves the turn to a model that sees); with no
+     * listener the message is refused.
+     * @param chat - the chat's agent and its own model.
+     * @param next - the answer so far, false when nobody has admitted it.
+     * @mode waterfall
+     */
+    'session/admit-images'(chat: { agent: Agent; model: { provider: string; model: string } }, next: () => Promise<boolean>): Promise<boolean>
+    /**
      * Handle one failed model-request attempt before the loop retries or closes
      * its step. A listener returns `{ kind: 'retry' }` without calling `next()`
      * when it owns recovery, or calls `next()` to delegate. The default

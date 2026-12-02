@@ -660,7 +660,11 @@ export function apply(ctx: Context, config: RouterConfig = {}): void {
             // A chat holding pictures on a model stated to take none would fail or answer blind. Ordinary routing moves
             // a chat that holds them (decide's sight rule); an image, sound or video chat, which it leaves alone, moves here.
             const here = (await usable()).find(candidate => sameModel(candidate, resolved))
-            if (here?.images === false) cause = { code: 'UNSUPPORTED_CONTENT', message: `${here.label} takes no pictures` }
+            // A model missing from the router's list is read from the route itself, as the host's own check reads it.
+            const blind = here !== undefined
+              ? here.images === false
+              : (await routeCtx.llm.resolveModelInfo(resolved.provider, resolved.model)).inputModalities?.includes('image') === false
+            if (blind) cause = { code: 'UNSUPPORTED_CONTENT', message: `${here?.label ?? await labelOf(resolved)} takes no pictures` }
           }
           if (cause !== undefined) {
             const start: RoutedTurn = { turn, use: resolved, resolved, fellBack: false }
@@ -889,6 +893,26 @@ export function apply(ctx: Context, config: RouterConfig = {}): void {
     routeCtx.on('generation/replace-model', async (replacement, next) => {
       if (current().enabled === false || foldLocked(replacement.session.events)) return undefined
       return await next()
+    })
+
+    // A picture sent to a chat whose own model takes none (JJ's teammate, 2 Dec 2026: Studio refused every attached
+    // picture, whichever picture model was picked, because the check read the chat's own model). A Studio chat hands
+    // the picture to a generation tool, and its model is told one is attached, so it is always admitted. An ordinary
+    // chat is admitted when the router can move the turn to a model on the same account that sees.
+    routeCtx.on('session/admit-images', async ({ agent, model }, next) => {
+      if (await next()) return true
+      try {
+        const space = resolveSessionSpace(agent.session)
+        if (space === 'terminal') return false
+        if (space !== 'chat') return true
+        if (!rescuable(agent)) return false
+        // The step before the request moves a chat only inside the account it is on; across accounts it offers.
+        return (await usable()).some(candidate =>
+          candidate.provider === model.provider && candidate.images !== false && !sameModel(candidate, model))
+      } catch (error) {
+        routeCtx.logger.warn(`idealize-router: could not tell whether a model sees pictures, the message is refused: ${String(error)}`)
+        return false
+      }
     })
 
     // The free-token engine picks its provider on the same priorities as the router: every request of a chat carries them.

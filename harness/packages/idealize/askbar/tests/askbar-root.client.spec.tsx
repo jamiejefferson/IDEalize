@@ -76,11 +76,11 @@ describe('AskbarRoot', () => {
     const { view } = mount()
     const rail = view.container.querySelector('[data-askbar-rail]') as HTMLElement
     const [project, newChat, studio, rule, list] = [...rail.children] as HTMLElement[]
-    expect(project?.getAttribute('aria-label')).toBe('demo — expand to the main window')
+    expect(project?.getAttribute('aria-label')).toBe('Open main window')
     expect(project?.querySelector('img')?.getAttribute('width')).toBe('58')
     // The sidebar carries its own New chat above the seat; the bar had none
     // until JJ asked for it back (13 Sep 2026).
-    expect(newChat?.getAttribute('aria-label')).toBe('New chat — start one in the main window')
+    expect(newChat?.getAttribute('aria-label')).toBe('New chat')
     expect(studio?.getAttribute('aria-label')).toBe('Agent Coordination — open it in the main window')
     expect(studio?.textContent).toBe('Agent Coordination')
     expect(studio?.querySelector('img')?.getAttribute('src')).toBe(OWL_SRC)
@@ -209,7 +209,7 @@ describe('AskbarRoot', () => {
       .mockResolvedValue({ ok: true, json: async () => ({ ok: true }) })
     vi.stubGlobal('fetch', fetchMock)
     const { view } = mount()
-    fireEvent.click(view.getByLabelText('demo — expand to the main window'))
+    fireEvent.click(view.getByLabelText('Open main window'))
     fireEvent.click(view.getByLabelText('Agent Coordination — open it in the main window'))
     await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2) })
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]

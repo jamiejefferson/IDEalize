@@ -3,7 +3,7 @@ import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { CallId, createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, Message } from '@deepseek-ai/dsh-llm'
-import { toPiContext } from '../src/context.ts'
+import { toPiContext, UNSEEN_IMAGE_NOTE, withImagesNoted } from '../src/context.ts'
 import { toPiAssistant } from '../src/replay.ts'
 
 const ref: ImageAttachmentRef = {
@@ -41,6 +41,23 @@ describe('pi-ai request context conversion', () => {
     const base = { provider: 'openai', model: 'gpt-4.1', messages: [] }
     expect(toPiContext(base)).toEqual({ messages: [] })
     expect(toPiContext({ ...base, tools: [] })).toEqual({ messages: [] })
+  })
+
+  it('tells a model that takes no pictures that one is attached, in place of each picture', () => {
+    const callId = CallId('call-1')
+    const original = request([
+      user([{ type: 'text', text: 'animate this' }, { type: 'image', attachment: ref }]),
+      history('assistant', [{ type: 'tool-call', id: callId, name: 'lookup', arguments: '{}' }]),
+      user([{ type: 'tool-result', toolCallId: callId, content: [{ type: 'image', attachment: ref }] }]),
+    ])
+    const sent = withImagesNoted(original)
+    expect(sent.messages[0]?.content).toEqual([{ type: 'text', text: 'animate this' }, { type: 'text', text: UNSEEN_IMAGE_NOTE }])
+    expect(sent.messages[2]?.content).toEqual([
+      { type: 'tool-result', toolCallId: callId, content: [{ type: 'text', text: UNSEEN_IMAGE_NOTE }] },
+    ])
+    // The loop's own request is left as it was, and the copy needs no attachment store.
+    expect(original.messages[0]?.content[1]).toEqual({ type: 'image', attachment: ref })
+    expect(JSON.stringify(toPiContext(sent))).toContain('The person attached a picture here')
   })
 
   it('converts complete text-only history and rejects nested images without storage', () => {

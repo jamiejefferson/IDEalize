@@ -4,10 +4,10 @@ import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'project.expand': '{project} — 展开到主窗口',
+  'project.expand': '打开主窗口',
   'project.expandSidebar': '{project} — 展开侧栏',
   'studio.title': '智能体协调',
-  'newChat.label': '新对话 — 在主窗口中开始',
+  'newChat.label': '新对话',
   'studio.open': '智能体协调 — 在主窗口中打开',
   'studio.openHere': '智能体协调 — 打开',
   'agents.label': '智能体',
@@ -65,10 +65,10 @@ export type AskbarKey = keyof typeof zh
 
 /** English dictionary. */
 export const en = {
-  'project.expand': '{project} — expand to the main window',
+  'project.expand': 'Open main window',
   'project.expandSidebar': '{project} — expand the sidebar',
   'studio.title': 'Agent Coordination',
-  'newChat.label': 'New chat — start one in the main window',
+  'newChat.label': 'New chat',
   'studio.open': 'Agent Coordination — open it in the main window',
   'studio.openHere': 'Agent Coordination — open it',
   'agents.label': 'Agents',
