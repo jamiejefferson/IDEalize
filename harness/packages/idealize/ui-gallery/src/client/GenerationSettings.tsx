@@ -32,6 +32,7 @@ import type React from 'react'
 import type { GenerationField, GenerationInputs, GenerationSelection, GenerationStrip } from './contract.ts'
 import { applySettingsTag, GALLERY_COUNTS, readSettingsTag, valueOf } from './settings-tag.ts'
 import type { GalleryKey } from './locales.ts'
+import { AttachedNotes } from './AttachedNotes.tsx'
 import css from './GenerationSettings.module.css'
 
 /** The view id of the Images grid, the one space with a count control. */
@@ -607,6 +608,8 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
         </div>,
         document.body,
       )}
+      {/* Mounted with the strip, so a chat box picture takes notes in a Studio chat and nowhere else. */}
+      <AttachedNotes t={t as never} />
     </div>
   )
 }

@@ -672,3 +672,337 @@ button.well:focus-visible {
 :global(:root[data-idealize-backdrop]) .root > .archived .archivedSummary {
   font-size: 0.9em;
 }
+
+/* The notes layer of an opened picture. The stage shrinks to the picture, so
+   the layer over it has the picture's own box and a mark held as a fraction
+   of the picture lands on the same thing at any size. */
+.markStage {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  line-height: 0;
+}
+
+.markLayer {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  user-select: none;
+  line-height: 1.4;
+  overflow: hidden;
+}
+
+.notePin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--dsw-alias-brand-primary);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: grab;
+}
+
+/* The area a pin stands for: what the new version may change around it. */
+.noteReach {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px dashed rgb(255 255 255 / 0.9);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+
+.noteArea {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--dsw-alias-brand-primary);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.85), 0 1px 6px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}
+
+.noteAreaNumber {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px 0 6px;
+  background: var(--dsw-alias-brand-primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.notePin[data-note-selected],
+.noteArea[data-note-selected] {
+  z-index: 2;
+  outline: 3px solid rgb(255 255 255 / 0.95);
+  outline-offset: 2px;
+}
+
+.notePin[data-note-draft],
+.noteArea[data-note-draft] {
+  border-style: dashed;
+}
+
+.markHint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(17 17 17 / 0.72);
+  color: #fff;
+  font-size: 12.5px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The editor opens at the mark, over the dimmed sheet. */
+.noteEditor {
+  position: fixed;
+  z-index: 41;
+  width: 290px;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 0.28);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+.noteEditorText {
+  display: block;
+  width: 100%;
+  height: 62px;
+  padding: 7px 9px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.noteEditorText:focus {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.noteEditorActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.noteAdd,
+.notesSend {
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-brand-primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.noteAdd {
+  padding: 4px 12px;
+}
+
+.notesSend {
+  padding: 9px 14px;
+  font-size: 13px;
+}
+
+.noteAdd:disabled,
+.notesSend:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.notesTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dsw-alias-label-primary);
+}
+
+.notesEmpty,
+.notesKeep {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.note {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 20px;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.note[data-note-selected] {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.noteNumber {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--dsw-alias-brand-primary);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.noteBody {
+  min-width: 0;
+}
+
+.noteWhere {
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.noteText {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+  field-sizing: content;
+}
+
+.noteDelete {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.noteDelete:hover {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* The prompt, folded to one line beside its label until opened. */
+.detailFold {
+  flex: none;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  padding-bottom: 10px;
+}
+
+.detailFoldSummary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.detailFoldSummary::-webkit-details-marker {
+  display: none;
+}
+
+.detailFoldSummary::before {
+  content: '›';
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 0.12s;
+}
+
+.detailFold[open] > .detailFoldSummary::before {
+  transform: rotate(90deg);
+}
+
+.detailFoldLabel {
+  flex: none;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.detailFoldPreview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.detailFold[open] .detailFoldPreview {
+  display: none;
+}
+
+.detailFold > .detailPrompt {
+  margin-top: 8px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+/* Notes on a picture waiting in the chat box: the same sheet, above the chat box's own layers. */
+.attachedSheet {
+  z-index: 1000;
+}
+
+.attachedName {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.attachedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.attachedHead .attachedName {
+  min-width: 0;
+}

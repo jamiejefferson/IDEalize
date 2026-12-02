@@ -44,6 +44,7 @@ import ArtefactStore, { ArtefactId } from '@idealize/artefacts'
 import { speaks } from '../src/sound-purpose.ts'
 import * as GenToolsTools from '../src/tools.ts'
 import { MEDIA_AGENTS, seedMediaAgents } from '../src/index.ts'
+import { decodePng, encodePng } from '../src/keep-outside.ts'
 
 const ACTIVITY_NS = settingsNamespace('idealize-activity-pills')
 
@@ -528,6 +529,82 @@ describe('@idealize/gen-tools composition', () => {
     await expect(video.execute({ prompt: 'x', reference_image: sound.artefacts[0]!.id }, execFor(session, 'call-audio-ref')))
       .rejects.toThrow('not an image')
     expect(seen).toHaveLength(4)
+  })
+
+  it('keeps a marked picture\'s change inside its areas, and stores the merged picture', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    let refuse = false
+    const editor: GenerationBackend = {
+      id: 'editor',
+      describe: () => [],
+      models: () => [{
+        id: 'editor-still', name: 'editor-still', artefact: 'image', inputModalities: ['text', 'image'], requiredInputs: ['image'], outputMediaTypes: ['image/jpeg'],
+      }],
+      generate: (request) => {
+        seen.push(request)
+        return Promise.resolve({
+          schemaVersion: GENERATION_SCHEMA_VERSION, backend: 'editor', model: 'editor-still', artefact: 'image',
+          outputs: [{ mediaType: 'image/jpeg', data: Buffer.from('REMADE').toString('base64') }], timestamp: 1,
+        })
+      },
+    }
+    ctx.generation.register(editor)
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const still = await toolNamed(ctx, 'generate_image').execute({ prompt: 'a card' }, execFor(session, 'call-still')) as ForegroundValue
+    const stillId = still.artefacts[0]!.id
+    const runs: (readonly string[])[] = []
+    let program: string | undefined = '/opt/tools/ffmpeg'
+    const image = GenToolsTools.createGenerationTools(ctx, {}, {
+      findFfmpeg: () => Promise.resolve(program),
+      describe: () => Promise.resolve('  Stream #0:0: Video: png, rgb24(pc), 400x200 [SAR 1:1 DAR 2:1]'),
+      run: async (_program, args) => {
+        if (refuse) throw new Error('Invalid data found when processing input')
+        runs.push(args)
+        // Stands in for ffmpeg: the original is grey and the model re-made everything red.
+        const pixels = (value: number): Buffer => encodePng({
+          width: 4,
+          height: 2,
+          data: Uint8Array.from({ length: 32 }, (_unused, index) => index % 4 === 3 ? 255 : index % 4 === 0 ? value : 100),
+        })
+        for (const file of args.filter(arg => arg.endsWith('.png') && arg.includes('-'))) await writeFile(file, pixels(file.includes('remade-') ? 250 : 100))
+      },
+    }).find(tool => tool.name === 'generate_image')!
+    const parameters = image.parameters as { properties: Record<string, { description: string }> }
+    expect(parameters.properties['change_only']?.description).toContain('Each area is a pointer, not a boundary')
+    expect(image.description).toContain('[notes reference_image ID, change_only X Y W H; X Y W H]')
+    expect((toolNamed(ctx, 'generate_video').parameters as { properties: Record<string, unknown> }).properties['change_only']).toBeUndefined()
+
+    const areas = [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }]
+    const value = await image.execute({ prompt: 'remove the button, top left', reference_image: stillId, change_only: areas }, execFor(session, 'call-notes')) as ForegroundValue
+    // The model re-made the whole picture from the original; the stored result is the merge.
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.attachments).toHaveLength(1)
+    expect(seen[0]!.settings).toEqual({ prompt: 'remove the button, top left' })
+    expect(runs).toHaveLength(1)
+    expect(runs[0]!.join(' ')).toContain('[1:v]scale=400:200:flags=lanczos,format=rgba,split[r][r2]')
+    expect(value.artefacts[0]!.mediaType).toBe('image/png')
+    const stored = decodePng(await readFile(value.artefacts[0]!.path))
+    expect([stored.width, stored.height, stored.data[0]]).toEqual([4, 2, 250])
+    expect(ctx.artefacts.get(ArtefactId(value.artefacts[0]!.id))?.settings).toEqual({ prompt: 'remove the button, top left', reference_image: stillId, change_only: areas })
+
+    // Refused before anything is paid for: no picture to keep, no areas worth the name, no program to merge with.
+    await expect(image.execute({ prompt: 'x', change_only: areas }, execFor(session, 'call-no-ref')))
+      .rejects.toThrow('change_only marks areas of a picture, so it needs reference_image')
+    await expect(image.execute({ prompt: 'x', reference_image: stillId, change_only: [] }, execFor(session, 'call-empty-areas')))
+      .rejects.toThrow('change_only must list 1 to 16 areas')
+    program = undefined
+    await expect(image.execute({ prompt: 'x', reference_image: stillId, change_only: areas }, execFor(session, 'call-no-ffmpeg')))
+      .rejects.toThrow('needs the ffmpeg program, and this computer has none')
+    expect(seen).toHaveLength(1)
+
+    // A merge that fails fails the task with its cause, as a generation that fails does.
+    program = '/opt/tools/ffmpeg'
+    refuse = true
+    await expect(image.execute({ prompt: 'x', reference_image: stillId, change_only: areas }, execFor(session, 'call-bad-merge')))
+      .rejects.toThrow('Invalid data found when processing input')
+    const failed = session.events.findLast(event => event.type === 'artefact/failed')
+    expect(failed?.type === 'artefact/failed' && failed.data.error).toBe('Invalid data found when processing input')
   })
 
   it('reads a picture the person attached in the chat when the reference says "attached"', async () => {

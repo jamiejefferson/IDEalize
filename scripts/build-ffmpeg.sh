@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Build the ffmpeg program IDEalize ships for Studio: joining a soundtrack to a
-# video and reading a video's length and frames. It is built from ffmpeg's own
-# source with only the parts Studio uses, and without --enable-gpl,
+# video, reading a video's length and frames, and putting a re-made part of a
+# picture, a clip or a sound back into the untouched original. It is built from
+# ffmpeg's own source with only the parts Studio uses, and without --enable-gpl,
 # --enable-nonfree or --enable-version3, so the result is LGPL 2.1 or later.
-# No outside library is linked in.
+# It links two things macOS itself provides: zlib, which PNG needs, and
+# VideoToolbox, which encodes H.264. No other outside library is linked in.
 #
 #   scripts/build-ffmpeg.sh            # writes vendor/ffmpeg/mac-arm64/ffmpeg
 #
@@ -23,15 +25,18 @@ FLAGS=(
   --extra-cflags=-mmacosx-version-min=11.0 --extra-ldflags=-mmacosx-version-min=11.0
   --enable-static --disable-shared --disable-debug --disable-doc
   --disable-ffplay --disable-ffprobe --disable-network --disable-autodetect
+  --enable-zlib --enable-videotoolbox
   --disable-everything
   --enable-protocol=file,pipe
   --enable-demuxer=mov,matroska,wav,mp3,aac,flac,ogg,image2
   --enable-muxer=mp4,mov,image2,null,wav
-  --enable-decoder=h264,hevc,vp8,vp9,mpeg4,aac,mp3,flac,vorbis,opus,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_u8,mjpeg,png
-  --enable-encoder=aac,mjpeg,pcm_s16le
-  --enable-parser=h264,hevc,vp8,vp9,aac,mpegaudio,flac,vorbis,opus,mjpeg
+  --enable-decoder=h264,hevc,vp8,vp9,mpeg4,aac,mp3,flac,vorbis,opus,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_u8,mjpeg,png,webp
+  --enable-encoder=aac,mjpeg,pcm_s16le,png,h264_videotoolbox
+  --enable-parser=h264,hevc,vp8,vp9,aac,mpegaudio,flac,vorbis,opus,mjpeg,png,webp
   --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,extract_extradata
   --enable-filter=fps,scale,tile,apad,aresample,format,aformat,null,anull,setpts,asetpts
+  --enable-filter=color,drawbox,gblur,maskedmerge,overlay,crop,pad,split,asplit,trim,atrim,concat
+  --enable-filter=xfade,fade,acrossfade,afade,amix,adelay,volume,tpad
 )
 
 mkdir -p "$WORK" "$OUT"

@@ -33,6 +33,12 @@ export interface GallerySettings {
   readonly aspect?: string
   /** Target duration in seconds (video and audio); absent when the task named none. */
   readonly durationSeconds?: number
+  /**
+   * The picture this one is a new version of: the `reference_image` of a call
+   * that carried `change_only`, which is how the notes a person drops on a
+   * picture arrive. The enlarged view shows it as the original.
+   */
+  readonly basedOn?: string
 }
 
 /**

@@ -894,7 +894,23 @@ export function InputBar({
             <AttachmentRail
               items={railItems}
               labels={attachmentRailLabels(t)}
-              onOpen={(item) => { setPreview(item.attachment) }}
+              onOpen={(item) => {
+                // IDEalize: a plugin may open the picture in its own view (Studio's notes) by
+                // cancelling this event; `send` posts its text with the draft's pictures.
+                const asked = new CustomEvent('idealize:open-picture', {
+                  cancelable: true,
+                  detail: {
+                    src: item.previewUrl,
+                    name: item.alt,
+                    index: railItems.indexOf(item) + 1,
+                    send: (text: string) => {
+                      inputActions?.setDraft(text)
+                      inputActions?.submit()
+                    },
+                  },
+                })
+                if (document.dispatchEvent(asked)) setPreview(item.attachment)
+              }}
               onRemove={(item) => { removeImage?.(item.attachment.id) }}
             />
           </div>

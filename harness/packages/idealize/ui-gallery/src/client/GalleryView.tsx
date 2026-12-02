@@ -5,7 +5,10 @@
  * until hover"). A resting tile shows nothing but its media; Reveal, Keep and
  * Archive appear in its corner on hover or focus. Clicking a tile opens it
  * full size with its prompt, type, size and project path beside the same
- * three verbs. A video tile is a muted, silent preview behind a play glyph;
+ * three verbs. An opened picture takes notes: a click drops a pin, a drag
+ * marks an area, and sending them asks for a new version that changes only
+ * what they mark; that version opens with a switch back to its original. A
+ * video tile is a muted, silent preview behind a play glyph;
  * the enlarged view carries the native player. Archived tiles leave the grid
  * for an "Archived (n)" fold under it.
  *
@@ -32,6 +35,10 @@ import type {} from './locales.ts'
 import { pendingTurns, studioRows } from './contract.ts'
 import type { GalleryArtefact, GalleryArtefactKind, GalleryRow, GalleryTurn } from './contract.ts'
 import { GalleryBackdrop } from './backdrop.tsx'
+import { MarkLayer, NoteEditor, NotesPanel } from './AssetNotes.tsx'
+import type { NoteDraft } from './AssetNotes.tsx'
+import { movedBy, notesMessage, withoutNotesTag } from './notes.ts'
+import type { AssetNote } from './notes.ts'
 import css from './GalleryView.module.css'
 
 /** Registration-side face: the verbs that leave the view. */
@@ -42,6 +49,12 @@ export interface GalleryViewInjected {
    * @returns null once the host accepted the message; a failure line otherwise.
    */
   retry: (row: GalleryRow) => Promise<string | null>
+  /**
+   * Post one message on this chat: the notes a person dropped on an opened picture.
+   * @param text - the message.
+   * @returns null once the host accepted the message; a failure line otherwise.
+   */
+  send: (text: string) => Promise<string | null>
   /**
    * Keep or archive one artefact through the artefact store's route; the
    * store moves the file and logs the verdict, which is what moves the tile.
@@ -260,7 +273,7 @@ function ChatRow({ prompt, children, seq, attributes }: {
 }) {
   return (
     <div className={css.chatRow} data-gallery-seq={seq} {...attributes}>
-      <p className={css.chatPrompt} title={prompt} data-gallery-prompt="">{prompt}</p>
+      <p className={css.chatPrompt} title={withoutNotesTag(prompt)} data-gallery-prompt="">{withoutNotesTag(prompt)}</p>
       <div className={css.chatState}>{children}</div>
     </div>
   )
@@ -361,11 +374,27 @@ function FailedTile({ row, t, retry }: { row: GalleryRow; t: GalleryViewProps['t
   )
 }
 
-/** The enlarged view: the artefact at full size, its copy, Reveal and the verdict. Escape or the backdrop closes it. */
-function Enlarged({ shown, close, setDisposition, t }: {
+/** The notes a person has dropped on one picture, and the id its next note takes. */
+interface NotesOf {
+  readonly notes: readonly AssetNote[]
+  readonly nextId: number
+}
+
+/** A picture nobody has marked yet. */
+const NO_NOTES: NotesOf = { notes: [], nextId: 1 }
+
+/**
+ * The enlarged view: the artefact at full size, its copy, Reveal and the
+ * verdict. Escape or the backdrop closes it. A picture also carries the notes
+ * layer; the notes are kept by the grid, so closing the view does not lose them.
+ */
+function Enlarged({ shown, close, setDisposition, send, held, hold, t }: {
   shown: Shown
   close: () => void
   setDisposition: GalleryViewInjected['setDisposition']
+  send: GalleryViewInjected['send']
+  held: NotesOf
+  hold: (next: NotesOf) => void
   t: GalleryViewProps['t']
 }) {
   useEffect(() => {
@@ -374,14 +403,77 @@ function Enlarged({ shown, close, setDisposition, t }: {
     return () => { window.removeEventListener('keydown', onKey) }
   }, [close])
   const { row, artefact } = shown
+  const picture = artefact.mediaType.startsWith('image/')
+  const [selected, setSelected] = useState<number | null>(null)
+  const [draft, setDraft] = useState<NoteDraft | null>(null)
+  // A pin stands for a square of pixels, so the picture's own proportions are read once it loads.
+  const [aspect, setAspect] = useState(1)
+  const [sending, setSending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [original, setOriginal] = useState(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+  const { notes } = held
+  const change = (next: readonly AssetNote[]): void => { hold({ ...held, notes: next }) }
+  const sendNotes = (): void => {
+    setSending(true)
+    setFailed(false)
+    void send(notesMessage({ reference: artefact.id, label: artefact.relPath }, notes, aspect)).then((reason) => {
+      if (reason === null) {
+        hold(NO_NOTES)
+        close()
+        return
+      }
+      if (!alive.current) return
+      setSending(false)
+      setFailed(true)
+    })
+  }
+  const basedOn = row.settings.basedOn
   return (
     <div className={css.enlarged} role="dialog" aria-modal="true" aria-label={row.prompt} data-gallery-enlarged={artefact.id} onClick={close}>
       <div className={css.enlargedBody} onClick={(event) => { event.stopPropagation() }}>
         <div className={css.largeWell}>
-          <ArtefactMedia artefact={artefact} alt={row.prompt} large />
+          {picture
+            ? (
+              <div className={css.markStage} data-note-stage="">
+                <img
+                  className={css.largeImage}
+                  src={rawUrl(original && basedOn !== undefined ? basedOn : artefact.id)}
+                  alt={row.prompt}
+                  draggable={false}
+                  onLoad={(event) => { setAspect(event.currentTarget.naturalWidth / (event.currentTarget.naturalHeight || 1) || 1) }}
+                  data-gallery-image={artefact.id}
+                />
+                {!original && (
+                  <MarkLayer
+                    notes={notes}
+                    selected={selected}
+                    draft={draft}
+                    aspect={aspect}
+                    onMark={setDraft}
+                    onSelect={setSelected}
+                    onMove={(id, dx, dy) => { change(notes.map(note => note.id === id ? movedBy(note, dx, dy) : note)) }}
+                    onDismiss={() => { setDraft(null) }}
+                    t={t}
+                  />
+                )}
+              </div>
+            )
+            : <ArtefactMedia artefact={artefact} alt={row.prompt} large />}
         </div>
         <aside className={css.details} data-gallery-details="">
-          <p className={css.detailPrompt} data-gallery-detail="prompt">{row.prompt}</p>
+          {/* Closed until asked for: a long prompt pushed the notes and their Send button below the fold (JJ, 2 Dec 2026). */}
+          <details className={css.detailFold} data-gallery-prompt-fold="">
+            <summary className={css.detailFoldSummary}>
+              <span className={css.detailFoldLabel}>{t('gallery.detail.prompt')}</span>
+              <span className={css.detailFoldPreview}>{row.prompt}</span>
+            </summary>
+            <p className={css.detailPrompt} data-gallery-detail="prompt">{row.prompt}</p>
+          </details>
           <dl className={css.detailList}>
             <dt>{t('gallery.detail.type')}</dt>
             <dd data-gallery-detail="type">{artefact.mediaType}</dd>
@@ -399,10 +491,46 @@ function Enlarged({ shown, close, setDisposition, t }: {
           <div className={css.detailActions} data-gallery-detail-actions="">
             <RevealButton artefact={artefact} t={t} className={css.detailVerdict} />
             <VerdictButton artefact={artefact} setDisposition={setDisposition} t={t} className={css.detailVerdict} />
+            {picture && basedOn !== undefined && (
+              <button
+                type="button"
+                className={css.detailVerdict}
+                aria-pressed={original}
+                onClick={() => { setOriginal(!original) }}
+                data-gallery-original=""
+              >
+                {original ? t('notes.original.hide') : t('notes.original.show')}
+              </button>
+            )}
             <button type="button" className={css.close} onClick={close} data-gallery-close="">{t('gallery.close')}</button>
           </div>
+          {picture && (
+            <NotesPanel
+              notes={notes}
+              selected={selected}
+              sending={sending}
+              failed={failed}
+              onSelect={setSelected}
+              onText={(id, text) => { change(notes.map(note => note.id === id ? { ...note, text } : note)) }}
+              onDelete={(id) => { change(notes.filter(note => note.id !== id)) }}
+              onSend={sendNotes}
+              t={t}
+            />
+          )}
         </aside>
       </div>
+      {draft !== null && (
+        <NoteEditor
+          draft={draft}
+          onCancel={() => { setDraft(null) }}
+          onAdd={(text) => {
+            hold({ notes: [...notes, { id: held.nextId, text, ...draft.mark }], nextId: held.nextId + 1 })
+            setSelected(held.nextId)
+            setDraft(null)
+          }}
+          t={t}
+        />
+      )}
     </div>
   )
 }
@@ -415,7 +543,7 @@ type Entry = { seq: number; kind: 'row'; row: GalleryRow } | { seq: number; kind
  * @param props - composed slot props.
  * @returns the grid, or the empty state while the chat has generated nothing.
  */
-export function GalleryView({ useSession, retry, setDisposition, kind = 'image', t }: GalleryViewProps) {
+export function GalleryView({ useSession, retry, send, setDisposition, kind = 'image', t }: GalleryViewProps) {
   const snapshot = useSession(state => state.views.get('gallery')) ?? EMPTY_GALLERY_SNAPSHOT
   // One chat's log carries every generation it ran, and the grid shows them all.
   const rows = studioRows(snapshot)
@@ -423,6 +551,8 @@ export function GalleryView({ useSession, retry, setDisposition, kind = 'image',
   const [enlargedId, setEnlargedId] = useState<string | null>(null)
   const open = useCallback((shown: Shown) => { setEnlargedId(shown.artefact.id) }, [])
   const close = useCallback(() => { setEnlargedId(null) }, [])
+  // Notes are drafts until sent; they outlive the enlarged view so a look at the grid does not lose them.
+  const [held, setHeld] = useState<Readonly<Record<string, NotesOf>>>({})
 
   const kept: Shown[] = []
   const archived: Shown[] = []
@@ -476,7 +606,18 @@ export function GalleryView({ useSession, retry, setDisposition, kind = 'image',
           </div>
         </details>
       )}
-      {enlarged !== undefined && <Enlarged shown={enlarged} close={close} setDisposition={setDisposition} t={t} />}
+      {enlarged !== undefined && (
+        <Enlarged
+          key={enlarged.artefact.id}
+          shown={enlarged}
+          close={close}
+          setDisposition={setDisposition}
+          send={send}
+          held={held[enlarged.artefact.id] ?? NO_NOTES}
+          hold={(next) => { setHeld(all => ({ ...all, [enlarged.artefact.id]: next })) }}
+          t={t}
+        />
+      )}
     </div>
   )
 }

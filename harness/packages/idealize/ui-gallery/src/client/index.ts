@@ -48,6 +48,10 @@ export {
   GENERATION_TOOLS, joinPrompts, readToolArguments, registerGalleryConversation,
 } from './definition.ts'
 export { GalleryView, formatBytes, rawUrl, retryMessage } from './GalleryView.tsx'
+export { MarkLayer, NoteEditor, NotesPanel } from './AssetNotes.tsx'
+export type { NoteDraft } from './AssetNotes.tsx'
+export { areaOf, centreOf, markBetween, movedBy, notesMessage, placeOf, withoutNotesTag } from './notes.ts'
+export type { AssetNote, NoteArea, NoteMark, NotePlace, NotePoint } from './notes.ts'
 export type { GalleryViewInjected, GalleryViewProps } from './GalleryView.tsx'
 export {
   FALLBACK_FIELDS, fieldLabel, GALLERY_VIEW, GENERATION_VIEWS, GenerationSettings, INPUTS_ROUTE, isGenerationView,
@@ -58,6 +62,8 @@ export {
   applySettingsTag, DEFAULT_SELECTION, formatSettingsTag, GALLERY_COUNTS, partName, readSettingsTag, valueOf,
 } from './settings-tag.ts'
 export type { GalleryKey } from './locales.ts'
+export { AttachedNotes, OPEN_PICTURE_EVENT } from './AttachedNotes.tsx'
+export type { OpenPictureDetail } from './AttachedNotes.tsx'
 
 /** Required services: the slot registry, the conversation registries, copy, and session rows. */
 export const inject = ['slots', 'conversationEvents', 'conversationViews', 'locale', 'sessions']
@@ -82,7 +88,7 @@ function chatEntry(slots: ErasedSlots): { options: { id?: string }; store?: unkn
 }
 
 /**
- * Retry and the keep/archive verdict, the same pair for every media view's grid.
+ * Retry, the notes a person sends from an opened picture, and the keep/archive verdict: the same verbs for every media view's grid.
  * @param sessions - the client's session service.
  * @returns the verbs for one chat.
  */
@@ -92,6 +98,12 @@ function galleryVerbs(sessions: ClientContext['sessions']): (sessionId: SessionI
       const session = sessions.binding(sessionId)?.session
       if (session === undefined) return `session ${String(sessionId)} is unavailable`
       const result = await session.prompt([{ type: 'text', text: retryMessage(row) }], 'queue')
+      return result.ok ? null : result.error.message
+    },
+    send: async (text) => {
+      const session = sessions.binding(sessionId)?.session
+      if (session === undefined) return `session ${String(sessionId)} is unavailable`
+      const result = await session.prompt([{ type: 'text', text }], 'queue')
       return result.ok ? null : result.error.message
     },
     setDisposition: async (artefactId, disposition) => {

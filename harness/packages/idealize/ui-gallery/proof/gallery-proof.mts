@@ -26,8 +26,9 @@
  * Provider like any other; nothing here writes an artefact record by hand.
  *
  * Usage: OUT=.idealize/proof pnpm exec tsx packages/idealize/ui-gallery/proof/gallery-proof.mts
+ * The notes proof merges pictures with `ffmpeg`: the one `IDEALIZE_FFMPEG` names, or one on `PATH`.
  */
-import { deflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -53,6 +54,7 @@ import ArtefactStore from '@idealize/artefacts'
 import GenerationRuntime, { GENERATION_SCHEMA_VERSION, GenerationError } from '@idealize/generate'
 import * as GenFixture from '@idealize/gen-fixture'
 import * as GenTools from '@idealize/gen-tools/tools'
+import { encodePng } from '../../gen-tools/src/keep-outside.ts'
 // The brand token sheet, read from the skin package's source (not a workspace
 // dependency of this package: the proof borrows it purely to paint the page).
 import { SKIN_CSS } from '../../skin/src/skin-css.ts'
@@ -68,6 +70,8 @@ const PROOF_BACKEND = 'proof-images'
 const PROOF_STILL = 'proof-still'
 const PROOF_SLOW = 'proof-slow'
 const PROOF_REFUSING = 'proof-refusing'
+const PROOF_EDIT = 'proof-edit'
+const PROOF_SHAPE = 'proof-shape'
 const FIXTURE_BACKEND = 'fixture'
 const FIXTURE_STILL = 'fixture-still'
 const FIXTURE_MOTION = 'fixture-motion'
@@ -100,6 +104,21 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 /** A WxH RGB PNG: a solid ground under a lighter diagonal band, inside a pale border. */
+/** Reads a picture {@link drawPng} wrote: 8-bit RGB, every row unfiltered, the pixels in one piece. */
+function readDrawn(file: Buffer): { width: number; height: number; data: Uint8Array } {
+  const width = file.readUInt32BE(16)
+  const height = file.readUInt32BE(20)
+  const raw = inflateSync(file.subarray(41, 41 + file.readUInt32BE(33)))
+  const data = new Uint8Array(width * height * 4).fill(255)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const from = y * (width * 3 + 1) + 1 + x * 3
+      data.set(raw.subarray(from, from + 3), (y * width + x) * 4)
+    }
+  }
+  return { width, height, data }
+}
+
 function drawPng(width: number, height: number, [r, g, b]: readonly [number, number, number]): Buffer {
   const raw = Buffer.alloc((width * 3 + 1) * height)
   let cursor = 0
@@ -128,6 +147,9 @@ function drawPng(width: number, height: number, [r, g, b]: readonly [number, num
   ])
 }
 
+/** The radius, in pixels, of the thing the shape-following proof model changes. */
+const SHAPE_RADIUS = 80
+
 const COLOURS = [[38, 78, 132], [126, 54, 96], [42, 104, 88], [140, 92, 34], [78, 62, 128]] as const
 
 // ── The proof-only Service Provider on ctx.generation ───────────────────────
@@ -143,11 +165,12 @@ const proofBackendPlugin = {
   name: 'proof-gallery-backend',
   inject: ['generation'],
   apply(ctx: Context) {
-    const models = [PROOF_STILL, PROOF_SLOW, PROOF_REFUSING].map(id => ({
+    const models = [PROOF_STILL, PROOF_SLOW, PROOF_REFUSING, PROOF_EDIT, PROOF_SHAPE].map(id => ({
       id,
       name: id,
       artefact: 'image' as const,
-      inputModalities: ['text' as const],
+      // The edit model takes the picture the notes sit on, as an image-to-image model does.
+      inputModalities: id === PROOF_EDIT || id === PROOF_SHAPE ? ['text' as const, 'image' as const] : ['text' as const],
       outputMediaTypes: ['image/png'],
     }))
     ctx.effect(() => ctx.generation.register({
@@ -172,6 +195,43 @@ const proofBackendPlugin = {
         if (request.model.model === PROOF_SLOW) {
           // Never settles: the call stays in flight for the pending-tile proof.
           return await new Promise<never>(() => {})
+        }
+        if (request.model.model === PROOF_SHAPE) {
+          // Changes one thing whose shape runs past the mark that points at it
+          // (a disc 80 pixels in radius around a pin whose square reaches 46),
+          // and shifts every other colour a little, as a real model does. The
+          // delivered change must be the disc: no straight edges, no shift.
+          const picture = readDrawn(Buffer.from(request.attachments![0]!.data, 'base64'))
+          for (let y = 0; y < picture.height; y += 1) {
+            for (let x = 0; x < picture.width; x += 1) {
+              const at = (y * picture.width + x) * 4
+              const inside = Math.hypot(x - picture.width * 0.25, y - picture.height * 0.3) <= SHAPE_RADIUS
+              for (let channel = 0; channel < 3; channel += 1) {
+                picture.data[at + channel] = inside ? [236, 72, 153][channel]! : Math.min(255, picture.data[at + channel]! + 3)
+              }
+            }
+          }
+          return {
+            schemaVersion: GENERATION_SCHEMA_VERSION,
+            backend: PROOF_BACKEND,
+            model: PROOF_SHAPE,
+            artefact: 'image' as const,
+            outputs: [{ mediaType: 'image/png', data: encodePng(picture).toString('base64') }],
+            timestamp: Date.now(),
+          }
+        }
+        if (request.model.model === PROOF_EDIT) {
+          // Re-makes the WHOLE picture in another colour and at another size,
+          // the way a model that takes no mask does. Only the merge the tool
+          // runs afterwards can keep the original outside the marked areas.
+          return {
+            schemaVersion: GENERATION_SCHEMA_VERSION,
+            backend: PROOF_BACKEND,
+            model: PROOF_EDIT,
+            artefact: 'image' as const,
+            outputs: [{ mediaType: 'image/png', data: drawPng(640, 480, [214, 96, 36]).toString('base64') }],
+            timestamp: Date.now(),
+          }
         }
         const colour = COLOURS[drawn % COLOURS.length]!
         drawn += 1
@@ -286,7 +346,7 @@ const TOOL_OF: Record<string, string> = {
  */
 async function generate(
   session: { append: (type: string, data: unknown, options?: unknown) => { seq: number } },
-  args: { prompt: string; aspect?: string; duration_s?: number },
+  args: { prompt: string; aspect?: string; duration_s?: number; reference_image?: string; change_only?: { x: number; y: number; w: number; h: number }[] },
   model: { provider: string; model: string },
   preset = 'images',
 ): Promise<void> {
@@ -363,6 +423,15 @@ await generate(media as never, { prompt: 'a small brass fish on a slate table', 
 await generate(media as never, { prompt: 'the brass fish turning slowly', aspect: '16:9' }, { provider: FIXTURE_BACKEND, model: FIXTURE_MOTION }, 'motion')
 await generate(media as never, { prompt: 'water dripping onto brass', duration_s: 5 }, { provider: FIXTURE_BACKEND, model: FIXTURE_SOUND }, 'sound')
 
+// One picture per theme for the notes proof: each run sends notes and so adds a version.
+const noted = {
+  light: chat('notes-light', 'A brass fish to mark up.'),
+  dark: chat('notes-dark', 'A brass fish to mark up.'),
+}
+for (const session of Object.values(noted)) {
+  await generate(session as never, { prompt: 'a small brass fish on a slate table', aspect: '4:3' }, { provider: PROOF_BACKEND, model: PROOF_STILL })
+}
+
 // Last, and the only un-awaited call: the never-settling generation reads the
 // preset choice after its dispatch returns, so nothing may reroute the choice
 // behind it.
@@ -415,7 +484,7 @@ context.effect(() => context.webServer.register({
 }), 'gallery-proof: page')
 
 const sessionsById = new Map<string, { events: readonly unknown[] }>()
-for (const session of [populated, generating, failing, empty, media]) {
+for (const session of [populated, generating, failing, empty, media, noted.light, noted.dark]) {
   sessionsById.set(String(session.header.id), session as never)
 }
 context.effect(() => context.webServer.register({
@@ -432,8 +501,41 @@ context.effect(() => context.webServer.register({
   },
 }), 'gallery-proof: events')
 
+// The notes a person sends arrive as a chat message. No model runs in this
+// keyless proof, so the host does the one thing the model is told to do with
+// the message's tag: pass its picture and its areas to `generate_image`.
+const sentNotes: string[] = []
+context.effect(() => context.webServer.register({
+  kind: 'exact',
+  path: '/proof/notes',
+  handler: (req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (part: Buffer) => chunks.push(part))
+    req.on('end', () => {
+      void (async () => {
+        const { session: id, text } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { session: string; text: string }
+        sentNotes.push(text)
+        const tag = /\[notes reference_image (\S+), change_only ([^\]]+)\]\s*$/.exec(text)
+        const session = sessionsById.get(id)
+        if (tag === null || session === undefined) {
+          res.writeHead(400, { 'content-type': 'application/json' }).end('{}')
+          return
+        }
+        const areas = tag[2]!.split(';').map((area) => {
+          const [x, y, w, h] = area.trim().split(/\s+/).map(Number)
+          return { x: x!, y: y!, w: w!, h: h! }
+        })
+        await generate(session as never, { prompt: text.slice(0, tag.index).trim(), reference_image: tag[1]!, change_only: areas }, { provider: PROOF_BACKEND, model: id === String(noted.dark.header.id) ? PROOF_SHAPE : PROOF_EDIT })
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      })()
+    })
+  },
+}), 'gallery-proof: notes')
+
 // ── Capture ────────────────────────────────────────────────────────────────
-const browser = await chromium.launch()
+// PROOF_CHANNEL=chrome borrows the Chrome on this computer when Playwright's own browser is not installed.
+const channel = process.env.PROOF_CHANNEL
+const browser = await chromium.launch(channel === undefined ? {} : { channel, headless: true })
 const browserContext = await browser.newContext({
   viewport: { width: 1280, height: 840 },
   deviceScaleFactor: 2,
@@ -462,6 +564,187 @@ async function shoot(file: string, theme: 'light' | 'dark'): Promise<void> {
 }
 
 for (const theme of ['light', 'dark'] as const) {
+  // 0. Notes on a picture. A click drops a pin, a drag marks an area, each
+  // note is typed at its mark, and Send delivers a new version in which every
+  // pixel away from the marks is the original's own.
+  await open(noted[theme], theme)
+  const original = await capture.locator('[data-gallery-open]').first().getAttribute('data-gallery-open')
+  await capture.locator('[data-gallery-open]').first().click()
+  const layer = capture.locator('[data-note-layer]')
+  await layer.waitFor({ timeout: 5_000 })
+  await capture.waitForTimeout(300)
+  const box = (await layer.boundingBox())!
+  // The layer must sit exactly on the drawn picture, or a mark lands off its target.
+  const pictureBox = (await capture.locator('[data-note-stage] img').boundingBox())!
+  const drift = Math.max(Math.abs(box.x - pictureBox.x), Math.abs(box.y - pictureBox.y), Math.abs(box.width - pictureBox.width), Math.abs(box.height - pictureBox.height))
+  console.log(`notes/${theme}: layer ${JSON.stringify(box)} drift=${String(drift)}`)
+  if (drift > 0.5) throw new Error(`the notes layer is ${String(drift)}px off the picture`)
+  if (Math.abs(box.width / box.height - 512 / 384) > 0.01) throw new Error('the opened picture is not drawn at its own shape')
+  const at = (x: number, y: number): [number, number] => [box.x + box.width * x, box.y + box.height * y]
+  await capture.mouse.click(...at(0.25, 0.3))
+  await capture.locator('[data-note-editor] textarea').fill('Make the fish copper')
+  await capture.keyboard.press('Enter')
+  await capture.mouse.move(...at(0.6, 0.6))
+  await capture.mouse.down()
+  await capture.mouse.move(...at(0.75, 0.7), { steps: 4 })
+  await capture.mouse.move(...at(0.9, 0.85), { steps: 4 })
+  await capture.mouse.up()
+  await capture.locator('[data-note-editor] textarea').fill('Warm this corner of the table')
+  await shoot('gallery-notes-typing', theme)
+  await capture.locator('[data-note-add]').click()
+  const marks = await capture.locator('[data-note-mark]').evaluateAll(nodes => nodes.map((node) => {
+    const mark = node.getBoundingClientRect()
+    return { x: mark.left + mark.width / 2, y: mark.top + mark.height / 2, w: mark.width, h: mark.height }
+  }))
+  console.log(`notes/${theme}: marks ${JSON.stringify(marks)}`)
+  if (marks.length !== 2) throw new Error(`expected two marks, got ${String(marks.length)}`)
+  const [pinX, pinY] = at(0.25, 0.3)
+  if (Math.abs(marks[0]!.x - pinX) > 1 || Math.abs(marks[0]!.y - pinY) > 1) throw new Error('the pin is not where the click landed')
+  if (Math.abs(marks[1]!.w - box.width * 0.3) > 1.5 || Math.abs(marks[1]!.h - box.height * 0.25) > 1.5) throw new Error('the area is not the size of the drag')
+  if (await capture.locator('[data-notes] [data-note]').count() !== 2) throw new Error('the notes list does not show both notes')
+  // The list sits beside the picture and inside the window, with its Send button in view.
+  const sendBox = (await capture.locator('[data-notes-send]').boundingBox())!
+  if (sendBox.y + sendBox.height > 840 || sendBox.x < box.x + box.width) throw new Error(`the Send button is out of view or over the picture: ${JSON.stringify(sendBox)}`)
+  await shoot('gallery-notes', theme)
+  await capture.locator('[data-notes-send]').click()
+  await capture.locator('[data-gallery-enlarged]').waitFor({ state: 'detached', timeout: 20_000 })
+  const message = sentNotes.at(-1) ?? ''
+  console.log(`notes/${theme}: sent ${JSON.stringify(message)}`)
+  if (!message.includes('1. top left') || !message.includes('2. bottom right') || !message.includes(`[notes reference_image ${String(original)}, change_only `)) {
+    throw new Error('the message does not carry both notes and the tag')
+  }
+  await capture.locator('[data-gallery-tile="done"]').nth(1).waitFor({ timeout: 20_000 })
+  const ids = await capture.locator('[data-gallery-open]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-gallery-open')))
+  const version = ids.find(id => id !== original)
+  if (version === undefined || version === null) throw new Error('no new version arrived')
+  await capture.locator(`[data-gallery-open="${version}"]`).click()
+  await capture.locator('[data-gallery-original]').waitFor({ timeout: 5_000 })
+  await shoot('gallery-notes-version', theme)
+  // The version's prompt is the whole notes message. Folded shut, it leaves the
+  // notes and their Send button in view even in a short window.
+  await capture.setViewportSize({ width: 1280, height: 600 })
+  await capture.waitForTimeout(200)
+  const fold = await capture.locator('[data-gallery-prompt-fold]').evaluate(node => ({ open: (node as HTMLDetailsElement).open, height: node.getBoundingClientRect().height }))
+  const shortSend = (await capture.locator('[data-notes-send]').boundingBox())!
+  const scrolls = await capture.locator('[data-gallery-details]').evaluate(node => node.scrollHeight - node.clientHeight)
+  console.log(`notes/${theme}: fold ${JSON.stringify(fold)} send bottom=${String(shortSend.y + shortSend.height)} overflow=${String(scrolls)}`)
+  if (fold.open || fold.height > 40) throw new Error('the prompt is not folded to one line')
+  if (shortSend.y + shortSend.height > 600 || scrolls > 0) throw new Error('the notes controls are below the fold in a 600px window')
+  await shoot('gallery-notes-short-window', theme)
+  await capture.locator('[data-gallery-prompt-fold] summary').click()
+  const unfolded = await capture.locator('[data-gallery-detail="prompt"]').isVisible()
+  if (!unfolded) throw new Error('the prompt does not open')
+  await capture.locator('[data-gallery-prompt-fold] summary').click()
+  await capture.setViewportSize({ width: 1280, height: 840 })
+  await capture.locator('[data-gallery-original]').click()
+  const shownOriginal = await capture.locator('[data-note-stage] img').getAttribute('src')
+  if (shownOriginal === null || !shownOriginal.includes(String(original))) throw new Error('"Show original" does not show the picture the notes sat on')
+  await shoot('gallery-notes-original', theme)
+  await capture.keyboard.press('Escape')
+  // Measure the delivered picture against the original, pixel by pixel.
+  const measured = await capture.evaluate(async ({ before, after, tag, radius }) => {
+    // No named helper in here: the bundler's name marker does not exist in the page.
+    const [a, b] = await Promise.all([before, after].map(async (id) => {
+      const image = new Image()
+      image.src = `/idealize/artefacts/raw?id=${encodeURIComponent(id)}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context2d = canvas.getContext('2d')!
+      context2d.drawImage(image, 0, 0)
+      return { width: canvas.width, height: canvas.height, data: context2d.getImageData(0, 0, canvas.width, canvas.height).data }
+    })) as [{ width: number; height: number; data: Uint8ClampedArray }, { width: number; height: number; data: Uint8ClampedArray }]
+    const areas = tag.split(';').map(area => area.trim().split(/\s+/).map(Number))
+    const reach = Math.max(2, Math.round(Math.min(a.width, a.height) * 0.012)) * 6
+    let changedOutside = 0
+    let changedInside = 0
+    let inside = 0
+    let outside = 0
+    for (let y = 0; y < a.height; y += 1) {
+      for (let x = 0; x < a.width; x += 1) {
+        let nearest = Infinity
+        for (const [ax, ay, aw, ah] of areas) {
+          const dx = Math.max(ax! * a.width - x, 0, x - (ax! + aw!) * a.width)
+          const dy = Math.max(ay! * a.height - y, 0, y - (ay! + ah!) * a.height)
+          nearest = Math.min(nearest, Math.hypot(dx, dy))
+        }
+        const at = (y * a.width + x) * 4
+        const changed = a.data[at] !== b.data[at] || a.data[at + 1] !== b.data[at + 1] || a.data[at + 2] !== b.data[at + 2]
+        if (nearest === 0) { inside += 1; if (changed) changedInside += 1 }
+        if (nearest > reach) { outside += 1; if (changed) changedOutside += 1 }
+      }
+    }
+    // The shape-following case: a disc around the first note, wider than its mark.
+    const cx = a.width * 0.25
+    const cy = a.height * 0.3
+    let disc = 0
+    let changedDisc = 0
+    let beyondDisc = 0
+    let changedBeyondDisc = 0
+    for (let y = 0; y < a.height; y += 1) {
+      for (let x = 0; x < a.width; x += 1) {
+        const at = (y * a.width + x) * 4
+        const changed = a.data[at] !== b.data[at] || a.data[at + 1] !== b.data[at + 1] || a.data[at + 2] !== b.data[at + 2]
+        const from = Math.hypot(x - cx, y - cy)
+        if (from <= radius - 8) { disc += 1; if (changed) changedDisc += 1 }
+        if (from > radius + 12) { beyondDisc += 1; if (changed) changedBeyondDisc += 1 }
+      }
+    }
+    return { size: [a.width, a.height, b.width, b.height], reach, inside, changedInside, outside, changedOutside, disc, changedDisc, beyondDisc, changedBeyondDisc }
+  }, { before: String(original), after: version, tag: /change_only ([^\]]+)\]/.exec(message)![1]!, radius: SHAPE_RADIUS })
+  console.log(`notes/${theme}: measured ${JSON.stringify(measured)}`)
+  if (measured.size[0] !== measured.size[2] || measured.size[1] !== measured.size[3]) throw new Error('the new version is not the original\'s size')
+  if (theme === 'dark') {
+    // The model changed a disc wider than the mark: the whole disc arrives, and nothing else does,
+    // not the second mark's rectangle and not the small shift the model gave every other pixel.
+    if (measured.changedDisc < measured.disc * 0.99) throw new Error('the change was cut at the mark instead of following the thing that changed')
+    if (measured.changedBeyondDisc !== 0) throw new Error(`${String(measured.changedBeyondDisc)} pixels changed away from the thing the note points at`)
+  } else {
+    // The model re-made everything, so there is no shape to follow and the marks bound the change.
+    if (measured.changedOutside !== 0) throw new Error(`${String(measured.changedOutside)} pixels changed away from the marks`)
+    if (measured.changedInside < measured.inside * 0.95) throw new Error('the marked areas did not take the change')
+  }
+
+  // 0b. A picture waiting in the chat box. The chat box announces the click on
+  // its thumbnail; the Studio strip takes it and opens the picture with notes.
+  // The bundler marks named functions with a helper the page does not have.
+  await capture.evaluate('globalThis.__name = (fn) => fn')
+  const taken = await capture.evaluate((id) => {
+    const event = new CustomEvent('idealize:open-picture', {
+      cancelable: true,
+      detail: {
+        src: `/idealize/artefacts/raw?id=${encodeURIComponent(id)}`,
+        name: 'sketch.png',
+        index: 1,
+        send: (text: string) => { (window as unknown as { sentWithPicture?: string }).sentWithPicture = text },
+      },
+    })
+    return !document.dispatchEvent(event)
+  }, String(original))
+  if (!taken) throw new Error('the Studio strip did not take the click on a chat box picture')
+  const attachedLayer = capture.locator('[data-attached-notes] [data-note-layer]')
+  await attachedLayer.waitFor({ timeout: 5_000 })
+  await capture.waitForTimeout(300)
+  const attachedBox = (await attachedLayer.boundingBox())!
+  const attachedPicture = (await capture.locator('[data-attached-notes] [data-note-stage] img').boundingBox())!
+  if (Math.abs(attachedBox.width - attachedPicture.width) > 0.5 || Math.abs(attachedBox.x - attachedPicture.x) > 0.5) throw new Error('the notes layer is off the chat box picture')
+  await capture.mouse.click(attachedBox.x + attachedBox.width * 0.5, attachedBox.y + attachedBox.height * 0.5)
+  await capture.locator('[data-note-editor] textarea').fill('Swap the fish for a key')
+  await capture.keyboard.press('Enter')
+  // The sheet covers the chat box, so nothing under it takes the pointer.
+  const covered = await capture.evaluate(() => document.elementFromPoint(60, window.innerHeight - 40)?.closest('[data-attached-notes]') !== null)
+  if (!covered) throw new Error('the chat box shows through the notes sheet')
+  await shoot('gallery-notes-attached', theme)
+  await capture.locator('[data-attached-notes] [data-notes-send]').click()
+  const sentWithPicture = await capture.evaluate(() => (window as unknown as { sentWithPicture?: string }).sentWithPicture ?? '')
+  console.log(`notes/${theme}: with picture ${JSON.stringify(sentWithPicture)}`)
+  if (!sentWithPicture.includes('1. centre') || !sentWithPicture.includes('[notes reference_image attached:1, change_only ')) throw new Error('the chat box picture\'s notes do not name it as attached:1')
+  if (await capture.locator('[data-attached-notes]').count() !== 0) throw new Error('the notes sheet stayed open after Send')
+
+  // PROOF_ONLY=notes stops here, for a run that proves the notes alone.
+  if (process.env.PROOF_ONLY === 'notes') continue
+
   // 1. The populated grid.
   await open(populated, theme)
   const done = await capture.locator('[data-gallery-tile="done"]').count()

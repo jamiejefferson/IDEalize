@@ -496,6 +496,29 @@ describe('image draft rail', () => {
     expect(view.queryByRole('dialog', { name: '原图预览' })).toBeNull()
   })
 
+  it('lets a plugin take the click on a thumbnail, and sends its text with the draft\'s pictures', () => {
+    const file = new File([Uint8Array.of(1)], 'pixel.png', { type: 'image/png' })
+    const attachment = { kind: 'image' as const, id: 'draft-1' as DraftAttachmentId, file, previewUrl: 'blob:draft-1' }
+    const { view, sink } = bench({ attachments: [attachment] })
+    const asked: { src: string; name: string; index: number; send: (text: string) => void }[] = []
+    const take = (event: Event): void => {
+      event.preventDefault()
+      asked.push((event as CustomEvent<typeof asked[number]>).detail)
+    }
+    document.addEventListener('idealize:open-picture', take)
+    try {
+      fireEvent.click(view.getByTitle('查看原图'))
+    } finally {
+      document.removeEventListener('idealize:open-picture', take)
+    }
+    // The plugin cancelled the event, so the chat box's own preview stays shut.
+    expect(view.queryByRole('dialog', { name: '原图预览' })).toBeNull()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ src: 'blob:draft-1', name: 'pixel.png', index: 1 })
+    act(() => { asked[0]!.send('make the sky warmer') })
+    expect(sink).toHaveBeenCalledWith('make the sky warmer', ['draft-1'], 'queue')
+  })
+
   it('announces an image-intake rejection as a fading toast, repeatable for the same reason', () => {
     vi.useFakeTimers()
     try {

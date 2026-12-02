@@ -89,6 +89,10 @@ describe('the Gallery grid', () => {
     const enlarged = document.querySelector('[data-gallery-enlarged="artefact-1"]')
     expect(enlarged).not.toBeNull()
     expect(document.querySelector('[data-gallery-detail="prompt"]')?.textContent).toBe('a paper boat')
+    // The prompt is folded shut, with its first line beside the label, so the controls under it stay in view.
+    const fold = document.querySelector<HTMLDetailsElement>('[data-gallery-prompt-fold]')!
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')?.textContent).toBe('gallery.detail.prompta paper boat')
     expect(document.querySelector('[data-gallery-detail="type"]')?.textContent).toBe('image/png')
     expect(document.querySelector('[data-gallery-detail="size"]')?.textContent).toBe('2.0 KB')
     expect(document.querySelector('[data-gallery-detail="aspect"]')?.textContent).toBe('16:9')

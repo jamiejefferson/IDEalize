@@ -112,6 +112,18 @@ function Page({ initial }: { initial: GallerySnapshot }) {
     setSnapshot(foldSnapshot(await loadEvents()))
     return null
   }, [])
+  // The notes go to the proof host, which runs the REAL tool with the picture
+  // and the areas the message's tag names; the page then re-folds the log.
+  const send = useCallback(async (text: string): Promise<string | null> => {
+    const response = await fetch('/proof/notes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ session: sessionId, text }),
+    })
+    if (!response.ok) return `notes ${String(response.status)}`
+    setSnapshot(foldSnapshot(await loadEvents()))
+    return null
+  }, [])
   return (
     <div className="page">
       <div className="body">
@@ -120,6 +132,7 @@ function Page({ initial }: { initial: GallerySnapshot }) {
           kind={kind}
           retry={() => Promise.resolve(null)}
           setDisposition={setDisposition}
+          send={send}
           t={t}
         />
       </div>

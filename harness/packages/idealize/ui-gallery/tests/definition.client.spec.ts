@@ -131,6 +131,11 @@ describe('readToolArguments', () => {
       .toEqual({ prompt: 'a paper boat', settings: { aspect: '16:9' } })
     expect(readToolArguments('{"prompt":"a hum","duration_s":8}'))
       .toEqual({ prompt: 'a hum', settings: { durationSeconds: 8 } })
+    // A call that carries marked areas is a new version of its reference picture.
+    expect(readToolArguments('{"prompt":"remove the button","reference_image":"artefact-0","change_only":[{"x":0.1,"y":0.1,"w":0.2,"h":0.2}]}'))
+      .toEqual({ prompt: 'remove the button', settings: { basedOn: 'artefact-0' } })
+    expect(readToolArguments('{"prompt":"the fish swims","reference_image":"artefact-0"}'))
+      .toEqual({ prompt: 'the fish swims', settings: {} })
   })
 
   it('still yields a row for arguments the model malformed', () => {

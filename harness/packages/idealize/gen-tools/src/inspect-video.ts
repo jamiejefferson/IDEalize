@@ -39,8 +39,15 @@ export interface InspectDeps {
   run(program: string, args: readonly string[], signal: AbortSignal): Promise<void>
 }
 
+/**
+ * What `ffmpeg -i` prints about one file, read from this computer's `ffmpeg`.
+ * @param program - the `ffmpeg` program.
+ * @param file - the file to describe.
+ * @param signal - stops the read.
+ * @returns the text `ffmpeg` printed, empty when it printed nothing.
+ */
 /* v8 ignore start -- runs the real program; the tool's specs inject a reader */
-const describeFile: InspectDeps['describe'] = (program, file, signal) => new Promise<string>((done) => {
+export const describeFile: InspectDeps['describe'] = (program, file, signal) => new Promise<string>((done) => {
   // `ffmpeg -i` with no output file exits non-zero after printing what it read, so the exit code is ignored.
   execFile(program, ['-hide_banner', '-i', file], { signal, timeout: 30_000, maxBuffer: 4 * 1024 * 1024 }, (_error, _stdout, stderr) => {
     done(stderr)

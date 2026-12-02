@@ -52,8 +52,10 @@ import { assertWithinCaps, confirmPaidGeneration } from './paid.ts'
 import { approvedModels } from './approved.ts'
 import type { ApprovalFace } from './paid.ts'
 import { createTalkTools, TALK_SECTION } from './talk.ts'
-import { createInspectVideoTool } from './inspect-video.ts'
-import { createSoundtrackTool, STUDIO_SECTION } from './soundtrack.ts'
+import { createInspectVideoTool, describeFile } from './inspect-video.ts'
+import { keepOutside, readAreas } from './keep-outside.ts'
+import type { KeepDeps } from './keep-outside.ts'
+import { createSoundtrackTool, findFfmpeg, runProgram, STUDIO_SECTION } from './soundtrack.ts'
 
 export { MAX_COUNT, MAX_SECONDS } from './paid.ts'
 export type { GenerationChoice, GenerationReroutedData } from './types.ts'
@@ -178,17 +180,50 @@ const REFERENCE_IMAGE_PARAMETER: ParameterPropertySpec = {
     + 'A video model animates it as the first frame; an image model uses it as the source picture.',
 }
 
+/**
+ * The `change_only` parameter the image tool takes: the areas a person marked
+ * on a picture they opened. Each area points at a thing. The tool compares the
+ * result with the reference picture and keeps the change to those things, so
+ * the model's care is not what keeps the rest unchanged.
+ */
+const CHANGE_ONLY_PARAMETER: ParameterPropertySpec = {
+  type: 'array',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      x: { type: 'number', required: true, description: 'Left edge, as a fraction of the picture\'s width from 0 to 1.' },
+      y: { type: 'number', required: true, description: 'Top edge, as a fraction of the picture\'s height from 0 to 1.' },
+      w: { type: 'number', required: true, description: 'Width, as a fraction of the picture\'s width.' },
+      h: { type: 'number', required: true, description: 'Height, as a fraction of the picture\'s height.' },
+    },
+  },
+  description: 'Optional areas of `reference_image` that point at the things to change, when the person marked parts of a picture. '
+    + 'Each area is a pointer, not a boundary: change the whole thing it points at (all of the hair, the whole object), even where that thing runs past the area. '
+    + 'The tool then keeps the change that starts inside each area and the reference picture\'s own pixels everywhere else. Needs `reference_image`.',
+}
+
+/**
+ * How the notes a person drops on a picture map onto the tool's arguments.
+ * The Studio view writes the tag; its numbers are passed through unchanged.
+ */
+const NOTES_GUIDE = ' A message that ends with a `[notes reference_image ID, change_only X Y W H; X Y W H]` tag comes from the person marking a picture: '
+  + 'make one call with `reference_image` set to that ID exactly as written (an artefact id, or `attached:N` for a picture sent with the message) and one `change_only` area per `X Y W H` group, the numbers unchanged, '
+  + 'and write a prompt that states every numbered change, naming the thing it applies to and where in the picture that thing sits. '
+  + 'An area points at a thing: ask for the whole thing to change, and for everything else to stay exactly as it is, with the same framing and the same positions.'
+
 const TOOL_SPECS: readonly GenerationToolSpec[] = [
   {
     toolName: 'generate_image',
     artefact: 'image',
     description: 'Generate a still image from a text prompt, optionally from a reference image. The result is stored as a project artefact '
       + '(its id stays valid across chats and modes) and the call returns the artefact id, media type, and file path.'
-      + TAG_GUIDE + ' A `[N images]` tag maps to `count`.',
+      + TAG_GUIDE + ' A `[N images]` tag maps to `count`.' + NOTES_GUIDE,
     extraParameters: {
       aspect: { type: 'string', description: 'Optional aspect ratio or size hint (for example "1:1", "16:9", "1024x1024"); passed to the provider as a generation setting.' },
       count: { type: 'integer', description: 'Optional number of images to make in one call, at most 8; passed to the provider as a generation setting.' },
       reference_image: REFERENCE_IMAGE_PARAMETER,
+      change_only: CHANGE_ONLY_PARAMETER,
       options: OPTIONS_PARAMETER,
     },
   },
@@ -234,6 +269,7 @@ interface GenerationToolArgs {
   lyrics?: string
   kind?: 'music' | 'sound_effects' | 'speech'
   reference_image?: string
+  change_only?: JsonValue
   options?: Record<string, JsonValue>
   run_in_background?: boolean
 }
@@ -393,9 +429,12 @@ function turnOf(session: Session, callId: CallId): number {
  * Build the three generation tools over the host services.
  * @param ctx - the plugin context carrying `generation`, `artefacts`, `workspaceRegistry`, and optionally `settings` and `jobs`.
  * @param config - background-run gating.
+ * @param deps - how `ffmpeg` is found and run for a marked picture; the defaults use this computer.
  * @returns the registry-ready tool definitions, one per artefact kind.
  */
-export function createGenerationTools(ctx: Context, config: Config = {}): ToolDefinition[] {
+export function createGenerationTools(
+  ctx: Context, config: Config = {}, deps: KeepDeps = { findFfmpeg: () => findFfmpeg(), describe: describeFile, run: runProgram },
+): ToolDefinition[] {
   const backgroundEnabled = config.enableRunInBackground ?? true
   return TOOL_SPECS.map((spec) => {
     const preset: MediaPresetDefinition | undefined = MEDIA_PRESETS.find(candidate => candidate.artefactType === spec.artefact)
@@ -483,7 +522,28 @@ export function createGenerationTools(ctx: Context, config: Config = {}): ToolDe
         const reference = args.reference_image === undefined || args.reference_image === ''
           ? undefined
           : await resolveReferenceImage(ctx, spec.toolName, args.reference_image, workspace.path, session)
-        const recorded: JsonValue = reference === undefined ? settings : { ...settings, reference_image: args.reference_image ?? '' }
+        // A marked picture is merged into its original on this computer, so
+        // both the original and the program are settled before anything is paid for.
+        const areas = spec.artefact === 'image' ? readAreas(spec.toolName, args.change_only) : undefined
+        let keep: ((output: GenAttachment, signal: AbortSignal) => Promise<GenAttachment>) | undefined
+        if (areas !== undefined) {
+          if (reference === undefined) {
+            throw new Error(`${spec.toolName}: change_only marks areas of a picture, so it needs reference_image`)
+          }
+          const program = await deps.findFfmpeg()
+          if (program === undefined) {
+            throw new Error(`${spec.toolName}: keeping a change inside the marked areas needs the ffmpeg program, and this computer has none. `
+              + 'Tell the person that installing ffmpeg (for example `brew install ffmpeg`) lets Studio change part of a picture.')
+          }
+          keep = async (output, signal) => ({
+            mediaType: 'image/png',
+            data: (await keepOutside(deps, program, spec.toolName, reference, output, areas, signal)).toString('base64'),
+          })
+        }
+        const merge = keep
+        const recorded: JsonValue = reference === undefined
+          ? settings
+          : { ...settings, reference_image: args.reference_image ?? '', ...areas === undefined ? {} : { change_only: areas.map(area => ({ ...area })) } }
         // A service with no key stored still publishes its catalogue, and a
         // model there fails before it starts; the connected ones go first, and
         // only when none can do the work does the full list stay, so the
@@ -613,6 +673,7 @@ export function createGenerationTools(ctx: Context, config: Config = {}): ToolDe
         let used = entry
         const run = async (signal: AbortSignal): Promise<ArtefactRecord[]> => {
           let result
+          let outputs: readonly GenAttachment[]
           const tried = [entry]
           try {
             for (;;) {
@@ -636,6 +697,7 @@ export function createGenerationTools(ctx: Context, config: Config = {}): ToolDe
                 tried.push(next)
               }
             }
+            outputs = merge === undefined ? result.outputs : await Promise.all(result.outputs.map(output => merge(output, signal)))
           } catch (error) {
             // MOD-05: the failure joins the session log with the adapter's cause;
             // the artefact store cannot log it because no bytes ever reached it.
@@ -656,7 +718,7 @@ export function createGenerationTools(ctx: Context, config: Config = {}): ToolDe
             throw error
           }
           const records: ArtefactRecord[] = []
-          for (const output of result.outputs) {
+          for (const output of outputs) {
             records.push(await ctx.artefacts.create({
               session,
               mediaType: output.mediaType,

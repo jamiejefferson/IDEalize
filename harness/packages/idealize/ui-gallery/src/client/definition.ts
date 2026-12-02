@@ -93,6 +93,7 @@ export function readToolArguments(raw: string): { prompt: string; settings: Gall
   const settings: GallerySettings = {
     ...typeof fields.aspect === 'string' ? { aspect: fields.aspect } : {},
     ...typeof fields.duration_s === 'number' ? { durationSeconds: fields.duration_s } : {},
+    ...typeof fields.reference_image === 'string' && Array.isArray(fields.change_only) ? { basedOn: fields.reference_image } : {},
   }
   return { prompt: typeof fields.prompt === 'string' ? fields.prompt : '', settings }
 }
