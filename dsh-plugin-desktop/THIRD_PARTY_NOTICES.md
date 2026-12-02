@@ -248,6 +248,7 @@ the package names, versions, and licenses for transparency.
 | @idealize/models | 1.0.0-dev.0 | MIT |
 | @idealize/notify | 1.0.0-dev.0 | MIT |
 | @idealize/onboarding | 1.0.0-dev.0 | MIT |
+| @idealize/people | 1.0.0-dev.0 | MIT |
 | @idealize/powell | 1.0.0-dev.0 | MIT |
 | @idealize/provider-pack | 1.0.0-dev.0 | MIT |
 | @idealize/router | 1.0.0-dev.0 | MIT |

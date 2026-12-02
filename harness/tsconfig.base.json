@@ -227,6 +227,8 @@
       "@idealize/notify": ["./packages/idealize/notify/src"],
       "@idealize/notify/client": ["./packages/idealize/notify/src/client/index.ts"],
       "@idealize/notify/invariant": ["./packages/idealize/notify/src/invariant.ts"],
+      "@idealize/people": ["./packages/idealize/people/src"],
+      "@idealize/people/invariant": ["./packages/idealize/people/src/invariant.ts"],
       "@idealize/telegram": ["./packages/idealize/telegram/src"],
       "@idealize/telegram/client": ["./packages/idealize/telegram/src/client/index.ts"],
       "@idealize/telegram/invariant": ["./packages/idealize/telegram/src/invariant.ts"],

@@ -36,6 +36,7 @@ export type CommCommand =
   | 'decide'
   | 'synthesis'
   | 'turn'
+  | 'people'
 
 /**
  * What a terminal agent's own hooks report about its turns: its session
@@ -50,7 +51,7 @@ export const COMM_TURNS: readonly CommTurn[] = ['open', 'start', 'stop', 'close'
 export const COMM_COMMANDS: readonly CommCommand[] = [
   'ping', 'list', 'notify', 'send', 'inbox', 'peek', 'notes', 'rung', 'board',
   'spawn', 'post', 'chat', 'transcript', 'setStatus', 'focus', 'reveal',
-  'task', 'progress', 'blocked', 'need', 'done', 'studio', 'handoff', 'accept', 'reject', 'decide', 'synthesis', 'turn',
+  'task', 'progress', 'blocked', 'need', 'done', 'studio', 'handoff', 'accept', 'reject', 'decide', 'synthesis', 'turn', 'people',
 ]
 
 /** One request, JSON over `POST /idealize/comm`. Field names match V0's IPCRequest. */
@@ -320,6 +321,9 @@ export const COMMANDS_SECTION = {
     + '`idealize chat` reads the recent Studio posts; `idealize reveal <path>` points the person at a file; `idealize help` lists the rest. '
     + 'When the person writes @Name they mean that chat\'s agent: ask it with `idealize send Name "<question>"`, then `idealize inbox --wait`, and pass its answer on. '
     + 'If no answer comes, say so instead of searching for its work. '
+    + 'The person may also be signed in to IDEalize People, which reaches other people who use IDEalize: `idealize people` lists their names and '
+    + '`idealize people send <name> <text>` sends one of them a note. Send one only when the person asks you to reach that person. '
+    + 'A note to a person is one-way: any reply goes to the person in their People tab, and you are never shown it. '
     + 'When the person asks for images, sound or video, animating a picture included, and you have no generate tool, start a chat that can make them with '
     + '`idealize spawn "<the brief: what to make, its use, its size or length, and where it is going>" --space images` (or `sounds`, `video`); '
     + 'it reports back with a note, its results appear in the project, and pictures the person attached in your chat go with the brief. '

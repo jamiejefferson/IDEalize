@@ -1,6 +1,6 @@
 {
   "name": "deepseek-harness-desktop",
-  "version": "1.0.35",
+  "version": "1.0.36",
   "private": true,
   "description": "IDEalize desktop product workspace",
   "license": "MIT",
@@ -112,6 +112,7 @@
     "@idealize/ui-bar": "file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz",
     "@idealize/ui-tour": "file:./vendor/idealize/idealize-ui-tour-1.0.0-dev.0.tgz",
     "@idealize/notify": "file:./vendor/idealize/idealize-notify-1.0.0-dev.0.tgz",
+    "@idealize/people": "file:./vendor/idealize/idealize-people-1.0.0-dev.0.tgz",
     "@idealize/comm": "file:./vendor/idealize/idealize-comm-1.0.0-dev.0.tgz",
     "@idealize/activity-pills": "file:./vendor/idealize/idealize-activity-pills-1.0.0-dev.0.tgz",
     "@idealize/appearance": "file:./vendor/idealize/idealize-appearance-1.0.0-dev.0.tgz",

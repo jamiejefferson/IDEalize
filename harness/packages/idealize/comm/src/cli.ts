@@ -117,6 +117,8 @@ COMMANDS:
   peek [--json]                         read my messages without clearing
   notes [--last N] [--json]             read back the notes I sent and received, including ones already read
   list [--json]                         list chats
+  people                                list the people the person can reach in IDEalize People
+  people send <name> <text>             send one of them a note; a reply goes to the person, never to you
   spawn <task> [--name LABEL] [--path DIR] [--model M]  start a new chat (in DIR, else my project) with an opening task; prints its id. --name labels it (else one is read off the task)
   spawn <task> --space images|sounds|video  start an image, sound or video chat on that task (it generates; it has no shell)
   spawn --coordinator [--path DIR]      start (or surface) DIR's Project Coordinator; prints its id
@@ -198,6 +200,17 @@ async function main(): Promise<void> {
       if (!resp.ok) fail(resp.error ?? 'send failed')
       warn(resp.warning)
       out(resp.info ?? 'sent')
+      return
+    }
+
+    case 'people': {
+      const [verb, target, ...words] = rest
+      const usageLine = 'usage: idealize people | idealize people send <name> <text>'
+      if (verb !== undefined && verb !== 'send') fail(usageLine)
+      if (verb === 'send' && (target === undefined || words.length === 0)) fail(usageLine)
+      const resp = await send(target === undefined ? { command: 'people' } : { command: 'people', target, body: words.join(' ') })
+      if (!resp.ok) fail(resp.error ?? 'people failed')
+      out(resp.info ?? '')
       return
     }
 

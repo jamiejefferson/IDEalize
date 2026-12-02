@@ -20,6 +20,7 @@ import type { BarKey } from './locales.ts'
 import { BarIconClose } from './BarIcons.tsx'
 import { CompositionSection } from './CompositionSection.tsx'
 import { FeedbackPanel } from './FeedbackPanel.tsx'
+import { PeoplePanel } from './PeoplePanel.tsx'
 import { FilesPanel } from './FilesPanel.tsx'
 import { ArchivedChats } from './ArchivedChats.tsx'
 import { archivedChats, type ArchivedChat } from './archived-chats.ts'
@@ -111,6 +112,7 @@ const PANEL_TITLE: Record<BarPanel, BarKey> = {
   models: 'bar.models',
   work: 'bar.work',
   feedback: 'bar.feedback',
+  people: 'bar.people',
   appearance: 'bar.appearance',
   trajectory: 'bar.trajectory',
   schedule: 'bar.schedule',
@@ -297,6 +299,7 @@ export function DrawerPanel(props: DrawerPanelProps) {
         {panel === 'schedule' && <SchedulePane host={scheduleHost} />}
         {panel === 'terminal' && <TerminalPaneSeat host={terminalHost()} cwd={currentCwd()} />}
         {panel === 'feedback' && <FeedbackPanel t={t} notifyDone={notifyDone} />}
+        {panel === 'people' && <PeoplePanel t={t} />}
       </div>
     </section>
   )

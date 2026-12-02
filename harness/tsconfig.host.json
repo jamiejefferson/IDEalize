@@ -263,6 +263,7 @@
     { "path": "./packages/idealize/notify/tsconfig.host.json" },
     { "path": "./packages/idealize/telegram/tsconfig.host.json" },
     { "path": "./packages/idealize/feedback" },
+    { "path": "./packages/idealize/people" },
     { "path": "./packages/idealize/web-search-openrouter" },
     { "path": "./packages/idealize/freetokens" },
     { "path": "./packages/idealize/hatch" },

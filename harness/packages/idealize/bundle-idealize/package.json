@@ -63,6 +63,7 @@
     "@idealize/skin": "workspace:^",
     "@idealize/spaces": "workspace:^",
     "@idealize/studio": "workspace:^",
+    "@idealize/people": "workspace:^",
     "@idealize/telegram": "workspace:^",
     "@idealize/ui-bar": "workspace:^",
     "@idealize/ui-gallery": "workspace:^",

@@ -60,7 +60,7 @@ describe('IdealizeBar', () => {
     // entry any more (MinimodeButton sits in the sidebar header).
     const expected: [string, BarPanel][] = [
       ['Files', 'files'], ['Schedule', 'schedule'], ['Trajectory', 'trajectory'],
-      ['Models', 'models'], ['Time & cost', 'work'], ['Appearance', 'appearance'], ['Feedback', 'feedback'],
+      ['Models', 'models'], ['Time & cost', 'work'], ['Appearance', 'appearance'], ['People', 'people'], ['Feedback', 'feedback'],
       ['Service hatch', 'hatch'],
     ]
     const buttons = view.getAllByRole('button').map(button => button.getAttribute('aria-label'))
@@ -82,12 +82,37 @@ describe('IdealizeBar', () => {
     expect(togglePanel).toHaveBeenLastCalledWith('terminal')
   })
 
+  it('marks the People button while notes from other people wait unread', async () => {
+    const { view } = rail()
+    expect(view.getByRole('button', { name: 'People' }).hasAttribute('data-dot')).toBe(false)
+    cleanup()
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ configured: true, signedIn: true, unread: 2 })))))
+    const barView = createBarViewStore()
+    const marked = render(
+      <IdealizeBar
+        t={t}
+        useSessions={unused}
+        useWorkspaces={unused}
+        useBarView={bindSnapshotSelector(barView)}
+        togglePanel={vi.fn()}
+        toggleNotes={vi.fn()}
+        openSettings={undefined}
+      />,
+    )
+    const button = await marked.findByRole('button', { name: 'People, unread notes' })
+    expect(button.hasAttribute('data-dot')).toBe(true)
+    // The pane reports a read note; the dot clears without waiting for the next check.
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ configured: true, signedIn: true, unread: 0 })))))
+    window.dispatchEvent(new Event('idealize:people-changed'))
+    expect((await marked.findByRole('button', { name: 'People' })).hasAttribute('data-dot')).toBe(false)
+  })
+
   it('carries Settings between Appearance and the Service hatch when the dialog exists', () => {
     const openSettings = vi.fn()
     const { view } = rail(null, openSettings)
     const buttons = view.getAllByRole('button').map(button => button.getAttribute('aria-label'))
     expect(buttons).toEqual([
-      'Files', 'Notes', 'Schedule', 'Trajectory', 'Models', 'Time & cost', 'Appearance', 'Feedback',
+      'Files', 'Notes', 'Schedule', 'Trajectory', 'Models', 'Time & cost', 'Appearance', 'People', 'Feedback',
       'Settings', 'Service hatch',
     ])
     fireEvent.click(view.getByRole('button', { name: 'Settings' }))

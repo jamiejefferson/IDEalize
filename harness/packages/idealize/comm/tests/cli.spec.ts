@@ -50,6 +50,8 @@ describe.skipIf(!built)('the idealize CLI', () => {
 
   it('states the usage of a command called with too little', async () => {
     expect((await cli(['send'])).stderr).toContain('usage: idealize send <session> <text>')
+    expect((await cli(['people', 'read'])).stderr).toContain('usage: idealize people | idealize people send <name> <text>')
+    expect((await cli(['people', 'send', 'Zed'])).stderr).toContain('usage: idealize people | idealize people send <name> <text>')
     expect((await cli(['task', 'ship it'])).stderr).toContain('usage: idealize task <goal> --to <session>')
     expect((await cli(['rung', 'askbar'])).stderr).toContain(Wire.rungs.join('|'))
     expect((await cli(['turn', 'done'])).stderr).toContain('turn needs one of open|start|stop|close')

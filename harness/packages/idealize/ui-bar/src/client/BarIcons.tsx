@@ -141,6 +141,16 @@ export function BarIconFeedback({ size }: IconProps) {
   ))
 }
 
+/** Two heads and shoulders: People. */
+export function BarIconPeople({ size }: IconProps) {
+  return frame(size, (
+    <>
+      <circle cx="6" cy="5.5" r="2.25" />
+      <path d="M1.75 13c.35-2.3 2.05-3.75 4.25-3.75S9.9 10.7 10.25 13" />
+      <path d="M10.5 3.5a2.1 2.1 0 0 1 0 4.1M12 9.6c1.3.5 2.1 1.7 2.3 3.4" />
+    </>
+  ))
+}
 
 /** A small owl: minimode, which collapses the app to Powell (JJ, 2 Oct 2026). */
 export function BarIconMinimode({ size }: IconProps) {

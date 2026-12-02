@@ -280,6 +280,18 @@
     - id: idealize-telegram
       name: '@idealize/telegram'
 
+# People: sign in from the People tab, be listed to everyone signed in, and
+# send notes between people and their agents. It uses the Supabase project and
+# publishable key the feedback row already names; row-level security there
+# gives a signed-in person the directory and their own notes, and a signed-out
+# caller nothing. A note that arrives raises an alert and reaches no agent.
+- insert:
+    - id: idealize-people
+      name: '@idealize/people'
+      config:
+        origin: https://xlswtyprnmiymfjdbaez.supabase.co
+        publishableKey: sb_publishable_ISmJRrzDN3Z6OEdEEZe2Cw_5YvSDGkt
+
 # S5 — the free-tokens sidecar: FreeLLMAPI detection + provider adoption.
 - insert:
     - id: idealize-freetokens

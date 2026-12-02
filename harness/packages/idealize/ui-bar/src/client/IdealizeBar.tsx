@@ -8,13 +8,14 @@
  * serves an embedded terminal. Which space a chat runs in is chosen in the
  * composer and the welcome card, never here.
  */
+import { PEOPLE_CHANGED_EVENT } from './PeoplePanel.tsx'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { BarPanel, BarViewStore } from './bar-store.ts'
 import {
-  BarIconAppearance, BarIconFeedback, BarIconFiles, BarIconHatch, BarIconModels, BarIconNotes,
+  BarIconAppearance, BarIconFeedback, BarIconPeople, BarIconFiles, BarIconHatch, BarIconModels, BarIconNotes,
   BarIconPlugins, BarIconSchedule, BarIconSettings, BarIconTerminal, BarIconTrajectory, BarIconWork,
 } from './BarIcons.tsx'
 import css from './IdealizeBar.module.css'
@@ -42,6 +43,11 @@ export interface IdealizeBarInjected {
 export type IdealizeBarProps = PropsRuntime<'shell.rail'>
   & PropsLocale<'idealize-bar'>
   & InjectFace<IdealizeBarInjected>
+
+/** `@idealize/people`'s status route; the People button's unread dot reads it. */
+const PEOPLE_STATUS_PATH = '/idealize/people/status'
+/** How often the rail re-reads the unread count. */
+const PEOPLE_STATUS_MS = 20_000
 
 /** Sidebar launcher the Plugins button proxies (hidden by this bar's CSS). */
 export const MARKET_LAUNCHER_SELECTOR = '.dshMarketLauncher'
@@ -71,6 +77,34 @@ export function IdealizeBar(props: IdealizeBarProps) {
     }
   }, [])
 
+  // The People button carries a dot while notes from other people wait unread.
+  // `@idealize/people` counts them on its own check; this reads that count.
+  const [peopleUnread, setPeopleUnread] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    const read = async (): Promise<void> => {
+      let unread = false
+      try {
+        const response = await fetch(PEOPLE_STATUS_PATH)
+        unread = response.ok && Number((await response.json() as { unread?: unknown }).unread) > 0
+      } catch {
+        // The host is away, or the answer is not JSON: no dot.
+        unread = false
+      }
+      if (!cancelled) setPeopleUnread(unread)
+    }
+    void read()
+    const timer = setInterval(() => { void read() }, PEOPLE_STATUS_MS)
+    // The open pane says when a note was read, so the dot clears at once.
+    const changed = (): void => { void read() }
+    window.addEventListener(PEOPLE_CHANGED_EVENT, changed)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      window.removeEventListener(PEOPLE_CHANGED_EVENT, changed)
+    }
+  }, [panel])
+
   const openMarket = (): void => {
     document.querySelector<HTMLButtonElement>(MARKET_LAUNCHER_SELECTOR)?.click()
   }
@@ -80,6 +114,7 @@ export function IdealizeBar(props: IdealizeBarProps) {
     onClick: () => void,
     icon: ReactNode,
     pressed?: boolean,
+    dot?: boolean,
   ) => (
     <Tooltip label={label} delayMs={400}>
       <button
@@ -88,6 +123,7 @@ export function IdealizeBar(props: IdealizeBarProps) {
         data-active={pressed === true ? '' : undefined}
         aria-label={label}
         aria-pressed={pressed}
+        data-dot={dot === true ? '' : undefined}
         onClick={onClick}
       >
         {icon}
@@ -95,8 +131,8 @@ export function IdealizeBar(props: IdealizeBarProps) {
     </Tooltip>
   )
 
-  const paneButton = (target: BarPanel, label: string, icon: ReactNode) =>
-    barButton(label, () => { togglePanel(target) }, icon, panel === target)
+  const paneButton = (target: BarPanel, label: string, icon: ReactNode, dot?: boolean) =>
+    barButton(label, () => { togglePanel(target) }, icon, panel === target, dot)
 
   // Order is JJ's 11 Sep 2026 list: the things read most often at the top
   // (Files, Schedule, Trajectory, Brains), the things that change the app
@@ -107,6 +143,8 @@ export function IdealizeBar(props: IdealizeBarProps) {
   // only pane either side of it that it could be confused with. The mini-mode
   // toggle left the rail for the sidebar header, beside the other
   // window-level controls (MinimodeButton on `sidebar.header.action`).
+  // People (2 Dec 2026) sits above Feedback: both reach other people, and
+  // neither changes the app.
   // Notes (6 Oct 2026) sits under Files: it opens in the deck beside the
   // files tree, the same viewer every Markdown file opens in.
   return (
@@ -120,6 +158,7 @@ export function IdealizeBar(props: IdealizeBarProps) {
       {paneButton('work', t('bar.work'), <BarIconWork size={ICON} />)}
       {marketPresent && barButton(t('bar.plugins'), openMarket, <BarIconPlugins size={ICON} />)}
       {paneButton('appearance', t('bar.appearance'), <BarIconAppearance size={ICON} />)}
+      {paneButton('people', peopleUnread ? t('bar.people.unread') : t('bar.people'), <BarIconPeople size={ICON} />, peopleUnread)}
       {paneButton('feedback', t('bar.feedback'), <BarIconFeedback size={ICON} />)}
       {openSettings !== undefined
         && barButton(t('bar.settings'), openSettings, <BarIconSettings size={ICON} />)}

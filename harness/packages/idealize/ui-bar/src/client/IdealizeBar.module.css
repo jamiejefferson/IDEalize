@@ -30,6 +30,23 @@
   cursor: pointer;
 }
 
+/* Unread notes from other people: a dot at the button's top-right corner. */
+.button[data-dot] {
+  position: relative;
+}
+
+.button[data-dot]::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary, #0b76d1);
+  box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-layer-1, #fff);
+}
+
 .button:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
   color: var(--dsw-alias-label-primary, #24292f);

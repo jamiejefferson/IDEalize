@@ -107,6 +107,41 @@ describe('IdealizeComm Studio manager', () => {
 })
 
 describe('IdealizeComm.handle', () => {
+  it('lists the people an agent may reach and sends to one, and reads nothing back', async () => {
+    const { ctx, comm } = await bareComm()
+    expect(await comm.handle({ command: 'people' })).toEqual({ ok: false, error: 'People is not part of this build' })
+    const told: unknown[][] = []
+    let names: string[] = []
+    let failure: unknown
+    ctx.provide('idealizePeople', {
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reachable: () => failure === undefined ? Promise.resolve(names) : Promise.reject(failure),
+      tell: (...args: unknown[]) => { told.push(args); return Promise.resolve('Zed') },
+    })
+    expect(await comm.handle({ command: 'people' }, { shell: true })).toEqual({ ok: true, info: 'Nobody else has joined People yet.' })
+    names = ['Ada', 'Zed "the tall"']
+    expect(await comm.handle({ command: 'people' })).toEqual({ ok: true, info: '"Ada"\n"Zed \\"the tall\\""' })
+    expect(await comm.handle({ command: 'people', from: 'ghost', target: 'zed', body: 'the draft is ready' }, { shell: true })).toEqual({
+      ok: true, info: 'sent to "Zed"; any reply goes to the person in their People tab',
+    })
+    expect(await comm.handle({ command: 'people', target: 'zed' })).toMatchObject({ ok: true })
+    expect(told).toEqual([['zed', 'the draft is ready', 'Another chat'], ['zed', '', 'Another chat']])
+    failure = new Error('Nobody is signed in to People. The person signs in from the People tab.')
+    expect(await comm.handle({ command: 'people' })).toEqual({ ok: false, error: 'Nobody is signed in to People. The person signs in from the People tab.' })
+    failure = 'offline'
+    expect(await comm.handle({ command: 'people' })).toEqual({ ok: false, error: 'offline' })
+  })
+
+  it('counts a note to a person against the chat\'s note limit, and a listing against nothing', async () => {
+    const { ctx, comm } = await bareComm()
+    ctx.provide('idealizePeople', { reachable: () => Promise.resolve([]), tell: () => Promise.resolve('Zed') })
+    for (let sent = 0; sent < NOTE_RATE[0]!.limit; sent += 1) {
+      expect((await comm.handle({ command: 'people', from: 'ghost', target: 'zed', body: 'hi' }, { shell: true })).ok).toBe(true)
+    }
+    expect((await comm.handle({ command: 'people', from: 'ghost', target: 'zed', body: 'hi' }, { shell: true })).ok).toBe(false)
+    expect((await comm.handle({ command: 'people', from: 'ghost' }, { shell: true })).ok).toBe(true)
+  })
+
   it('answers ping and an empty list without any session services', async () => {
     const { comm } = await bareComm()
     expect(await comm.handle({ command: 'ping' })).toEqual({ ok: true, info: 'pong' })

@@ -5308,6 +5308,9 @@ importers:
       '@idealize/onboarding':
         specifier: workspace:^
         version: link:../onboarding
+      '@idealize/people':
+        specifier: workspace:^
+        version: link:../people
       '@idealize/powell':
         specifier: workspace:^
         version: link:../powell
@@ -6003,6 +6006,25 @@ importers:
       react:
         specifier: ^18.2.0
         version: 18.3.1
+
+  packages/idealize/people:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:^
+        version: link:../../credentials/credentials
+      '@deepseek-ai/dsh-host-webserver':
+        specifier: workspace:^
+        version: link:../../host/webserver
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
 
   packages/idealize/powell:
     dependencies:

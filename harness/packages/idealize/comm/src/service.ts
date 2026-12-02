@@ -237,6 +237,15 @@ function wakeable(agent: Agent): boolean {
   return agent.status === 'idle' && foldSpace(agent.session.events) !== 'terminal'
 }
 
+/**
+ * `@idealize/people`'s agent-facing service, probed structurally so comm takes
+ * no dependency on it. It lists names and sends; it reads no note.
+ */
+interface PeopleLike {
+  reachable(): Promise<string[]>
+  tell(to: string, body: string, agent: string): Promise<string>
+}
+
 /** The terminal plugin's nudge and turn report, probed structurally so comm takes no dependency on it. */
 interface TerminalsLike {
   nudge?(sessionId: string, text: string, wanted?: () => boolean): boolean
@@ -718,7 +727,7 @@ export class IdealizeComm extends Service {
     const sender = request.from ?? '?'
     const verdict = interrupts(request)
       ? this.attentionLimiter.take(sender)
-      : NOTE_COMMANDS.has(request.command) ? this.noteLimiter.take(sender) : { ok: true as const }
+      : NOTE_COMMANDS.has(request.command) || (request.command === 'people' && request.target !== undefined) ? this.noteLimiter.take(sender) : { ok: true as const }
     if (!verdict.ok) {
       const error = `this chat has sent too many messages for now. Wait ${String(verdict.retryAfterSeconds)} seconds, or put what you need to say in a note in the project's documentation folder`
       if (verdict.first) await this.logRefusal(request, error)
@@ -781,6 +790,22 @@ export class IdealizeComm extends Service {
         if (me === undefined) return failure('turn needs a chat')
         if (request.turn === undefined) return failure(`turn needs one of ${COMM_TURNS.join('|')}`)
         return this.terminals()?.turn?.(me.id, request.turn) === true ? { ok: true } : failure('this chat has no terminal open here')
+      }
+
+      case 'people': {
+        const people = (this.ctx as unknown as { get(name: string): unknown }).get('idealizePeople') as PeopleLike | undefined
+        if (people === undefined) return failure('People is not part of this build')
+        try {
+          if (request.target === undefined) {
+            const names = await people.reachable()
+            return { ok: true, info: names.length === 0 ? 'Nobody else has joined People yet.' : names.map(name => JSON.stringify(name)).join('\n') }
+          }
+          const reached = await people.tell(request.target, request.body ?? '', senderLabel(me))
+          return { ok: true, info: `sent to ${JSON.stringify(reached)}; any reply goes to the person in their People tab` }
+        } catch (error) {
+          // The People service states its refusals in words fit to pass on (signed out, unknown name, blocked, rate limit).
+          return failure(error instanceof Error ? error.message : String(error))
+        }
       }
 
       case 'send': {
