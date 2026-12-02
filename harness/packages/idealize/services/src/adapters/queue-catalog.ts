@@ -18,6 +18,13 @@ export interface QueueCategory {
   inputModalities: readonly GenModality[]
   /** Inputs such a model cannot run without beyond the prompt; absent when the prompt is enough. */
   requiredInputs?: readonly GenModality[]
+  /**
+   * Lists only the endpoints whose id contains this text. A category can mix
+   * jobs the app has a use for with many it has none for: `audio-to-audio`
+   * holds voice changers and stem splitters beside the endpoints that rewrite
+   * a section of a sound.
+   */
+  only?: string
 }
 
 /**
@@ -61,6 +68,7 @@ export function liveModelsFrom(body: unknown, categories: readonly QueueCategory
     if (typeof id !== 'string' || id === '') continue
     const listed = categories.find(entry => entry.category === metadata?.category)
     if (listed === undefined) continue
+    if (listed.only !== undefined && !id.includes(listed.only)) continue
     if (metadata?.status !== undefined && metadata.status !== 'active') continue
     if (metadata?.kind !== undefined && metadata.kind !== 'inference') continue
     const name = metadata?.display_name

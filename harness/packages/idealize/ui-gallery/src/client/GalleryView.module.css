@@ -1006,3 +1006,110 @@ button.well:focus-visible {
 .attachedHead .attachedName {
   min-width: 0;
 }
+
+/* The opened view of a sound: its waveform, the marks on it and the playhead. */
+button.soundPrompt {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.soundPrompt:hover,
+button.soundPrompt:focus-visible {
+  color: var(--dsw-alias-label-primary);
+}
+
+.soundStage {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px;
+  place-items: stretch;
+}
+
+.soundTrack {
+  position: relative;
+  height: 180px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  cursor: crosshair;
+  user-select: none;
+  overflow: hidden;
+}
+
+.soundWave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--dsw-alias-label-secondary);
+  pointer-events: none;
+}
+
+.soundSection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-width: 3px;
+  border: 2px solid var(--dsw-alias-brand-primary);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent);
+  cursor: grab;
+}
+
+.soundSection[data-sound-point] {
+  border-style: dashed;
+}
+
+.soundSection[data-note-draft] {
+  border-style: dashed;
+}
+
+.soundSection[data-note-selected] {
+  z-index: 2;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
+}
+
+.soundEdge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 10px;
+  cursor: ew-resize;
+}
+
+.soundEdgeEnd {
+  left: auto;
+  right: -5px;
+}
+
+.soundPlayhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--dsw-alias-label-primary);
+  pointer-events: none;
+}
+
+.soundBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.soundClock {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+}

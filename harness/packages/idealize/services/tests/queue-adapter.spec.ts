@@ -37,6 +37,8 @@ const PAGE = {
     { endpoint_id: 'acme/edit', metadata: { display_name: 'Edit', category: 'image-to-image', status: 'active', kind: 'inference' } },
     { endpoint_id: 'acme/nameless', metadata: { category: 'text-to-audio' } },
     { metadata: { category: 'text-to-audio' } },
+    { endpoint_id: 'acme/voice-changer', metadata: { display_name: 'Voice', category: 'audio-to-audio', status: 'active', kind: 'inference' } },
+    { endpoint_id: 'acme/audio-inpainting', metadata: { display_name: 'Inpaint', category: 'audio-to-audio', status: 'active', kind: 'inference' } },
   ],
   has_more: true,
   next_cursor: 'Mg',
@@ -61,7 +63,11 @@ describe('catalogue mapping', () => {
       'video:acme/cut:Cut',
       'image:acme/edit:Edit',
       'audio:acme/nameless:acme/nameless',
+      // Of the sound-to-sound endpoints only the ones that rewrite a section are listed.
+      'audio:acme/audio-inpainting:Inpaint',
     ])
+    expect(models[4]!.inputModalities).toEqual(['text', 'audio'])
+    expect(models[4]!.requiredInputs).toEqual(['audio'])
     expect(models[0]!.inputModalities).toEqual(['text'])
     expect(models[0]!.requiredInputs).toBeUndefined()
     // An image-to-image row takes a picture and cannot run without one.
@@ -89,12 +95,12 @@ describe('catalogue mapping', () => {
     // shrinks the picker.
     expect(merged.map(model => model.id)).toContain('acme/retired')
     expect(merged.map(model => model.id)).toContain('acme/cut')
-    expect(merged.length).toBe(known.length + 3)
+    expect(merged.length).toBe(known.length + 4)
   })
 })
 
 describe('wire translation', () => {
-  it('builds the queue body from the prompt, the first image attachment and the neutral settings', () => {
+  it('builds the queue body from the prompt, the first image and sound attachments and the neutral settings', () => {
     expect(queuePayload(request('m', 'image', {
       settings: { prompt: 'ignored', aspect: '16:9', duration_s: 5, seed: 7 },
       attachments: [
@@ -107,6 +113,8 @@ describe('wire translation', () => {
       duration: 5,
       seed: 7,
       image_url: 'data:image/png;base64,IMG',
+      // A sound travels the same way, under the field fal's sound-editing endpoints share.
+      audio_url: 'data:audio/wav;base64,AUD',
     })
     expect(queuePayload(request('m', 'image', { settings: { aspect: '1024x768' } }))).toEqual({
       prompt: 'a kite over a beach',

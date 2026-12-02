@@ -206,15 +206,17 @@ describe('the Gallery grid', () => {
     }
   })
 
-  it('gives a sound its prompt and a working player, with no enlarge button around it', () => {
+  it('gives a sound its prompt and a working player, with the open button beside the player and never around it', () => {
     const setDisposition = vi.fn(() => Promise.resolve(null))
     view([row({ callId: 'c-audio', artefactKind: 'audio', prompt: 'a whinny', note: 'Changed to Sound 2.', artefacts: [{ id: 'a1', mediaType: 'audio/wav', bytes: 44, relPath: 'Sounds/x.wav', archived: false }] })], undefined, setDisposition, 'audio')
     const tile = document.querySelector('[data-gallery-sound="a1"]')!
-    expect(tile.querySelector('p')?.textContent).toBe('a whinny')
+    const opener = tile.querySelector('[data-gallery-open="a1"]')!
+    expect(opener.textContent).toBe('a whinny')
+    expect(opener.querySelector('audio')).toBeNull()
     const player = tile.querySelector<HTMLAudioElement>('audio')!
     expect(player.controls).toBe(true)
     expect(player.getAttribute('src')).toBe(rawUrl('a1'))
-    expect(tile.querySelector('[data-gallery-open]')).toBeNull()
+    expect(tile.querySelector('[data-sound-open="a1"]')?.textContent).toBe('sound.notes.open')
     expect(tile.querySelector('[data-gallery-router-note]')?.textContent).toBe('Changed to Sound 2.')
     fireEvent.click(tile.querySelector('[data-gallery-verdict="archived"]')!)
     expect(setDisposition).toHaveBeenCalledWith('a1', 'archived')

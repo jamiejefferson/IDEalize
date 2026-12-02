@@ -76,6 +76,8 @@ export const MEDIA_SERVICES: readonly MediaServiceRow[] = [
       { category: 'text-to-audio', artefact: 'audio', inputModalities: ['text'] },
       { category: 'image-to-image', artefact: 'image', inputModalities: ['text', 'image'], requiredInputs: ['image'] },
       { category: 'image-to-video', artefact: 'video', inputModalities: ['text', 'image'], requiredInputs: ['image'] },
+      // The endpoints that rewrite a marked section of a sound; `edit_sound` runs them.
+      { category: 'audio-to-audio', artefact: 'audio', inputModalities: ['text', 'audio'], requiredInputs: ['audio'], only: 'inpaint' },
     ],
   },
   {

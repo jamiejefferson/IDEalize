@@ -37,7 +37,7 @@ import { GEN_TOOLS_NS, GenToolsSettings } from '../src/approved.ts'
 import { CallId } from '@deepseek-ai/dsh-llm/brand'
 import type { Session } from '@deepseek-ai/dsh-session'
 import GenerationRuntime, { GENERATION_SCHEMA_VERSION, GenerationError, isGenerationError } from '@idealize/generate'
-import type { GenerationBackend, GenerationRequest } from '@idealize/generate'
+import type { GenAttachment, GenerationBackend, GenerationRequest } from '@idealize/generate'
 import * as GenFixture from '@idealize/gen-fixture'
 import { createImagesBackend } from '@idealize/services'
 import ArtefactStore, { ArtefactId } from '@idealize/artefacts'
@@ -929,5 +929,179 @@ describe('@idealize/gen-tools composition', () => {
     expect(await readFile(join(galleryDir, 'agent.cordis.yml'), 'utf8')).toBe(sentinel)
     await expect(stat(join(presetRoot, 'soundstage'))).rejects.toThrow()
     await expect(stat(join(presetRoot, 'video'))).rejects.toThrow()
+  })
+})
+
+/** Rejects with a value that is not an Error, as a program runner may. */
+const rejectWith = async (reason: unknown): Promise<never> => {
+  throw reason
+}
+
+describe('edit_sound over the composition', () => {
+  const printed = (seconds: string): string => `  Duration: 00:00:${seconds}, start: 0.000000\n  Stream #0:0: Audio: pcm_s16le, 44100 Hz, stereo, s16`
+  const region = [{ kind: 'number', name: 'mask_start_seconds', label: 'Start' }, { kind: 'number', name: 'mask_end_seconds', label: 'End' }]
+
+  /** A backend whose models hear a sound; `inputs` says which of them name a region. */
+  function editor(
+    id: string, models: readonly string[], seen: GenerationRequest[],
+    options: { keyed?: boolean; outputs?: () => GenAttachment[] | Error | undefined } = {},
+  ): GenerationBackend {
+    const backend = {
+      id,
+      describe: () => [{ artefact: 'audio', availability: options.keyed === false ? 'no-credential' : 'available' }],
+      ...options.keyed === false ? { credential: { label: id } } : {},
+      models: () => models.map(model => ({
+        id: model, name: model, artefact: 'audio', inputModalities: ['text', 'audio'], outputMediaTypes: ['audio/mpeg'], requiredInputs: ['audio'],
+      })),
+      inputs: (model: string) => model.includes('broken')
+        ? Promise.reject(new Error('schema read failed'))
+        : Promise.resolve(model.includes('inpaint') ? region : [{ kind: 'number', name: 'pitch', label: 'Pitch' }]),
+      generate: (request: GenerationRequest) => {
+        seen.push(request)
+        const outputs = options.outputs?.() ?? [{ mediaType: 'audio/mpeg', data: Buffer.from('REMADE').toString('base64') }]
+        if (outputs instanceof Error) return Promise.reject(outputs)
+        return Promise.resolve({ schemaVersion: GENERATION_SCHEMA_VERSION, backend: id, model: request.model.model, artefact: 'audio', outputs, timestamp: 1 })
+      },
+    }
+    return backend as unknown as GenerationBackend
+  }
+
+  it('re-makes each marked section on a model that names a region, and joins it back', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    // A service with no key, a model whose inputs cannot be read and one that names no region are all passed over.
+    ctx.generation.register(editor('nokey', ['fam/medium/audio-inpainting'], seen, { keyed: false }))
+    ctx.generation.register(editor('ed', ['fam/medium/broken', 'fam/medium/voice-changer', 'fam/small/sfx/base/audio-inpainting', 'fam/small/sfx/audio-inpainting'], seen))
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const sound = await toolNamed(ctx, 'generate_audio').execute({ prompt: 'rain on a roof' }, execFor(session, 'call-sound')) as ForegroundValue
+    const source = await realpath(sound.artefacts[0]!.path)
+    const runs: (readonly string[])[] = []
+    const described: string[] = []
+    const tool = GenToolsTools.createEditSoundTool(ctx, {
+      findFfmpeg: () => Promise.resolve('/opt/tools/ffmpeg'),
+      describe: (_program, file) => {
+        described.push(file)
+        return Promise.resolve(printed('10.00'))
+      },
+      run: async (_program, args) => {
+        runs.push(args)
+        await writeFile(args.at(-1)!, args.at(-1)!.endsWith('.wav') ? `JOINED-${String(runs.length)}` : 'UPLOAD')
+      },
+    })
+    session.append('tool/call', { turn: 4, step: 1, callId: CallId('call-edit'), name: 'edit_sound', arguments: '{}' })
+    const value = await tool.execute({
+      prompt: 'Rain with thunder',
+      reference_audio: sound.artefacts[0]!.id,
+      kind: 'sound_effects',
+      change_only: [{ start: 2, end: 4, prompt: 'a thunderclap' }, { start: 7, end: 30, prompt: 'the rain eases off' }],
+    }, execFor(session, 'call-edit')) as { id: string; mediaType: string; path: string; bytes: number; provider: string; model: string }
+
+    // The tuned sound-effects model served both sections, one generation each.
+    expect([value.provider, value.model, value.mediaType]).toEqual(['ed', 'fam/small/sfx/audio-inpainting', 'audio/wav'])
+    expect(seen.map(request => [request.model.model, request.prompt, request.settings, request.attachments?.[0]?.mediaType])).toEqual([
+      ['fam/small/sfx/audio-inpainting', 'a thunderclap', { prompt: 'a thunderclap', section_start_s: 2, section_end_s: 4 }, 'audio/mp4'],
+      ['fam/small/sfx/audio-inpainting', 'the rain eases off', { prompt: 'the rain eases off', section_start_s: 7, section_end_s: 10 }, 'audio/mp4'],
+    ])
+    expect(seen[0]!.attachments?.[0]?.data).toBe(Buffer.from('UPLOAD').toString('base64'))
+    expect(seen[0]!.taskIntent).toBe('edit-audio')
+    const folder = runs[0]!.at(-1)!.replace(/\/upload-0\.m4a$/, '')
+    const facts = { duration: 10, rate: 44100, layout: 'stereo' as const }
+    // The second section is sent, and joined, from the result of the first.
+    expect(runs).toEqual([
+      GenToolsTools.uploadArguments(source, `${folder}/upload-0.m4a`),
+      GenToolsTools.spliceArguments(source, `${folder}/remade-0`, { start: 2, end: 4 }, facts, 10, `${folder}/joined-0.wav`),
+      GenToolsTools.uploadArguments(`${folder}/joined-0.wav`, `${folder}/upload-1.m4a`),
+      GenToolsTools.spliceArguments(`${folder}/joined-0.wav`, `${folder}/remade-1`, { start: 7, end: 10 }, facts, 10, `${folder}/joined-1.wav`),
+    ])
+    expect(described).toEqual([source, `${folder}/remade-0`, `${folder}/remade-1`])
+    expect(await readFile(value.path, 'utf8')).toBe('JOINED-4')
+    const record = ctx.artefacts.get(ArtefactId(value.id))
+    expect(record?.settings).toEqual({
+      prompt: 'Rain with thunder', reference_audio: sound.artefacts[0]!.id, kind: 'sound_effects',
+      change_only: [{ start: 2, end: 4, prompt: 'a thunderclap' }, { start: 7, end: 10, prompt: 'the rain eases off' }],
+    })
+    expect(record?.sourceTask).toMatchObject({ toolName: 'edit_sound', turnSeq: 4 })
+    expect(record?.provenance).toMatchObject({ provider: 'ed', model: 'fam/small/sfx/audio-inpainting' })
+    await expect(stat(folder)).rejects.toThrow()
+    const call = { reference_audio: 'a', change_only: [{ start: 0, end: 1, prompt: 'p' }] }
+    expect(tool.presentCall?.({ ...call, prompt: 'x'.repeat(100) })).toMatchObject({ title: `edit sound: ${'x'.repeat(77)}...` })
+    expect(tool.presentCall?.({ ...call, prompt: 'short' })).toMatchObject({ title: 'edit sound: short' })
+    expect((tool.output as { render(a: unknown, v: unknown): { text: string }[] }).render({}, value)[0]!.text).toContain(`ed/fam/small/sfx/audio-inpainting) at ${value.path}`)
+    expect(GenToolsTools.STUDIO_SECTION.text).toContain(GenToolsTools.EDIT_SOUND_TOOL)
+  })
+
+  it('moves a new sound off a model that only changes a sound it is given, in words about sound', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    ctx.generation.register(editor('ed', ['fam/medium/audio-inpainting'], seen))
+    ctx.settings.register(ACTIVITY_NS, sectionSchema, { base: { models: { sound: { provider: 'ed', model: 'fam/medium/audio-inpainting' } } } })
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const made = await toolNamed(ctx, 'generate_audio').execute({ prompt: 'rain on a roof' }, execFor(session, 'call-sound')) as ForegroundValue
+    expect(made.provider).toBe('fixture')
+    expect(made.notice).toBe(`fam/medium/audio-inpainting changes a sound it is given, and this call has none. Changed to ${made.model}, which starts from a prompt.`)
+    expect(seen).toHaveLength(0)
+  })
+
+  it('refuses before paying when it cannot do the work, and logs a change that fails', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const sound = await toolNamed(ctx, 'generate_audio').execute({ prompt: 'a beat' }, execFor(session, 'call-sound')) as ForegroundValue
+    const picture = await toolNamed(ctx, 'generate_image').execute({ prompt: 'a fish' }, execFor(session, 'call-picture')) as ForegroundValue
+    let found: string | undefined = '/opt/tools/ffmpeg'
+    let says = printed('06.00')
+    let returned = says
+    let outputs: GenAttachment[] | Error | undefined
+    const stop: { why?: string } = {}
+    const tool = GenToolsTools.createEditSoundTool(ctx, {
+      findFfmpeg: () => Promise.resolve(found),
+      describe: (_program, file) => Promise.resolve(file.includes('remade-') ? returned : says),
+      run: async (_program, args) => {
+        // A program runner may reject with bare text.
+        if (stop.why !== undefined) await rejectWith(stop.why)
+        await writeFile(args.at(-1)!, 'bytes')
+      },
+    })
+    const args = { prompt: 'p', reference_audio: sound.artefacts[0]!.id, change_only: [{ start: 1, end: 3, prompt: 'a snare fill' }] }
+    const run = (changes: Record<string, unknown> = {}, exec: never = execFor(session, 'call-edit')): Promise<unknown> => tool.execute({ ...args, ...changes }, exec)
+
+    await expect(tool.execute(args, {} as never)).rejects.toThrow('edit_sound requires an agent session')
+    await expect(run({}, { agent: { session: { header: {} } } } as never)).rejects.toThrow('no working directory')
+    await expect(run({ reference_audio: picture.artefacts[0]!.id })).rejects.toThrow('edit_sound: audio')
+    await expect(run({ change_only: [] })).rejects.toThrow('must list 1 to 8 sections')
+    // A folder Studio has not worked in yet becomes a workspace before the sound is looked for.
+    const fresh = join(projectDir, '..', 'fresh')
+    await mkdir(fresh)
+    await expect(run({ reference_audio: 'Sounds/missing.wav' }, execFor(ctx.sessions.create(undefined, { meta: { cwd: fresh } }), 'call-fresh')))
+      .rejects.toThrow('edit_sound: audio Sounds/missing.wav is not an artefact id or a file in the project')
+    // Nothing connected can rewrite a section yet.
+    await expect(run()).rejects.toThrow('no connected model can rewrite a section of a sound')
+    ctx.generation.register(editor('ed', ['fam/medium/audio-inpainting'], seen, { outputs: () => outputs }))
+    says = 'not a sound'
+    await expect(run()).rejects.toThrow(`${sound.artefacts[0]!.id} could not be read as a sound`)
+    says = printed('06.00')
+    found = undefined
+    await expect(run()).rejects.toThrow('this computer has none')
+    found = '/opt/tools/ffmpeg'
+    expect(seen).toHaveLength(0)
+
+    const failure = async (): Promise<string> => {
+      const before = session.events.length
+      await expect(run()).rejects.toThrow('edit_sound: the sound could not be changed: ')
+      return (session.events.slice(before).find(event => event.type === 'artefact/failed')?.data as { error: string }).error
+    }
+    outputs = []
+    expect(await failure()).toBe('The sound could not be changed: fam/medium/audio-inpainting returned no sound')
+    outputs = undefined
+    returned = 'Invalid data found'
+    expect(await failure()).toBe('The sound could not be changed: fam/medium/audio-inpainting returned a file that could not be read as a sound')
+    outputs = new Error('the service is down')
+    expect(await failure()).toBe('The sound could not be changed: generation failed on ed/fam/medium/audio-inpainting: the service is down')
+    stop.why = 'ffmpeg was killed'
+    expect(await failure()).toBe('The sound could not be changed: ffmpeg was killed')
+    // A session that can no longer be written to still reports the failure to the caller.
+    const closed = { header: session.header, events: session.events, append: () => { throw new Error('disposed') } }
+    await expect(run({}, { agent: { session: closed }, callId: CallId('call-closed'), signal: new AbortController().signal } as never))
+      .rejects.toThrow('the sound could not be changed: ffmpeg was killed')
   })
 })

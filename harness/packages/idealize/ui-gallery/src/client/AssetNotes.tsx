@@ -23,8 +23,13 @@ export interface NoteDraft {
   readonly at: { readonly x: number; readonly y: number }
 }
 
-/** Where a note sits, in the person's words: "Point, top left". */
-function whereLabel(note: Pick<AssetNote, 'point' | 'area'>, t: Translate): string {
+/**
+ * Where a picture's note sits, in the person's words: "Point, top left".
+ * @param note - the note or the mark.
+ * @param t - the plugin's translator.
+ * @returns the label.
+ */
+export function whereLabel(note: Pick<AssetNote, 'point' | 'area'>, t: Translate): string {
   const place = t(`notes.place.${placeOf(centreOf(note))}`)
   return note.area === undefined ? t('notes.where.point', { place }) : t('notes.where.area', { place })
 }
@@ -140,10 +145,13 @@ export function MarkLayer({ notes, selected, draft, aspect, onMark, onSelect, on
  * The box a note is typed in, opened at its mark. Enter adds the note,
  * Escape and Cancel drop the mark, and an empty note is never added.
  * @param props - the draft and the two outcomes.
+ * @param props.draft - where on the screen the mark is.
+ * @param props.where - the mark's place or time, in the person's words.
  * @returns the editor, fixed over the page.
  */
-export function NoteEditor({ draft, onAdd, onCancel, t }: {
-  draft: NoteDraft
+export function NoteEditor({ draft, where, onAdd, onCancel, t }: {
+  draft: Pick<NoteDraft, 'at'>
+  where: string
   onAdd: (text: string) => void
   onCancel: () => void
   t: Translate
@@ -154,7 +162,7 @@ export function NoteEditor({ draft, onAdd, onCancel, t }: {
   const top = Math.max(12, Math.min(draft.at.y - 48, window.innerHeight - 170))
   return (
     <div className={css.noteEditor} style={{ left, top }} onClick={(event) => { event.stopPropagation() }} data-note-editor="">
-      <div className={css.noteWhere}>{whereLabel(draft.mark, t)}</div>
+      <div className={css.noteWhere}>{where}</div>
       <textarea
         className={css.noteEditorText}
         autoFocus
@@ -181,19 +189,28 @@ export function NoteEditor({ draft, onAdd, onCancel, t }: {
 }
 
 /**
- * The notes beside the picture: each with its number, its place and its text,
- * which edits in place; what stays untouched; and the button that sends them.
+ * The notes beside a picture or a sound: each with its number, its place or
+ * time and its text, which edits in place; what stays untouched; and the
+ * button that sends them.
  * @param props - the notes and what the person can do with them.
  * @param props.failed - whether the last send was refused.
  * @param props.attached - whether the picture waits in the chat box, so Send posts it along with the notes.
+ * @param props.where - each note's place or time, in the person's words.
+ * @param props.hint - how to drop a first note; the picture's wording when left out.
+ * @param props.keep - what stays untouched; the picture's wording when left out.
  * @returns the panel.
  */
-export function NotesPanel({ notes, selected, sending, failed, attached = false, onSelect, onText, onDelete, onSend, t }: {
-  notes: readonly AssetNote[]
+export function NotesPanel<Note extends { readonly id: number; readonly text: string }>({
+  notes, selected, sending, failed, attached = false, where, hint, keep, onSelect, onText, onDelete, onSend, t,
+}: {
+  notes: readonly Note[]
   selected: number | null
   sending: boolean
   failed: boolean
   attached?: boolean
+  where: (note: Note) => string
+  hint?: string
+  keep?: string
   onSelect: (id: number) => void
   onText: (id: number, text: string) => void
   onDelete: (id: number) => void
@@ -211,7 +228,7 @@ export function NotesPanel({ notes, selected, sending, failed, attached = false,
   return (
     <section className={css.notes} data-notes="">
       <h3 className={css.notesTitle}>{t('notes.title')}</h3>
-      {notes.length === 0 && <p className={css.notesEmpty}>{t('notes.hint')}</p>}
+      {notes.length === 0 && <p className={css.notesEmpty}>{hint ?? t('notes.hint')}</p>}
       {notes.map((note, index) => (
         <div
           key={note.id}
@@ -222,7 +239,7 @@ export function NotesPanel({ notes, selected, sending, failed, attached = false,
         >
           <span className={css.noteNumber}>{index + 1}</span>
           <div className={css.noteBody}>
-            <div className={css.noteWhere}>{whereLabel(note, t)}</div>
+            <div className={css.noteWhere}>{where(note)}</div>
             <textarea
               className={css.noteText}
               rows={1}
@@ -244,7 +261,7 @@ export function NotesPanel({ notes, selected, sending, failed, attached = false,
           </button>
         </div>
       ))}
-      <p className={css.notesKeep}>{t('notes.keep')}</p>
+      <p className={css.notesKeep}>{keep ?? t('notes.keep')}</p>
       <button type="button" className={css.notesSend} disabled={!sendable} onClick={onSend} data-notes-send="">{label}</button>
       {failed && <span className={css.retryError} role="status" data-notes-failed="">{t('notes.send.failed')}</span>}
     </section>

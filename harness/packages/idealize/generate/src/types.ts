@@ -8,6 +8,28 @@
 /** The artefact kinds a generation backend can produce. */
 export type GenArtefact = 'image' | 'video' | 'audio'
 
+/**
+ * The setting names a request uses for the time region of a sound it asks a
+ * model to rewrite, in seconds from the start. They are neutral: each
+ * sound-editing endpoint names the region its own way, and the adapter moves
+ * the two values under the pair that endpoint lists.
+ */
+export const SECTION_START = 'section_start_s'
+
+/** The end of the region, in seconds from the start; see {@link SECTION_START}. */
+export const SECTION_END = 'section_end_s'
+
+/**
+ * The start and end input names sound-editing endpoints use for a region in
+ * seconds. A model whose inputs list one of these pairs can rewrite a section
+ * of a sound and leave the rest.
+ */
+export const SECTION_FIELD_PAIRS: readonly (readonly [string, string])[] = [
+  ['mask_start_seconds', 'mask_end_seconds'],
+  ['mask_start', 'mask_end'],
+  ['start_time', 'end_time'],
+]
+
 /** An input or output modality named by a capability requirement or model. */
 export type GenModality = 'text' | 'image' | 'audio' | 'video'
 

@@ -48,8 +48,14 @@ export {
   GENERATION_TOOLS, joinPrompts, readToolArguments, registerGalleryConversation,
 } from './definition.ts'
 export { GalleryView, formatBytes, rawUrl, retryMessage } from './GalleryView.tsx'
-export { MarkLayer, NoteEditor, NotesPanel } from './AssetNotes.tsx'
+export { MarkLayer, NoteEditor, NotesPanel, whereLabel } from './AssetNotes.tsx'
 export type { NoteDraft } from './AssetNotes.tsx'
+export { loadWave, NO_SOUND_NOTES, SoundSheet, WAVE_BARS } from './SoundNotes.tsx'
+export type { SoundNotesOf, Wave, WaveDeps } from './SoundNotes.tsx'
+export {
+  clock, draggedBy, MIN_SECTION, peaksOf, POINT_REACH, sectionBetween, sectionOf, soundNotesMessage, startOf, whenOf,
+} from './sound-notes.ts'
+export type { NotedSound, SoundGrip, SoundMark, SoundNote, SoundSection } from './sound-notes.ts'
 export { areaOf, centreOf, markBetween, movedBy, notesMessage, placeOf, withoutNotesTag } from './notes.ts'
 export type { AssetNote, NoteArea, NoteMark, NotePlace, NotePoint } from './notes.ts'
 export type { GalleryViewInjected, GalleryViewProps } from './GalleryView.tsx'

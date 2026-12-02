@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { MarkLayer, NoteEditor, NotesPanel } from './AssetNotes.tsx'
+import { MarkLayer, NoteEditor, NotesPanel, whereLabel } from './AssetNotes.tsx'
 import type { NoteDraft } from './AssetNotes.tsx'
 import { movedBy, notesMessage } from './notes.ts'
 import type { AssetNote } from './notes.ts'
@@ -86,6 +86,7 @@ function AttachedSheet({ picture, close, t }: { picture: OpenPictureDetail; clos
             sending={false}
             failed={false}
             attached
+            where={note => whereLabel(note, t)}
             onSelect={setSelected}
             onText={(id, text) => { setNotes(notes.map(note => note.id === id ? { ...note, text } : note)) }}
             onDelete={(id) => { setNotes(notes.filter(note => note.id !== id)) }}
@@ -103,6 +104,7 @@ function AttachedSheet({ picture, close, t }: { picture: OpenPictureDetail; clos
       {draft !== null && (
         <NoteEditor
           draft={draft}
+          where={whereLabel(draft.mark, t)}
           onCancel={() => { setDraft(null) }}
           onAdd={(text) => {
             setNotes([...notes, { id: nextId, text, ...draft.mark }])

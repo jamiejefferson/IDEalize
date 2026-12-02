@@ -267,6 +267,22 @@ describe('coerceBody', () => {
     expect(coerceBody({ lyrics: 7 }, schema)).toEqual({ lyrics: '7' })
   })
 
+  it('names the region of a sound the way the endpoint does', () => {
+    const named = (start: string, end: string, type: 'number' | 'integer' = 'number') => ({
+      properties: [{ name: start, type, required: true }, { name: end, type, required: true }, { name: 'prompt', type: 'string' as const, required: true }],
+    })
+    const body = { prompt: 'a thunderclap', section_start_s: 2.4, section_end_s: 4.2 }
+    expect(coerceBody(body, named('mask_start_seconds', 'mask_end_seconds'))).toEqual({ prompt: 'a thunderclap', mask_start_seconds: 2.4, mask_end_seconds: 4.2 })
+    expect(coerceBody(body, named('start_time', 'end_time'))).toEqual({ prompt: 'a thunderclap', start_time: 2.4, end_time: 4.2 })
+    // An endpoint that counts whole seconds gets the region widened to them.
+    expect(coerceBody(body, named('mask_start', 'mask_end', 'integer'))).toEqual({ prompt: 'a thunderclap', mask_start: 2, mask_end: 5 })
+    // No pair named, half a pair named, or a region that is not two numbers: the body is left for the endpoint to answer.
+    expect(coerceBody(body, { properties: [{ name: 'prompt', type: 'string', required: true }] })).toEqual(body)
+    expect(coerceBody(body, { properties: [{ name: 'start_time', type: 'number', required: true }] })).toEqual(body)
+    expect(coerceBody({ prompt: 'p', section_start_s: '2', section_end_s: 4 }, named('start_time', 'end_time'))).toEqual({ prompt: 'p', section_start_s: '2', section_end_s: 4 })
+    expect(coerceBody({ prompt: 'p', section_start_s: 2 }, named('start_time', 'end_time'))).toEqual({ prompt: 'p', section_start_s: 2 })
+  })
+
   it('sends the words as text to an endpoint that names text and no prompt', () => {
     const speech = { properties: [{ name: 'text', type: 'string' as const, required: true }] }
     expect(coerceBody({ prompt: 'a whinny', duration: 8 }, speech)).toEqual({ duration: 8, text: 'a whinny' })

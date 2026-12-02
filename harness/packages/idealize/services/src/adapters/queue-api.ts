@@ -16,6 +16,15 @@ export function imageAttachment(request: GenerationRequest): GenAttachment | und
   return (request.attachments ?? []).find(attachment => attachment.mediaType.startsWith('image/'))
 }
 
+/**
+ * The first sound attachment of a request, when it carries one.
+ * @param request - the task request.
+ * @returns the attachment, or undefined.
+ */
+export function audioAttachment(request: GenerationRequest): GenAttachment | undefined {
+  return (request.attachments ?? []).find(attachment => attachment.mediaType.startsWith('audio/'))
+}
+
 /** The endpoint id segment fal's text-conditioned video endpoints end in, and the image-conditioned sibling. */
 const TEXT_TO_VIDEO = 'text-to-video'
 const IMAGE_TO_VIDEO = 'image-to-video'
@@ -41,7 +50,8 @@ export function endpointFor(modelId: string, request: GenerationRequest): string
 /**
  * Build the JSON body for `POST queue.fal.run/<endpoint>`: the prompt, the
  * first image attachment as a data URL (`image_url`, the field fal's
- * image-conditioned endpoints share), and the seam's neutral settings mapped
+ * image-conditioned endpoints share), the first sound attachment as a data
+ * URL (`audio_url`, the field its sound-editing endpoints share), and the seam's neutral settings mapped
  * onto fal's vocabulary — `aspect` `a:b` becomes `aspect_ratio`, `aspect`
  * `WxH` becomes `image_size {width, height}`, `duration_s` becomes `duration`,
  * `count` becomes `num_images`. Other settings pass through under their own
@@ -64,6 +74,8 @@ export function queuePayload(request: GenerationRequest): Record<string, unknown
   if (typeof count === 'number' && Number.isInteger(count) && count > 0 && !('num_images' in body)) body['num_images'] = count
   const image = imageAttachment(request)
   if (image !== undefined) body['image_url'] = `data:${image.mediaType};base64,${image.data}`
+  const audio = audioAttachment(request)
+  if (audio !== undefined) body['audio_url'] = `data:${audio.mediaType};base64,${audio.data}`
   return body
 }
 

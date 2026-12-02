@@ -35,7 +35,9 @@ import type {} from './locales.ts'
 import { pendingTurns, studioRows } from './contract.ts'
 import type { GalleryArtefact, GalleryArtefactKind, GalleryRow, GalleryTurn } from './contract.ts'
 import { GalleryBackdrop } from './backdrop.tsx'
-import { MarkLayer, NoteEditor, NotesPanel } from './AssetNotes.tsx'
+import { MarkLayer, NoteEditor, NotesPanel, whereLabel } from './AssetNotes.tsx'
+import { NO_SOUND_NOTES, SoundSheet } from './SoundNotes.tsx'
+import type { SoundNotesOf } from './SoundNotes.tsx'
 import type { NoteDraft } from './AssetNotes.tsx'
 import { movedBy, notesMessage, withoutNotesTag } from './notes.ts'
 import type { AssetNote } from './notes.ts'
@@ -227,12 +229,14 @@ function DoneTile({ shown, open, setDisposition, t }: {
 }
 
 /**
- * One finished sound's tile: what was asked for and a player. A sound has
- * nothing to enlarge, and a player inside the enlarge button would lose its
- * clicks to it, so the well is plain and the player works in place.
+ * One finished sound's tile: what was asked for and a player. A player
+ * inside the open button would lose its clicks to it, so the well is plain,
+ * the player works in place, and the prompt and an action open the sound's
+ * own view, where its sections take notes.
  */
-function SoundTile({ shown, setDisposition, t }: {
+function SoundTile({ shown, open, setDisposition, t }: {
   shown: Shown
+  open: (shown: Shown) => void
   setDisposition: GalleryViewInjected['setDisposition']
   t: GalleryViewProps['t']
 }) {
@@ -240,10 +244,22 @@ function SoundTile({ shown, setDisposition, t }: {
   return (
     <figure className={css.tile} data-gallery-tile="done" data-gallery-sound={artefact.id} data-gallery-archived={artefact.archived ? '' : undefined}>
       <div className={`${css.well} ${css.soundWell}`}>
-        <p className={css.soundPrompt} title={row.prompt}>{row.prompt}</p>
+        <button
+          type="button"
+          className={css.soundPrompt}
+          title={row.prompt}
+          onClick={() => { open(shown) }}
+          aria-label={t('gallery.enlarge', { prompt: row.prompt })}
+          data-gallery-open={artefact.id}
+        >
+          {row.prompt}
+        </button>
         <audio className={css.audio} src={rawUrl(artefact.id)} controls preload="metadata" aria-label={row.prompt} data-gallery-audio={artefact.id} />
       </div>
       <div className={css.tileActions} data-gallery-actions="">
+        <button type="button" className={css.tileAction} onClick={() => { open(shown) }} data-sound-open={artefact.id}>
+          {t('sound.notes.open')}
+        </button>
         <RevealButton artefact={artefact} t={t} className={css.tileAction} />
         <VerdictButton artefact={artefact} setDisposition={setDisposition} t={t} className={css.tileAction} />
       </div>
@@ -260,7 +276,7 @@ function ArtefactTile(props: {
   t: GalleryViewProps['t']
 }) {
   return props.shown.artefact.mediaType.startsWith('audio/')
-    ? <SoundTile shown={props.shown} setDisposition={props.setDisposition} t={props.t} />
+    ? <SoundTile {...props} />
     : <DoneTile {...props} />
 }
 
@@ -374,6 +390,53 @@ function FailedTile({ row, t, retry }: { row: GalleryRow; t: GalleryViewProps['t
   )
 }
 
+/**
+ * What the enlarged view says about an artefact, above any notes: the prompt
+ * in a fold, the file's facts, Reveal, the verdict and Close. The fold is
+ * closed until asked for: a long prompt pushed the notes and their Send
+ * button below the fold (JJ, 2 Dec 2026).
+ */
+function Details({ shown, close, setDisposition, children, t }: {
+  shown: Shown
+  close: () => void
+  setDisposition: GalleryViewInjected['setDisposition']
+  children?: ReactNode
+  t: GalleryViewProps['t']
+}) {
+  const { row, artefact } = shown
+  return (
+    <>
+      <details className={css.detailFold} data-gallery-prompt-fold="">
+        <summary className={css.detailFoldSummary}>
+          <span className={css.detailFoldLabel}>{t('gallery.detail.prompt')}</span>
+          <span className={css.detailFoldPreview}>{row.prompt}</span>
+        </summary>
+        <p className={css.detailPrompt} data-gallery-detail="prompt">{row.prompt}</p>
+      </details>
+      <dl className={css.detailList}>
+        <dt>{t('gallery.detail.type')}</dt>
+        <dd data-gallery-detail="type">{artefact.mediaType}</dd>
+        <dt>{t('gallery.detail.size')}</dt>
+        <dd data-gallery-detail="size">{formatBytes(artefact.bytes)}</dd>
+        {row.settings.aspect !== undefined && (
+          <>
+            <dt>{t('gallery.detail.aspect')}</dt>
+            <dd data-gallery-detail="aspect">{row.settings.aspect}</dd>
+          </>
+        )}
+        <dt>{t('gallery.detail.path')}</dt>
+        <dd className={css.detailPath} data-gallery-detail="path">{artefact.relPath}</dd>
+      </dl>
+      <div className={css.detailActions} data-gallery-detail-actions="">
+        <RevealButton artefact={artefact} t={t} className={css.detailVerdict} />
+        <VerdictButton artefact={artefact} setDisposition={setDisposition} t={t} className={css.detailVerdict} />
+        {children}
+        <button type="button" className={css.close} onClick={close} data-gallery-close="">{t('gallery.close')}</button>
+      </div>
+    </>
+  )
+}
+
 /** The notes a person has dropped on one picture, and the id its next note takes. */
 interface NotesOf {
   readonly notes: readonly AssetNote[]
@@ -466,31 +529,7 @@ function Enlarged({ shown, close, setDisposition, send, held, hold, t }: {
             : <ArtefactMedia artefact={artefact} alt={row.prompt} large />}
         </div>
         <aside className={css.details} data-gallery-details="">
-          {/* Closed until asked for: a long prompt pushed the notes and their Send button below the fold (JJ, 2 Dec 2026). */}
-          <details className={css.detailFold} data-gallery-prompt-fold="">
-            <summary className={css.detailFoldSummary}>
-              <span className={css.detailFoldLabel}>{t('gallery.detail.prompt')}</span>
-              <span className={css.detailFoldPreview}>{row.prompt}</span>
-            </summary>
-            <p className={css.detailPrompt} data-gallery-detail="prompt">{row.prompt}</p>
-          </details>
-          <dl className={css.detailList}>
-            <dt>{t('gallery.detail.type')}</dt>
-            <dd data-gallery-detail="type">{artefact.mediaType}</dd>
-            <dt>{t('gallery.detail.size')}</dt>
-            <dd data-gallery-detail="size">{formatBytes(artefact.bytes)}</dd>
-            {row.settings.aspect !== undefined && (
-              <>
-                <dt>{t('gallery.detail.aspect')}</dt>
-                <dd data-gallery-detail="aspect">{row.settings.aspect}</dd>
-              </>
-            )}
-            <dt>{t('gallery.detail.path')}</dt>
-            <dd className={css.detailPath} data-gallery-detail="path">{artefact.relPath}</dd>
-          </dl>
-          <div className={css.detailActions} data-gallery-detail-actions="">
-            <RevealButton artefact={artefact} t={t} className={css.detailVerdict} />
-            <VerdictButton artefact={artefact} setDisposition={setDisposition} t={t} className={css.detailVerdict} />
+          <Details shown={shown} close={close} setDisposition={setDisposition} t={t}>
             {picture && basedOn !== undefined && (
               <button
                 type="button"
@@ -502,14 +541,14 @@ function Enlarged({ shown, close, setDisposition, send, held, hold, t }: {
                 {original ? t('notes.original.hide') : t('notes.original.show')}
               </button>
             )}
-            <button type="button" className={css.close} onClick={close} data-gallery-close="">{t('gallery.close')}</button>
-          </div>
+          </Details>
           {picture && (
             <NotesPanel
               notes={notes}
               selected={selected}
               sending={sending}
               failed={failed}
+              where={note => whereLabel(note, t)}
               onSelect={setSelected}
               onText={(id, text) => { change(notes.map(note => note.id === id ? { ...note, text } : note)) }}
               onDelete={(id) => { change(notes.filter(note => note.id !== id)) }}
@@ -522,6 +561,7 @@ function Enlarged({ shown, close, setDisposition, send, held, hold, t }: {
       {draft !== null && (
         <NoteEditor
           draft={draft}
+          where={whereLabel(draft.mark, t)}
           onCancel={() => { setDraft(null) }}
           onAdd={(text) => {
             hold({ notes: [...notes, { id: held.nextId, text, ...draft.mark }], nextId: held.nextId + 1 })
@@ -553,6 +593,7 @@ export function GalleryView({ useSession, retry, send, setDisposition, kind = 'i
   const close = useCallback(() => { setEnlargedId(null) }, [])
   // Notes are drafts until sent; they outlive the enlarged view so a look at the grid does not lose them.
   const [held, setHeld] = useState<Readonly<Record<string, NotesOf>>>({})
+  const [heldSound, setHeldSound] = useState<Readonly<Record<string, SoundNotesOf>>>({})
 
   const kept: Shown[] = []
   const archived: Shown[] = []
@@ -606,7 +647,22 @@ export function GalleryView({ useSession, retry, send, setDisposition, kind = 'i
           </div>
         </details>
       )}
-      {enlarged !== undefined && (
+      {enlarged?.artefact.mediaType.startsWith('audio/') === true && (
+        <SoundSheet
+          key={enlarged.artefact.id}
+          id={enlarged.artefact.id}
+          src={rawUrl(enlarged.artefact.id)}
+          prompt={enlarged.row.prompt}
+          label={enlarged.artefact.relPath}
+          held={heldSound[enlarged.artefact.id] ?? NO_SOUND_NOTES}
+          hold={(next) => { setHeldSound(all => ({ ...all, [enlarged.artefact.id]: next })) }}
+          send={send}
+          close={close}
+          details={<Details shown={enlarged} close={close} setDisposition={setDisposition} t={t} />}
+          t={t}
+        />
+      )}
+      {enlarged !== undefined && !enlarged.artefact.mediaType.startsWith('audio/') && (
         <Enlarged
           key={enlarged.artefact.id}
           shown={enlarged}

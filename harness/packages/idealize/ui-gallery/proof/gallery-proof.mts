@@ -72,6 +72,9 @@ const PROOF_SLOW = 'proof-slow'
 const PROOF_REFUSING = 'proof-refusing'
 const PROOF_EDIT = 'proof-edit'
 const PROOF_SHAPE = 'proof-shape'
+const PROOF_TONE = 'proof-tone'
+/** The length, in seconds, of the sound the notes proof marks. */
+const TONE_SECONDS = 20
 const FIXTURE_BACKEND = 'fixture'
 const FIXTURE_STILL = 'fixture-still'
 const FIXTURE_MOTION = 'fixture-motion'
@@ -104,6 +107,30 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 /** A WxH RGB PNG: a solid ground under a lighter diagonal band, inside a pale border. */
+/** A 16-bit mono WAV of a tone that swells and fades four times, so its waveform has a shape to read. */
+function toneWav(seconds: number): Buffer {
+  const rate = 8000
+  const frames = rate * seconds
+  const file = Buffer.alloc(44 + frames * 2)
+  file.write('RIFF', 0, 'latin1')
+  file.writeUInt32LE(36 + frames * 2, 4)
+  file.write('WAVEfmt ', 8, 'latin1')
+  file.writeUInt32LE(16, 16)
+  file.writeUInt16LE(1, 20)
+  file.writeUInt16LE(1, 22)
+  file.writeUInt32LE(rate, 24)
+  file.writeUInt32LE(rate * 2, 28)
+  file.writeUInt16LE(2, 32)
+  file.writeUInt16LE(16, 34)
+  file.write('data', 36, 'latin1')
+  file.writeUInt32LE(frames * 2, 40)
+  for (let frame = 0; frame < frames; frame += 1) {
+    const swell = 0.15 + 0.85 * Math.abs(Math.sin((frame / frames) * Math.PI * 4)) * (0.6 + 0.4 * Math.sin(frame / 37))
+    file.writeInt16LE(Math.round(Math.sin((frame / rate) * 2 * Math.PI * 220) * swell * 30000), 44 + frame * 2)
+  }
+  return file
+}
+
 /** Reads a picture {@link drawPng} wrote: 8-bit RGB, every row unfiltered, the pixels in one piece. */
 function readDrawn(file: Buffer): { width: number; height: number; data: Uint8Array } {
   const width = file.readUInt32BE(16)
@@ -173,6 +200,8 @@ const proofBackendPlugin = {
       inputModalities: id === PROOF_EDIT || id === PROOF_SHAPE ? ['text' as const, 'image' as const] : ['text' as const],
       outputMediaTypes: ['image/png'],
     }))
+    // One sound with a real length and a shape to draw, for the sound notes proof.
+    const tone = { id: PROOF_TONE, name: PROOF_TONE, artefact: 'audio' as const, inputModalities: ['text' as const], outputMediaTypes: ['audio/wav'] }
     ctx.effect(() => ctx.generation.register({
       id: PROOF_BACKEND,
       describe: () => [{
@@ -182,8 +211,15 @@ const proofBackendPlugin = {
         outputMediaTypes: ['image/png'],
         availability: 'available' as const,
         schemaVersion: GENERATION_SCHEMA_VERSION,
+      }, {
+        operation: 'generate' as const,
+        artefact: 'audio' as const,
+        inputModalities: ['text' as const],
+        outputMediaTypes: ['audio/wav'],
+        availability: 'available' as const,
+        schemaVersion: GENERATION_SCHEMA_VERSION,
       }],
-      models: () => models,
+      models: () => [...models, tone],
       generate: async (request) => {
         if (request.model.model === PROOF_REFUSING) {
           throw new GenerationError(
@@ -195,6 +231,16 @@ const proofBackendPlugin = {
         if (request.model.model === PROOF_SLOW) {
           // Never settles: the call stays in flight for the pending-tile proof.
           return await new Promise<never>(() => {})
+        }
+        if (request.model.model === PROOF_TONE) {
+          return {
+            schemaVersion: GENERATION_SCHEMA_VERSION,
+            backend: PROOF_BACKEND,
+            model: PROOF_TONE,
+            artefact: 'audio' as const,
+            outputs: [{ mediaType: 'audio/wav', data: toneWav(TONE_SECONDS).toString('base64') }],
+            timestamp: Date.now(),
+          }
         }
         if (request.model.model === PROOF_SHAPE) {
           // Changes one thing whose shape runs past the mark that points at it
@@ -432,6 +478,10 @@ for (const session of Object.values(noted)) {
   await generate(session as never, { prompt: 'a small brass fish on a slate table', aspect: '4:3' }, { provider: PROOF_BACKEND, model: PROOF_STILL })
 }
 
+// One sound with a real length for the sound notes proof: the fixture's own sound has no frames to mark.
+const sounded = chat('sound-notes', 'Water dripping onto brass, to mark up.')
+await generate(sounded as never, { prompt: 'water dripping onto brass', duration_s: TONE_SECONDS }, { provider: PROOF_BACKEND, model: PROOF_TONE }, 'sound')
+
 // Last, and the only un-awaited call: the never-settling generation reads the
 // preset choice after its dispatch returns, so nothing may reroute the choice
 // behind it.
@@ -484,7 +534,7 @@ context.effect(() => context.webServer.register({
 }), 'gallery-proof: page')
 
 const sessionsById = new Map<string, { events: readonly unknown[] }>()
-for (const session of [populated, generating, failing, empty, media, noted.light, noted.dark]) {
+for (const session of [populated, generating, failing, empty, media, noted.light, noted.dark, sounded]) {
   sessionsById.set(String(session.header.id), session as never)
 }
 context.effect(() => context.webServer.register({
@@ -517,6 +567,11 @@ context.effect(() => context.webServer.register({
         sentNotes.push(text)
         const tag = /\[notes reference_image (\S+), change_only ([^\]]+)\]\s*$/.exec(text)
         const session = sessionsById.get(id)
+        // A sound's notes are recorded and accepted: the page proves the message, and the tool has its own proof.
+        if (/\[notes reference_audio \S+, change_only [^\]]+\]\s*$/.test(text) && session !== undefined) {
+          res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+          return
+        }
         if (tag === null || session === undefined) {
           res.writeHead(400, { 'content-type': 'application/json' }).end('{}')
           return
@@ -741,6 +796,47 @@ for (const theme of ['light', 'dark'] as const) {
   console.log(`notes/${theme}: with picture ${JSON.stringify(sentWithPicture)}`)
   if (!sentWithPicture.includes('1. centre') || !sentWithPicture.includes('[notes reference_image attached:1, change_only ')) throw new Error('the chat box picture\'s notes do not name it as attached:1')
   if (await capture.locator('[data-attached-notes]').count() !== 0) throw new Error('the notes sheet stayed open after Send')
+
+  // 0c. Notes on a sound. The sound opens with its waveform read from its own
+  // bytes, a drag marks a section, a double-click drops a point note, and Send
+  // posts the one message whose tag names the sound and each section in seconds.
+  await open(sounded, theme)
+  const soundId = await capture.locator('[data-gallery-sound] [data-gallery-open]').first().getAttribute('data-gallery-open')
+  await capture.locator('[data-gallery-sound] [data-gallery-open]').first().click()
+  await capture.locator('[data-sound-wave="peaks"]').waitFor({ timeout: 10_000 })
+  const trackBox = (await capture.locator('[data-sound-track]').boundingBox())!
+  const moment = (seconds: number): number => trackBox.x + trackBox.width * (seconds / TONE_SECONDS)
+  const middle = trackBox.y + trackBox.height / 2
+  await capture.mouse.move(moment(4), middle)
+  await capture.mouse.down()
+  await capture.mouse.move(moment(6), middle, { steps: 4 })
+  await capture.mouse.move(moment(9), middle, { steps: 4 })
+  await capture.mouse.up()
+  await capture.locator('[data-note-editor] textarea').fill('Make the drips faster here')
+  await capture.keyboard.press('Enter')
+  await capture.mouse.dblclick(moment(14), middle)
+  await capture.locator('[data-note-editor] textarea').fill('Add one loud splash')
+  await capture.keyboard.press('Enter')
+  const soundMarks = await capture.locator('[data-sound-section]').count()
+  const soundWhere = await capture.locator('[data-notes] [data-note]').evaluateAll(nodes => nodes.map(node => node.querySelector('textarea')?.previousElementSibling?.textContent ?? ''))
+  console.log(`sound-notes/${theme}: marks=${String(soundMarks)} where=${JSON.stringify(soundWhere)}`)
+  if (soundMarks !== 2) throw new Error(`expected 2 marks on the sound, found ${String(soundMarks)}`)
+  if (soundWhere.join('|') !== '0:04 to 0:09|at 0:14') throw new Error(`the notes list reads ${JSON.stringify(soundWhere)}`)
+  // The whole sheet, Send included, sits inside the window.
+  const soundSend = (await capture.locator('[data-notes-send]').boundingBox())!
+  if (soundSend.y + soundSend.height > 840) throw new Error('Send sits below the window on an opened sound')
+  await shoot('gallery-sound-notes', theme)
+  await capture.locator('[data-notes-send]').click()
+  await capture.locator('[data-gallery-enlarged]').waitFor({ state: 'detached', timeout: 10_000 })
+  const soundMessage = sentNotes.at(-1) ?? ''
+  const soundTag = /\[notes reference_audio (\S+), change_only (\d+(?:\.\d{1,2})?) (\d+(?:\.\d{1,2})?); (\d+(?:\.\d{1,2})?) (\d+(?:\.\d{1,2})?)\]$/.exec(soundMessage)
+  console.log(`sound-notes/${theme}: sent ${JSON.stringify(soundMessage)}`)
+  if (soundTag === null) throw new Error('the sound\'s notes do not end with a well-formed tag')
+  if (soundTag[1] !== soundId) throw new Error('the tag does not name the opened sound')
+  const sentSeconds = soundTag.slice(2).map(Number)
+  for (const [index, expected] of [4, 9, 13, 15].entries()) {
+    if (Math.abs(sentSeconds[index]! - expected) > 0.2) throw new Error(`section time ${String(sentSeconds[index])} is not within 0.2 s of ${String(expected)}`)
+  }
 
   // PROOF_ONLY=notes stops here, for a run that proves the notes alone.
   if (process.env.PROOF_ONLY === 'notes') continue

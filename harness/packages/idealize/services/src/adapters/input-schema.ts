@@ -6,6 +6,7 @@
  * @module @idealize/services/adapters/input-schema
  */
 
+import { SECTION_END, SECTION_FIELD_PAIRS, SECTION_START } from '@idealize/generate'
 import type { GenBooleanField, GenEnumField, GenExample, GenInputField, GenNumberField } from '@idealize/generate'
 
 /** The wire type of one input property, as far as coercion needs it. */
@@ -303,7 +304,7 @@ function coerceValue(value: unknown, property: InputProperty): unknown {
 export function coerceBody(body: Readonly<Record<string, unknown>>, schema: InputSchema): Record<string, unknown> {
   const byName = new Map(schema.properties.map(property => [property.name, property]))
   const coerced: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(textFieldFor(imageFieldFor(body, byName), byName))) {
+  for (const [name, value] of Object.entries(sectionFieldsFor(textFieldFor(imageFieldFor(body, byName), byName), byName))) {
     const property = byName.get(name)
     coerced[name] = property === undefined ? value : coerceValue(value, property)
   }
@@ -321,6 +322,24 @@ function imageFieldFor(
   if (!('image_url' in body) || byName.has('image_url') || !byName.has('image_urls') || 'image_urls' in body) return body
   const { image_url: image, ...rest } = body
   return { ...rest, image_urls: [image] }
+}
+
+/**
+ * The body with the region of a sound under the pair of fields the endpoint
+ * names. The seam sends the region as `section_start_s` and `section_end_s`;
+ * each sound-editing endpoint has its own names for it, and one that counts in
+ * whole seconds gets the region widened to them. An endpoint that names no
+ * pair keeps the body as it is, and its own validation answers.
+ */
+function sectionFieldsFor(
+  body: Readonly<Record<string, unknown>>, byName: ReadonlyMap<string, InputProperty>,
+): Readonly<Record<string, unknown>> {
+  const { [SECTION_START]: start, [SECTION_END]: end, ...rest } = body
+  if (typeof start !== 'number' || typeof end !== 'number') return body
+  const pair = SECTION_FIELD_PAIRS.find(([from, to]) => byName.has(from) && byName.has(to))
+  if (pair === undefined) return body
+  const whole = byName.get(pair[0])?.type === 'integer'
+  return { ...rest, [pair[0]]: whole ? Math.floor(start) : start, [pair[1]]: whole ? Math.ceil(end) : end }
 }
 
 /**
