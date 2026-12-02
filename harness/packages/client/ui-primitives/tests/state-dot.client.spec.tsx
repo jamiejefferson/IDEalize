@@ -29,6 +29,17 @@ describe('StateDot', () => {
     expect(gear.querySelectorAll('circle')).toHaveLength(1)
   })
 
+  it('carries a hover label in both shapes only when given one', () => {
+    const { container, rerender } = render(<StateDot state="error" title="Failed" />)
+    expect(container.firstElementChild?.getAttribute('title')).toBe('Failed')
+    rerender(<StateDot state="ongoing" title="Running" />)
+    expect(container.querySelector('svg > title')?.textContent).toBe('Running')
+    rerender(<StateDot state="ongoing" />)
+    expect(container.querySelector('svg > title')).toBeNull()
+    rerender(<StateDot state="error" />)
+    expect(container.firstElementChild?.hasAttribute('title')).toBe(false)
+  })
+
   it('sizes via the size prop in both shapes', () => {
     const { container, rerender } = render(<StateDot state="done" size={12} />)
     const dot = container.firstElementChild as HTMLElement

@@ -2666,6 +2666,7 @@ export function TrajectoryTable({
               type="button"
               className={css.close}
               aria-label="Close details"
+              title="Close details"
               onClick={clearInspectorSelection}
             >
               <span aria-hidden="true">×</span>

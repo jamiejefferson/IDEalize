@@ -12,6 +12,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import type React from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AppearancePanelComponentProps } from '@idealize/appearance/client'
 import type { BarPanel, BarViewStore, HatchTab } from './bar-store.ts'
@@ -218,14 +219,16 @@ export function DrawerPanel(props: DrawerPanelProps) {
         {panel !== 'models' && (
           <span className={css.title}>{t(panel === 'hatch' ? 'service.banner.title' : PANEL_TITLE[panel])}</span>
         )}
-        <button
-          type="button"
-          className={css.close}
-          aria-label={t('panel.close')}
-          onClick={closePanel}
-        >
-          <BarIconClose size={13} />
-        </button>
+        <Tooltip label={t('panel.close')} side="bottom" delayMs={400}>
+          <button
+            type="button"
+            className={css.close}
+            aria-label={t('panel.close')}
+            onClick={closePanel}
+          >
+            <BarIconClose size={13} />
+          </button>
+        </Tooltip>
       </header>
       {panel === 'hatch' && (
         <div className={css.tabs} role="tablist" aria-label={t('bar.hatch')}>

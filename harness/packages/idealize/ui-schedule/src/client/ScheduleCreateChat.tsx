@@ -147,7 +147,7 @@ export function ScheduleCreateChat({ cwd, timeZone, seed, ensureSession, onBack,
   return (
     <section className={css.root} aria-label={t('sched.create.title')}>
       <header className={css.createHeader}>
-        <button type="button" className={css.backButton} aria-label={t('sched.back')} onClick={onBack}>
+        <button type="button" className={css.backButton} aria-label={t('sched.back')} title={t('sched.back')} onClick={onBack}>
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M8.5 3 4.5 7l4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
           </svg>
@@ -239,6 +239,7 @@ export function ScheduleCreateChat({ cwd, timeZone, seed, ensureSession, onBack,
             type="button"
             className={css.composerSend}
             aria-label={t('sched.create.send')}
+            title={t('sched.create.send')}
             disabled={busy || running || input.trim() === ''}
             onClick={() => { void send() }}
           >

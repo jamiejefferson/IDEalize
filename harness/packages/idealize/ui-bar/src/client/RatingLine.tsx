@@ -6,6 +6,7 @@
  * @module @idealize/ui-bar/client/RatingLine
  */
 import { useEffect, useState } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { CompareCard } from './CompareCard.tsx'
 import { COMPARE_KIND } from './compare-node.ts'
@@ -25,11 +26,13 @@ const SAVED_MS = 5000
 
 function Close({ sessionId, t }: { sessionId: string; t: Translate }) {
   return (
-    <button type="button" className={css.close} aria-label={t('line.close')} onClick={() => { setLine(sessionId, undefined) }}>
-      <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-    </button>
+    <Tooltip label={t('line.close')} side="bottom" delayMs={400}>
+      <button type="button" className={css.close} aria-label={t('line.close')} onClick={() => { setLine(sessionId, undefined) }}>
+        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </button>
+    </Tooltip>
   )
 }
 

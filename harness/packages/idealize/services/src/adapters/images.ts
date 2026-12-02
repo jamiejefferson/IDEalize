@@ -37,7 +37,7 @@ import {
   classifyStatus,
   outputsFromChatResponse,
 } from './images-api.ts'
-import { defaultMediaTypes, fromImagesModel, liveModelsFrom, mergeCatalog } from './images-catalog.ts'
+import { defaultMediaTypes, fromImagesModel, liveModelsFrom, mergeCatalog, withoutRouters } from './images-catalog.ts'
 import { withModelFacts } from '../model-facts.ts'
 
 /** Construction options for {@link createImagesBackend}. */
@@ -102,8 +102,8 @@ export function createImagesBackend(options: ImagesBackendOptions): ImagesBacken
   // The vendored provider's own image catalogue is not a snapshot this app
   // keeps: it travels with the library, and describes the shapes that library
   // can drive. Everything else comes from the cache the last live fetch wrote.
-  const providerImages = imagesProvider.getModels().map(fromImagesModel)
-  const cachedById = new Map((options.cached ?? []).map(model => [model.id, model]))
+  const providerImages = withoutRouters(imagesProvider.getModels().map(fromImagesModel))
+  const cachedById = new Map(withoutRouters(options.cached ?? []).map(model => [model.id, model]))
   let imageModels: readonly GenModelInfo[] = mergeCatalog(
     providerImages, [...cachedById.values()].filter(model => model.artefact === 'image'),
   )

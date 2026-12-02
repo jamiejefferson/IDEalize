@@ -152,6 +152,7 @@ export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, on
           type="button"
           className={clsx(css.arrow, css.arrowLeft)}
           aria-label={labels.scrollLeft}
+          title={labels.scrollLeft}
           onClick={() => { page(-1) }}
         >
           <IconChevronLeftOutline14 />
@@ -178,6 +179,7 @@ export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, on
               type="button"
               className={css.remove}
               aria-label={item.removeLabel}
+              title={item.removeLabel}
               onClick={() => { onRemove(item) }}
             >
               <IconCloseFill14 size={12} />
@@ -190,6 +192,7 @@ export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, on
           type="button"
           className={clsx(css.arrow, css.arrowRight)}
           aria-label={labels.scrollRight}
+          title={labels.scrollRight}
           onClick={() => { page(1) }}
         >
           <IconChevronRightOutline14 />

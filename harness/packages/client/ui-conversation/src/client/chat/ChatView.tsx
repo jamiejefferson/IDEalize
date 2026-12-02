@@ -14,7 +14,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ConversationTimelineSnapshot } from '@deepseek-ai/dsh-client-runtime/client'
-import { IconChevronDownOutline14 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutline14, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { PendingSteeringBubble } from './MessageItem.tsx'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
@@ -460,18 +460,20 @@ export function ChatView({
         </div>
         {!atBottom && (
           <div className={css.toBottomSlot}>
-            <button
-              type="button"
-              className={css.toBottom}
-              aria-label={t('chat.toBottom')}
-              onClick={() => {
-                const local = listRef.current
-                /* v8 ignore next -- ref-null guard: the button only renders alongside the mounted list. */
-                if (local !== null) toBottom(scrollerOf(local))
-              }}
-            >
-              <IconChevronDownOutline14 />
-            </button>
+            <Tooltip label={t('chat.toBottom')} side="top" delayMs={500}>
+              <button
+                type="button"
+                className={css.toBottom}
+                aria-label={t('chat.toBottom')}
+                onClick={() => {
+                  const local = listRef.current
+                  /* v8 ignore next -- ref-null guard: the button only renders alongside the mounted list. */
+                  if (local !== null) toBottom(scrollerOf(local))
+                }}
+              >
+                <IconChevronDownOutline14 />
+              </button>
+            </Tooltip>
           </div>
         )}
       </div>

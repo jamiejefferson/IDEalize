@@ -120,6 +120,7 @@ export function ComposerOverflow(props: ComposerOverflowProps) {
         className={css.trigger}
         data-composer-overflow-trigger=""
         aria-label={t('overflow.trigger')}
+        title={t('overflow.trigger')}
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={locked}

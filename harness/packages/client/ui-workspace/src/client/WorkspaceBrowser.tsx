@@ -1078,18 +1078,20 @@ export function WorkspaceBrowser({
                 }}
               />
               {searchExpanded && (
-                <button
-                  type="button"
-                  className={css.clearButton}
-                  aria-label={t('search.clear')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setQuery('')
-                    setSearchExpanded(false)
-                  }}
-                >
-                  <IconCloseFill14 />
-                </button>
+                <Tooltip label={t('search.clear')} side="bottom" delayMs={500}>
+                  <button
+                    type="button"
+                    className={css.clearButton}
+                    aria-label={t('search.clear')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setQuery('')
+                      setSearchExpanded(false)
+                    }}
+                  >
+                    <IconCloseFill14 />
+                  </button>
+                </Tooltip>
               )}
             </div>
           </div>

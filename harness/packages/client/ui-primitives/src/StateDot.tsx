@@ -23,12 +23,14 @@ const GEAR_TEETH: readonly number[] = [0, 45, 90, 135, 180, 225, 270, 315]
  * @param props.state - which of the four states to show.
  * @param props.size - outer diameter in px (default 10, the figma size).
  * @param props.className - extra class for layout placement.
+ * @param props.title - hover label naming the state, for a dot with no visible status text beside it.
  * @returns the dot element (aria-hidden; pair with text for accessibility).
  */
-export function StateDot({ state, size = 10, className }: {
+export function StateDot({ state, size = 10, className, title }: {
   state: StateDotState
   size?: number | undefined
   className?: string | undefined
+  title?: string | undefined
 }) {
   if (state === 'ongoing') {
     return (
@@ -40,6 +42,8 @@ export function StateDot({ state, size = 10, className }: {
         viewBox="0 0 10 10"
         aria-hidden="true"
       >
+        {/* An svg ignores the HTML title attribute; its hover label is a title child. */}
+        {title !== undefined && <title>{title}</title>}
         {GEAR_TEETH.map(angle => (
           <rect
             key={angle}
@@ -63,6 +67,7 @@ export function StateDot({ state, size = 10, className }: {
       className={clsx(css.dot, className)}
       data-state={state}
       style={{ width: size, height: size }}
+      title={title}
       aria-hidden="true"
     />
   )

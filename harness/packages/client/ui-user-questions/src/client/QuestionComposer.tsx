@@ -325,7 +325,7 @@ function QuestionFlow({ pending, t }: { pending: PendingQuestion } & Pick<Questi
             <footer className={css.footer}>
               <div className={css.pager}>
                 <button
-                  type="button" className={css.iconButton} aria-label={t('nav.prev')}
+                  type="button" className={css.iconButton} aria-label={t('nav.prev')} title={t('nav.prev')}
                   disabled={index === 0 || busy !== null}
                   onClick={() => { setIndex(index - 1); setError(null) }}
                 >
@@ -333,7 +333,7 @@ function QuestionFlow({ pending, t }: { pending: PendingQuestion } & Pick<Questi
                 </button>
                 <span className={css.progress}>{index + 1} / {questions.length}</span>
                 <button
-                  type="button" className={css.iconButton} aria-label={t('nav.next')}
+                  type="button" className={css.iconButton} aria-label={t('nav.next')} title={t('nav.next')}
                   disabled={index === questions.length - 1 || busy !== null}
                   onClick={() => { setIndex(index + 1); setError(null) }}
                 >

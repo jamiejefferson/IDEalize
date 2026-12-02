@@ -366,7 +366,9 @@ function ModelRowText({ row, t }: { row: RouterChoice; t: Translate }): ReactEle
   return (
     <>
       <span className={css.choiceName}>{readableModel(row.label)}</span>
-      {row.answering && <span className={css.dot} role="img" aria-label={t('chip.answering')} data-chip-answering="" />}
+      {row.answering && (
+        <span className={css.dot} role="img" aria-label={t('chip.answering')} title={t('chip.answering')} data-chip-answering="" />
+      )}
       {price !== '' && <span className={css.price} data-chip-price="">{price}</span>}
     </>
   )

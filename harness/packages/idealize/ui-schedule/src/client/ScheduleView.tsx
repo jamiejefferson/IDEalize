@@ -469,7 +469,13 @@ export function ScheduleView(props: ScheduleViewProps) {
           <p className={css.subtitle}>{dragging ? t('sched.subtitle.drag') : t('sched.subtitle')}</p>
         </div>
         <div className={css.headerActions}>
-          <button type="button" className={css.squareButton} aria-label={t('sched.new')} onClick={() => { setMode({ kind: 'create' }) }}>
+          <button
+            type="button"
+            className={css.squareButton}
+            aria-label={t('sched.new')}
+            title={t('sched.new')}
+            onClick={() => { setMode({ kind: 'create' }) }}
+          >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
             </svg>
@@ -492,12 +498,12 @@ export function ScheduleView(props: ScheduleViewProps) {
             {grain === 'month' ? monthLabel(date, dateLocale) : longDate(date, dateLocale)}
           </span>
           <div className={css.navigatorArrows}>
-            <button type="button" className={css.arrow} aria-label={t('sched.prev')} onClick={() => { step(-1) }}>
+            <button type="button" className={css.arrow} aria-label={t('sched.prev')} title={t('sched.prev')} onClick={() => { step(-1) }}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
               </svg>
             </button>
-            <button type="button" className={css.arrow} aria-label={t('sched.next')} onClick={() => { step(1) }}>
+            <button type="button" className={css.arrow} aria-label={t('sched.next')} title={t('sched.next')} onClick={() => { step(1) }}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M4.5 2.5 8 6 4.5 9.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
               </svg>

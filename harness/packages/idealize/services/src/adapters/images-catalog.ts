@@ -42,6 +42,26 @@ export function artefactOf(outputs: readonly GenModality[]): GenArtefact | undef
 }
 
 /**
+ * Whether a catalogue row is one of OpenRouter's own routers ("Auto Router",
+ * "Auto Code"). A router lists every output its targets can make, pictures
+ * included, yet a picture request sent to it answers 404 "No endpoints found
+ * that support the requested output modalities". It makes nothing itself, so
+ * it is never offered for media (a teammate's Studio ran on it, 2 Dec 2026).
+ * @param id - the row's model id.
+ */
+export function isRouterRow(id: string): boolean {
+  return id.startsWith('openrouter/')
+}
+
+/**
+ * The rows that make media themselves: a cache written by an earlier version can still hold a router.
+ * @param models - catalogue rows from any source.
+ */
+export function withoutRouters<T extends { id: string }>(models: readonly T[]): T[] {
+  return models.filter(model => !isRouterRow(model.id))
+}
+
+/**
  * Map the live `/api/v1/models` response body to seam model metadata,
  * keeping only rows whose output modalities name a media artefact.
  * @param body - the parsed response JSON (wire boundary: untrusted).
@@ -57,7 +77,7 @@ export function liveModelsFrom(body: unknown): GenModelInfo[] {
       name?: unknown
       architecture?: { input_modalities?: unknown; output_modalities?: unknown }
     }
-    if (typeof id !== 'string' || id === '') continue
+    if (typeof id !== 'string' || id === '' || isRouterRow(id)) continue
     const artefact = artefactOf(modalitiesOf(architecture?.output_modalities))
     if (artefact === undefined) continue
     models.push({

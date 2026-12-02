@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GENERATION_SCHEMA_VERSION, isGenerationError } from '@idealize/generate'
 import type { GenerationProgress, GenerationRequest, GenModelInfo } from '@idealize/generate'
 import { createImagesBackend } from '../src/adapters/images.ts'
-import { artefactOf, fromImagesModel, liveModelsFrom, mergeCatalog } from '../src/adapters/images-catalog.ts'
+import { artefactOf, fromImagesModel, isRouterRow, liveModelsFrom, mergeCatalog, withoutRouters } from '../src/adapters/images-catalog.ts'
 import {
   chatMediaPayload, classifyFailureMessage, classifyStatus, outputsFromChatResponse, parseDataUrl,
 } from '../src/adapters/images-api.ts'
@@ -56,6 +56,19 @@ describe('catalogue mapping', () => {
       'video:acme/motion-1',
     ])
     expect(models[0]!.inputModalities).toEqual(['image', 'text'])
+  })
+
+  it('leaves out OpenRouter\'s own routers, which list picture output and make none', () => {
+    const body = { data: [
+      { id: 'openrouter/auto', name: 'Auto Router (Beta)', architecture: { input_modalities: ['text', 'image'], output_modalities: ['text', 'image'] } },
+      { id: 'openrouter/auto-code', name: 'Auto Code', architecture: { input_modalities: ['text'], output_modalities: ['text', 'image'] } },
+      { id: 'google/gemini-3-pro-image', name: 'Nano Banana Pro', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
+    ] }
+    expect(liveModelsFrom(body).map(model => model.id)).toEqual(['google/gemini-3-pro-image'])
+    expect(isRouterRow('openrouter/auto')).toBe(true)
+    expect(isRouterRow('google/gemini-3-pro-image')).toBe(false)
+    // A cache an earlier version wrote can still hold one.
+    expect(withoutRouters([{ id: 'openrouter/auto' }, { id: 'acme/motion-1' }])).toEqual([{ id: 'acme/motion-1' }])
   })
 
   it('returns empty for bodies without a data array', () => {

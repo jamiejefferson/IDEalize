@@ -352,6 +352,7 @@ export function Rail(props: RailProps): React.JSX.Element {
           className={styles['projectCell']}
           onClick={() => { onOpenMain() }}
           aria-label={t('project.expand', { project: projectName })}
+          title={t('project.expand', { project: projectName })}
         >
           <BrandMark className={styles['projectMark']} size={58} />
         </button>
@@ -365,6 +366,7 @@ export function Rail(props: RailProps): React.JSX.Element {
           className={styles['newChat']}
           onClick={() => { onOpenMain('new') }}
           aria-label={t('newChat.label')}
+          title={t('newChat.label')}
         >
           <IconNewChatOutline16 size={18} />
         </button>

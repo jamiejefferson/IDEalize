@@ -1223,7 +1223,7 @@ export function FilesPanel({
           >
             {t(entry.label)}
             {(entry.scope === 'skills' ? viewDead('skills') : viewDead(viewOf(entry.scope, 'files')) || viewDead(viewOf(entry.scope, 'docs'))) && (
-              <span className={css.tabDead} aria-label={t('files.needsReconnect')} role="img" />
+              <span className={css.tabDead} aria-label={t('files.needsReconnect')} title={t('files.needsReconnect')} role="img" />
             )}
           </button>
         ))}
@@ -1242,7 +1242,7 @@ export function FilesPanel({
             >
               {t(KIND_LABELS[scope][option])}
               {viewDead(viewOf(scope, option)) && (
-                <span className={css.tabDead} aria-label={t('files.needsReconnect')} role="img" />
+                <span className={css.tabDead} aria-label={t('files.needsReconnect')} title={t('files.needsReconnect')} role="img" />
               )}
             </button>
           ))}

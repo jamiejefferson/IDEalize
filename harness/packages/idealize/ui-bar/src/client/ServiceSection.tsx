@@ -152,7 +152,7 @@ function ToolCard({ block, depth, t }: { block: ToolCallBlock; depth: number; t:
   return (
     <details className={css.toolCard} data-status={status}>
       <summary className={css.toolHead}>
-        <span className={css.toolDot} data-status={status} role="img" aria-label={statusLabel} />
+        <span className={css.toolDot} data-status={status} role="img" aria-label={statusLabel} title={statusLabel} />
         <span className={css.toolName}>{name}</span>
         <span className={css.toolArgs}>{argsSummary(argsRaw)}</span>
       </summary>
@@ -645,6 +645,7 @@ export function ServiceSection(props: ServiceSectionProps) {
             type="button"
             className={css.attach}
             aria-label={t('service.attach')}
+            title={t('service.attach')}
             disabled={disabled}
             onClick={() => { fileInput.current?.click() }}
           >

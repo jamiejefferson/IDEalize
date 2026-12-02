@@ -55,7 +55,7 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
     >
       <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
       <img className={css.image} src={src} alt={alt} />
-      <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
+      <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} title={labels.close} onClick={onClose}>
         <IconCloseOutline16 size={16} />
       </button>
     </div>,

@@ -339,6 +339,7 @@ function CatalogRows({
                     tabIndex={-1}
                     className={`${css.disclosure} ${isExpanded ? css.disclosureOpen : ''}`}
                     aria-label={t(isExpanded ? 'branch.collapse' : 'branch.expand', { label })}
+                    title={t(isExpanded ? 'branch.collapse' : 'branch.expand', { label })}
                     onClick={toggle}
                   >
                     <IconChevronRightOutline14 />

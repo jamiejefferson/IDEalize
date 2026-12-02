@@ -57,6 +57,13 @@ function SettingsPanel({ rows, renderSlot, activeId, onSelect, onClose }: PanelP
   // Baseline focus management: entering the dialog lands on the close button.
   const closeButton = useRef<HTMLButtonElement | null>(null)
   useEffect(() => { closeButton.current?.focus() }, [])
+  // The shell holds no strings: the close text arrives as slot content inside the
+  // button, so the hover label is read from it once it has rendered.
+  useEffect(() => {
+    const button = closeButton.current
+    const label = button?.textContent.trim() ?? ''
+    if (button !== null && label !== '') button.title = label
+  })
 
   return (
     <div className={css.overlay} role="presentation">

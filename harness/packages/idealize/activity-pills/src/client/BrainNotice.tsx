@@ -81,7 +81,14 @@ export function BrainNotice(props: BrainNoticeProps) {
   const key = `${sessionId}:${last.outcome}:${last.from.provider}/${last.from.model}:${last.to.provider}/${last.to.model}`
   if (dismissed === key) return null
   const dismiss = (
-    <button type="button" className={css.dismiss} aria-label={t('chip.dismiss')} data-brain-notice-dismiss="" onClick={() => { setDismissed(key) }}>
+    <button
+      type="button"
+      className={css.dismiss}
+      aria-label={t('chip.dismiss')}
+      title={t('chip.dismiss')}
+      data-brain-notice-dismiss=""
+      onClick={() => { setDismissed(key) }}
+    >
       <Close />
     </button>
   )

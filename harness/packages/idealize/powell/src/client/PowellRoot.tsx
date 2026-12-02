@@ -518,7 +518,7 @@ export function PowellRoot({ store, mouth }: PowellRootInjected): React.JSX.Elem
               </div>
             )}
             {bubble.kind !== 'consent' && bubble.kind !== 'approval' && (
-              <button type="button" className={styles.close} aria-label="Dismiss" onClick={() => {
+              <button type="button" className={styles.close} aria-label="Dismiss" title="Dismiss" onClick={() => {
                 if (localBubble !== null) setLocalBubble(null)
                 else setHiddenBubble(bubble.text)
               }}>×</button>
@@ -608,7 +608,15 @@ export function PowellRoot({ store, mouth }: PowellRootInjected): React.JSX.Elem
             )
             : <span className={styles.tagText}>{status}</span>}
           {view.busy && local === null && (
-            <button type="button" className={styles.stop} aria-label="Stop" onClick={() => { void post('/idealize/powell/stop') }}>■</button>
+            <button
+              type="button"
+              className={styles.stop}
+              aria-label="Stop"
+              title="Stop"
+              onClick={() => { void post('/idealize/powell/stop') }}
+            >
+              ■
+            </button>
           )}
         </div>
       </div>

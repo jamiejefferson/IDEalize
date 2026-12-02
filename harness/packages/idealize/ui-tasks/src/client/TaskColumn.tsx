@@ -104,7 +104,9 @@ export function TaskColumn({ todos, t }: TaskColumnProps) {
         <ol className={css.list}>
           {todos.map(item => (
             <li key={item.content} className={css.item} data-status={item.status} data-task-status={item.status}>
-              <span className={css.glyph}><StatusGlyph status={item.status} /></span>
+              <span className={css.glyph} role="img" aria-label={t(`status.${item.status}`)} title={t(`status.${item.status}`)}>
+                <StatusGlyph status={item.status} />
+              </span>
               <span className={css.content}>{item.content}</span>
             </li>
           ))}

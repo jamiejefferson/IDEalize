@@ -502,19 +502,23 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
             </Tooltip>
           )}
           {isMarkdown && editing === null && (
-            <button
-              type="button"
-              className={css.outlineToggle}
-              aria-label={t('viewer.outline')}
-              aria-pressed={outlineOpen}
-              onClick={toggleOutline}
-            >
-              <BarIconOutline size={13} />
-            </button>
+            <Tooltip label={t('viewer.outline')} delayMs={400}>
+              <button
+                type="button"
+                className={css.outlineToggle}
+                aria-label={t('viewer.outline')}
+                aria-pressed={outlineOpen}
+                onClick={toggleOutline}
+              >
+                <BarIconOutline size={13} />
+              </button>
+            </Tooltip>
           )}
-          <button type="button" className={css.close} aria-label={t('panel.close')} onClick={onClose}>
-            <BarIconClose size={13} />
-          </button>
+          <Tooltip label={t('panel.close')} side="bottom" delayMs={400}>
+            <button type="button" className={css.close} aria-label={t('panel.close')} onClick={onClose}>
+              <BarIconClose size={13} />
+            </button>
+          </Tooltip>
         </span>
       </div>
       {truncated && <div className={css.truncated}>{t('viewer.truncated')}</div>}

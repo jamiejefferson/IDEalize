@@ -233,7 +233,7 @@ export function ModelBrowser(props: ModelBrowserProps): ReactNode {
             <span className={css.count} data-browser-count="">
               {t('browser.count', { shown: shown.length, total: all.length })}
             </span>
-            <button type="button" className={css.close} aria-label={t('browser.close')} onClick={props.onClose}>
+            <button type="button" className={css.close} aria-label={t('browser.close')} title={t('browser.close')} onClick={props.onClose}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
               </svg>
@@ -554,6 +554,7 @@ function RatingsBox({ kind, stars, t, onRate }: {
                 type="button"
                 className={css.ratingRemove}
                 aria-label={t('browser.ratings.remove', { tag: label })}
+                title={t('browser.ratings.remove', { tag: label })}
                 data-browser-rating-remove={tag}
                 onClick={() => {
                   setAdding(adding.filter(one => one !== tag))
@@ -649,6 +650,7 @@ function SoundPlayer({ url, t }: { url: string; t: Translate }): ReactNode {
         type="button"
         className={css.playerButton}
         aria-label={t(playing ? 'browser.pause' : 'browser.play')}
+        title={t(playing ? 'browser.pause' : 'browser.play')}
         data-browser-play=""
         onClick={toggle}
       >

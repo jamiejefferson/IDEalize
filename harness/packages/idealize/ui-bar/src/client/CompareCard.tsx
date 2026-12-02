@@ -7,7 +7,7 @@
  * @module @idealize/ui-bar/client/CompareCard
  */
 import { useState } from 'react'
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MarkdownText, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { RouterCompareEventData } from '@idealize/router/client'
 import type { BarKey } from './locales.ts'
@@ -123,11 +123,13 @@ export function CompareCard({ sessionId, data, t, onClose }: {
             {t(open ? 'compare.hideOthers' : 'compare.showOthers')}
           </button>
           {onClose !== undefined && (
-            <button type="button" className={css.close} aria-label={t('line.close')} onClick={onClose}>
-              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
-                <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-            </button>
+            <Tooltip label={t('line.close')} side="bottom" delayMs={400}>
+              <button type="button" className={css.close} aria-label={t('line.close')} onClick={onClose}>
+                <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              </button>
+            </Tooltip>
           )}
         </div>
         {open && columns(true)}
