@@ -12,8 +12,10 @@ A Supabase project the composition names with `origin` and `publishableKey`. Row
 |---|---|
 | `idealize_people` (id, name, avatar_version) | Every signed-in person reads every row. A person writes their own row only. Names are unique, ignoring case. |
 | `idealize_people_notes` (sender, recipient, body, via_agent, read_at) | Sender and recipient read a note. A person sends as themselves. The recipient alone sets `read_at`. A trigger refuses a note the recipient blocked, and more than 30 notes a minute from one sender. |
+| `idealize_people_notes` file columns (file_path, file_name, file_size) | Set together or not at all. `file_path` must begin `<sender>/<recipient>/`, the name is 200 characters at most, the size 20 MB at most. |
 | `idealize_people_blocks` (blocker, blocked) | A person reads and writes their own blocks. |
 | Storage bucket `idealize-people` | Public read. A person writes `<their id>.jpg` only: JPEG, 256 KB at most. |
+| Storage bucket `idealize-people-files` | Private. A person writes and deletes under `<their id>/`; the sender and the recipient named in the path read. 20 MB at most. |
 | Function `people-request-code` | Emails Supabase Auth's own one-time code through Resend. Its source is `supabase/functions/people-request-code` in the website repository. |
 
 The app exchanges the emailed code at `/auth/v1/verify` and keeps the session's refresh token as the credential `IDEALIZE_PEOPLE_SESSION`. `SessionKeeper` renews the access token one call at a time, because a refresh token works once. A refresh token the service refuses signs the person out; an unreachable service does not.
@@ -27,6 +29,8 @@ The app exchanges the emailed code at `/auth/v1/verify` and keeps the session's 
 - `POST /idealize/people/profile` `{ name?, avatar? }`: `avatar` is base64 JPEG. The first name creates the profile, which is what lists the person.
 - `GET /idealize/people/avatar?id=&v=` → the picture; `v` is the picture's version, so the answer is cached for good.
 - `GET /idealize/people/thread?with=` → `{ notes }`, oldest first.
+- `POST /idealize/people/send-file?to=&name=&body=`: the request body is the file's bytes. The file is stored first, then the note that carries it; a refused note removes the stored file. With no text, the file's name is the note's text.
+- `POST /idealize/people/save` `{ note }` → `{ name }`: saves the note's file into the person's Downloads folder (`downloads.ts`). The sender's name is reduced to a plain file name and a taken name is numbered, so nothing is replaced. No route serves a received file's bytes to a page.
 - `POST /idealize/people/send` `{ to, body }`, `POST /idealize/people/read` `{ from }`, `POST /idealize/people/block` `{ id, blocked }`.
 
 A refusal answers with the service's status and `{ error }` in words fit to show; an unreachable service answers 502.
@@ -68,7 +72,9 @@ Independent: nothing here enters a model request, so no prefix changes and no re
 
 - **Sign-up is limited to `@example.com` addresses.** A trigger on the service's `auth.users` table and the code function both enforce it. JJ confirmed the limit on 2 Dec 2026; opening People to other addresses means changing both.
 - **Notes are stored readable on the service.** There is no end-to-end encryption and no retention period yet.
-- **Text only.** Files are not sent yet.
+- **Files are sent by the person only.** `idealize people send` carries text; whether an agent may send a file off the machine is JJ's decision and is not built.
+- **A received file is not scanned or quarantined.** It is saved with ordinary permissions and never opened by the app.
+- **A file is held in memory while it travels**, once in the pane's request and once in the host, which the 20 MB limit bounds.
 - **The refresh token sits in the credential file**, which a Terminal or Full access chat can read until keys move to the Keychain.
 - **Notes arrive on a poll**, so an alert can trail the note by `pollSeconds`, and only while the app is open.
 - **Chats without a shell cannot send.** There is no `idealize_people` tool beside the `idealize` command yet.

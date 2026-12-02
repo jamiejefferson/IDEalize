@@ -22,7 +22,13 @@ IDEalize had no accounts. A chat's agent could send a note to another chat on th
 
 **The pane lives in `@idealize/ui-bar`**, beside Feedback, with a dot on its rail button while notes wait unread.
 
+**A note can carry one file (added the same day, after 1.0.36).** The pane sends the file's bytes as the body of one request; the host stores them in a private bucket under `<sender>/<recipient>/<id>` and then inserts the note with the path, name and size. Storage policies let the sender and the recipient read that path and nobody else. The recipient saves the file with a button; the host writes it into the Downloads folder under a plain, unused name. No route hands a received file's bytes to a page, so a file another person sent is never rendered or run by the app.
+
 ## Alternatives considered
+
+**Serving a received file as a browser download.** It needs the desktop shell to accept downloads, which no pane relies on today, and it puts another person's bytes on the app's own origin. Saving from the host needs neither.
+
+**Letting `idealize people send` attach a file.** An agent would then be able to send any file it can read to another person. That is the person's call to make and is left out until they make it.
 
 **Supabase's own email templates and a magic link.** The built-in mailer is limited to a few messages an hour, and a link returns the session to a browser, which a desktop app cannot collect without a redirect address in the project's allow list. The website's download flow already sends six-digit codes through Resend, so the same pattern needed no new account and no dashboard change.
 

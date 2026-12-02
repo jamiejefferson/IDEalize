@@ -751,6 +751,11 @@ export const zh = {
   'people.notePlaceholder': '写给 {name}',
   'people.send': '发送',
   'people.fromYou': '以 {name} 的身份发送',
+  'people.attach': '添加文件',
+  'people.removeFile': '移除',
+  'people.saveFile': '保存到下载文件夹',
+  'people.savedFile': '已保存到下载文件夹：{name}',
+  'people.fileTooBig': '文件最大 20 MB。',
 } satisfies Record<string, string>
 
 /** The bar namespace key union. */
@@ -1508,4 +1513,9 @@ export const en = {
   'people.notePlaceholder': 'Write to {name}',
   'people.send': 'Send',
   'people.fromYou': 'Sends as {name}',
+  'people.attach': 'Attach a file',
+  'people.removeFile': 'Remove',
+  'people.saveFile': 'Save to Downloads',
+  'people.savedFile': 'Saved to Downloads as {name}',
+  'people.fileTooBig': 'A file can be up to 20 MB.',
 } satisfies Record<BarKey, string>

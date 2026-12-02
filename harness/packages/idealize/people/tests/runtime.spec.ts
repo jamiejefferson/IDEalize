@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { PeopleApi, PeopleApiError } from '../src/api.ts'
-import { PeopleRuntime } from '../src/runtime.ts'
+import { FILE_BYTES_LIMIT, PeopleRuntime } from '../src/runtime.ts'
 import { SessionKeeper } from '../src/session.ts'
 import { fakeService, KEY, ORIGIN, TINY_JPEG } from './fake-service.ts'
 
@@ -26,13 +26,25 @@ function setup(configured = true) {
     now: () => NOW,
     renewMarginMs: 60_000,
   })
-  const runtime = new PeopleRuntime({ api: configured ? api : undefined, sessions, threadLimit: 50, unreadLimit: 50 })
+  const saved: [string, string][] = []
+  let saveFails = false
+  const runtime = new PeopleRuntime({
+    api: configured ? api : undefined,
+    sessions,
+    threadLimit: 50,
+    unreadLimit: 50,
+    save: (name, bytes) => {
+      if (saveFails) return Promise.reject(new Error('disk full'))
+      saved.push([name, new TextDecoder().decode(bytes)])
+      return Promise.resolve(`/home/sam/Downloads/${name}`)
+    },
+  })
   const signIn = async (email = 'sam@example.com') => {
     await runtime.requestCode(email)
     await runtime.verify(email, '123 456')
     return service.userFor(email.trim().toLowerCase())
   }
-  return { ...service, runtime, sessions, signIn, kept: () => kept }
+  return { ...service, runtime, sessions, signIn, kept: () => kept, saved, failSaves: () => { saveFails = true } }
 }
 
 async function refusal(run: () => Promise<unknown>): Promise<[number, string]> {
@@ -174,6 +186,61 @@ describe('notes between people', () => {
     expect(await runtime.nameOf(zed)).toBe('Zed')
     expect(await runtime.nameOf(zed)).toBe('Zed')
     expect(await runtime.nameOf('00000000-0000-4000-8000-00000000ffff')).toBe('Someone')
+  })
+})
+
+describe('files between people', () => {
+  const bytes = (text: string) => new Uint8Array(new TextEncoder().encode(text))
+
+  it('sends a file with its name as the text when none is written, and the recipient alone can fetch it', async () => {
+    const { runtime, signIn, join, state, issue, userFor, fetchImpl, saved, failSaves } = setup()
+    const me = await signIn()
+    await runtime.saveProfile({ name: 'Sam' })
+    const zed = join('zed@example.com', 'Zed')
+    const sent = await runtime.sendFile(zed, ' brief/v2\u0007.pdf ', bytes('PDF'), '  ', ' Kit ')
+    expect(sent).toMatchObject({ body: 'brief v2 .pdf', viaAgent: 'Kit', file: { name: 'brief v2 .pdf', size: 3 } })
+    const [path] = [...state.files.keys()]
+    expect(path).toMatch(new RegExp(`^${me}/${zed}/[0-9a-f-]{36}$`))
+    // Saving hands the bytes and the sender's name to the Downloads folder.
+    expect(await runtime.saveFile(sent.id)).toEqual({ name: 'brief v2 .pdf' })
+    expect(saved).toEqual([['brief v2 .pdf', 'PDF']])
+    failSaves()
+    expect(await refusal(() => runtime.saveFile(sent.id))).toEqual([500, 'The file could not be saved to your Downloads folder.'])
+    const captioned = await runtime.sendFile(zed, 'logo.svg', bytes('<svg/>'), 'The new logo')
+    expect(captioned).toMatchObject({ body: 'The new logo', file: { name: 'logo.svg', size: 6 } })
+    expect(captioned.viaAgent).toBeUndefined()
+    // A third person's token reads neither the note nor the bytes.
+    const eve = userFor('eve@example.com')
+    const eveToken = String(issue(eve).access_token)
+    const api = new PeopleApi({ origin: ORIGIN, key: KEY, fetchImpl, timeoutMs: 5000, now: () => NOW })
+    expect(await api.fileOf(eveToken, sent.id)).toBeUndefined()
+    await expect(api.download(eveToken, path!)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('refuses a nameless, empty or oversized file, and a note with no file', async () => {
+    const { runtime, signIn, join, state } = setup()
+    await signIn()
+    await runtime.saveProfile({ name: 'Sam' })
+    const zed = join('zed@example.com', 'Zed')
+    expect(await refusal(() => runtime.sendFile(zed, ' / ', bytes('x'), ''))).toEqual([400, 'The file needs a name.'])
+    expect(await refusal(() => runtime.sendFile(zed, 'a.txt', bytes(''), ''))).toEqual([400, 'That file is empty.'])
+    expect(await refusal(() => runtime.sendFile(zed, 'a.bin', new Uint8Array(FILE_BYTES_LIMIT + 1), ''))).toEqual([413, 'A file can be up to 20 MB.'])
+    expect(state.files.size).toBe(0)
+    const plain = await runtime.send(zed, 'no file here')
+    expect(await refusal(() => runtime.saveFile(plain.id))).toEqual([404, 'That note has no file.'])
+  })
+
+  it('removes the stored file when the note is refused', async () => {
+    const { runtime, signIn, join, state } = setup()
+    const me = await signIn()
+    await runtime.saveProfile({ name: 'Sam' })
+    const zed = join('zed@example.com', 'Zed')
+    state.blocks.push({ blocker: zed, blocked: me })
+    expect(await refusal(() => runtime.sendFile(zed, 'a.txt', bytes('x'), ''))).toEqual([400, 'This person is not accepting notes from you.'])
+    expect(state.files.size).toBe(0)
+    // A failed clean-up still reports the refusal, not the clean-up.
+    state.failures.push({ path: /idealize-people-files/, status: 200, body: {} }, { path: /idealize-people-files/, status: 500, body: { message: 'storage is down' } })
+    expect(await refusal(() => runtime.sendFile(zed, 'a.txt', bytes('x'), ''))).toEqual([400, 'This person is not accepting notes from you.'])
   })
 })
 

@@ -34,6 +34,7 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
     notes: [] as Row[],
     blocks: [] as { blocker: string; blocked: string }[],
     avatars: new Map<string, Uint8Array>(),
+    files: new Map<string, Uint8Array>(),
     codes: new Map<string, string>(),
     access: new Map<string, string>(),
     refresh: new Map<string, string>(),
@@ -71,7 +72,8 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
     return id
   }
   /** A note from someone else, as their own app would have stored it. */
-  const noteFrom = (sender: string, recipient: string, body: string, viaAgent?: string): Row => {
+  type Stored = { path: string; name: string; size: number }
+  const noteFrom = (sender: string, recipient: string, body: string, viaAgent?: string, file?: Stored): Row => {
     stamped += 1
     const row: Row = {
       id: `10000000-0000-4000-8000-${String(stamped).padStart(12, '0')}`,
@@ -81,6 +83,9 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
       via_agent: viaAgent ?? null,
       created_at: new Date(now() + stamped * 1000).toISOString(),
       read_at: null,
+      file_path: file?.path ?? null,
+      file_name: file?.name ?? null,
+      file_size: file?.size ?? null,
     }
     state.notes.push(row)
     return row
@@ -132,6 +137,22 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
       state.access.delete(bearer!)
       return new Response(null, { status: 204 })
     }
+    const stored = /^\/storage\/v1\/object\/(authenticated\/)?idealize-people-files\/(.+)$/.exec(url.pathname)
+    if (stored !== null) {
+      const filePath = stored[2]!
+      const [owner, recipient] = filePath.split('/')
+      if (method === 'POST') {
+        if (owner !== me) return json(400, { message: 'new row violates row-level security policy' })
+        state.files.set(filePath, new Uint8Array(init?.body as Uint8Array))
+        return json(200, { Key: `idealize-people-files/${filePath}` })
+      }
+      if (method === 'DELETE') {
+        if (owner === me) state.files.delete(filePath)
+        return json(200, { message: 'Successfully deleted' })
+      }
+      const bytes = owner === me || recipient === me ? state.files.get(filePath) : undefined
+      return bytes === undefined ? json(404, { error: 'not_found' }) : new Response(bytes as Uint8Array<ArrayBuffer>, { status: 200 })
+    }
     if (url.pathname.startsWith('/storage/v1/object/idealize-people/')) {
       const owner = url.pathname.split('/').pop()!.replace(/\.jpg$/, '')
       if (owner !== me) return json(400, { message: 'new row violates row-level security policy' })
@@ -161,7 +182,10 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
         if (state.blocks.some(block => block.blocker === body.recipient && block.blocked === me)) {
           return json(400, { code: 'P0001', message: 'This person is not accepting notes from you.' })
         }
-        return json(201, [noteFrom(me, String(body.recipient), String(body.body), body.via_agent as string | undefined)])
+        const file = typeof body.file_path === 'string'
+          ? { path: body.file_path, name: String(body.file_name), size: Number(body.file_size) }
+          : undefined
+        return json(201, [noteFrom(me, String(body.recipient), String(body.body), body.via_agent as string | undefined, file)])
       }
       const pair = /sender\.eq\.([^,]+),recipient\.eq\.([^)]+)\),and\(sender\.eq\.([^,]+),recipient\.eq\.([^)]+)\)/.exec(q.get('or') ?? '')
       let rows = state.notes.filter(row => row.sender === me || row.recipient === me)
@@ -170,6 +194,7 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
           row.sender === sender && row.recipient === recipient
         rows = rows.filter(row => between(row, pair[1], pair[2]) || between(row, pair[3], pair[4]))
       }
+      if (eq('id') !== undefined) rows = rows.filter(row => row.id === eq('id'))
       if (eq('recipient') !== undefined) rows = rows.filter(row => row.recipient === eq('recipient'))
       if (eq('sender') !== undefined) rows = rows.filter(row => row.sender === eq('sender'))
       if (q.get('read_at') === 'is.null') rows = rows.filter(row => row.read_at === null)
@@ -179,7 +204,7 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
       }
       rows = [...rows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
       if (q.get('order') === 'created_at.desc') rows.reverse()
-      return json(200, rows.slice(0, Number(q.get('limit'))))
+      return json(200, rows.slice(0, Number(q.get('limit') ?? rows.length)))
     }
     if (url.pathname === '/rest/v1/idealize_people_blocks') {
       if (method === 'GET') return json(200, state.blocks.filter(block => block.blocker === me).map(block => ({ blocked: block.blocked })))

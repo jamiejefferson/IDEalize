@@ -14,7 +14,7 @@
  *   PEOPLE_ORIGIN=… PEOPLE_KEY=… PEOPLE_EMAIL=… PEOPLE_CODE=… PEER_EMAIL=… PEER_PASSWORD=… PEER_NAME=… \
  *     pnpm exec tsx packages/idealize/ui-bar/proof/people-proof.mts
  */
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 // Resolved from apps/web's devDependency: the proof borrows the web e2e browser.
 import { chromium } from '../../../../apps/web/node_modules/playwright/index.mjs'
@@ -60,6 +60,28 @@ const peer = await (async () => {
       headers,
       body: JSON.stringify({ recipient, body, via_agent: 'Kit' }),
     }),
+    /** Store a file under this account's folder and send the note that carries it. */
+    sendFile: async (recipient: string, name: string, text: string): Promise<number> => {
+      const path = `${session.user.id}/${recipient}/${crypto.randomUUID()}`
+      const stored = await fetch(`${origin}/storage/v1/object/idealize-people-files/${path}`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/octet-stream' },
+        body: text,
+      })
+      if (!stored.ok) return stored.status
+      const note = await fetch(`${origin}/rest/v1/idealize_people_notes`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ recipient, body: name, file_path: path, file_name: name, file_size: text.length }),
+      })
+      return note.status
+    },
+    /** The files this account was sent: stored path and name, read as the recipient. */
+    files: async (): Promise<{ file_path: string; file_name: string }[]> => {
+      const response = await fetch(`${origin}/rest/v1/idealize_people_notes?recipient=eq.${session.user.id}&file_path=not.is.null&select=file_path,file_name`, { headers })
+      return await response.json() as { file_path: string; file_name: string }[]
+    },
+    fetchFile: (path: string) => fetch(`${origin}/storage/v1/object/authenticated/idealize-people-files/${path}`, { headers }),
     received: async (): Promise<{ body: string; via_agent: string | null }[]> => {
       const response = await fetch(`${origin}/rest/v1/idealize_people_notes?recipient=eq.${session.user.id}&select=body,via_agent&order=created_at`, { headers })
       return await response.json() as { body: string; via_agent: string | null }[]
@@ -167,11 +189,57 @@ check('a blocked sender is refused by the service', refused.status >= 400, `HTTP
 await shot('people-07-blocked.png')
 await page.getByRole('button', { name: 'Unblock' }).click()
 await page.getByRole('button', { name: 'Block', exact: true }).waitFor({ timeout: 30_000 })
+
+// ── A file out ────────────────────────────────────────────────────────────
+const brief = join(out, 'homepage-brief.txt')
+await writeFile(brief, 'Homepage brief, second draft.\n')
+await page.locator('section[aria-label="People"] input[type="file"]').setInputFiles(brief)
+await page.locator('[data-people-attached]').waitFor({ timeout: 10_000 })
+await page.getByLabel(`Note to ${peerName}`).fill('Here is the brief.')
+await shot('people-11-file-attached.png')
+await page.getByRole('button', { name: 'Send', exact: true }).click()
+await page.locator('[data-people-file]').first().waitFor({ timeout: 30_000 })
+const [stored] = await peer.files()
+check('the file note reaches the other account with its name', stored?.file_name === 'homepage-brief.txt', stored?.file_name ?? 'none')
+const fetched = stored === undefined ? undefined : await peer.fetchFile(stored.file_path)
+check('the recipient reads the stored file', fetched?.ok === true && await fetched.text() === 'Homepage brief, second draft.\n', `HTTP ${String(fetched?.status)}`)
+const outsider = await (async () => {
+  const response = await fetch(`${origin}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'apikey': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: need('OUTSIDER_EMAIL'), password: need('OUTSIDER_PASSWORD') }),
+  })
+  const session = await response.json() as { access_token: string }
+  return { apikey: key, authorization: `Bearer ${session.access_token}` }
+})()
+const peeked = await fetch(`${origin}/storage/v1/object/authenticated/idealize-people-files/${stored?.file_path ?? ''}`, { headers: outsider })
+check('a third signed-in account is refused the stored file', !peeked.ok, `HTTP ${String(peeked.status)}`)
+const listed = await fetch(`${origin}/rest/v1/idealize_people_notes?select=file_path&file_path=not.is.null`, { headers: outsider })
+check('a third account sees no file notes', JSON.stringify(await listed.json()) === '[]')
+const unsigned = await fetch(`${origin}/storage/v1/object/public/idealize-people-files/${stored?.file_path ?? ''}`)
+check('the stored file has no public address', !unsigned.ok, `HTTP ${String(unsigned.status)}`)
+
+// ── A file in, saved to Downloads ─────────────────────────────────────────
+const pathed = await peer.sendFile(me, '../../feedback notes.txt', 'x')
+check('the service refuses a file name that carries a path', pathed >= 400, `HTTP ${String(pathed)}`)
+check('a file the person sent shows no Save link', await page.getByRole('button', { name: 'Save to Downloads' }).count() === 0)
+const filed = await peer.sendFile(me, '.feedback notes.txt', 'Two changes on the hero, one on the footer.\n')
+check('the other account can send a file', filed === 201, `HTTP ${String(filed)}`)
+await page.getByRole('button', { name: 'Save to Downloads' }).waitFor({ timeout: 40_000 })
+await page.getByRole('button', { name: 'Save to Downloads' }).click()
+await page.getByText('Saved to Downloads as feedback notes.txt').waitFor({ timeout: 30_000 })
+const downloads = need('DOWNLOADS')
+const landed = await readFile(join(downloads, 'feedback notes.txt'), 'utf8').catch(() => '')
+check('the received file lands in Downloads under a plain name', landed === 'Two changes on the hero, one on the footer.\n', (await readdir(downloads).catch(() => [])).join(', '))
+await shot('people-12-file-saved.png')
+// An address with no route falls through to the app's own page, never to a file's bytes.
+const foreign = await page.evaluate(async () => (await fetch('/idealize/people/file?note=x')).headers.get('content-type') ?? '')
+check('no route serves a received file to a page', foreign.startsWith('text/html'), foreign)
 await page.getByRole('button', { name: '‹ People' }).click()
 
 // ── What an agent reaches: names and a send, never a note ─────────────────
 const names = await api<{ ok: boolean; info?: string }>('/idealize/comm', { command: 'people' })
-check('`idealize people` lists the other person by name', names.ok && names.info === JSON.stringify(peerName), names.info ?? '')
+check('`idealize people` lists the other person by name', names.ok && (names.info ?? '').split('\n').includes(JSON.stringify(peerName)), names.info ?? '')
 const told = await api<{ ok: boolean; info?: string; error?: string }>('/idealize/comm', { command: 'people', target: peerName, body: 'Sent from the command.' })
 check('`idealize people send` delivers', told.ok, told.info ?? told.error ?? '')
 const viaAgent = (await peer.received()).find(note => note.body === 'Sent from the command.')

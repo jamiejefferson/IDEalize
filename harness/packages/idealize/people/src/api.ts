@@ -46,6 +46,15 @@ export interface Note {
   viaAgent?: string
   createdAt: string
   readAt?: string
+  /** The file sent with the note, when there is one. */
+  file?: { name: string; size: number }
+}
+
+/** A file stored for a note. */
+export interface StoredFile {
+  path: string
+  name: string
+  size: number
 }
 
 /** Where the service is and how patiently to call it. */
@@ -61,7 +70,10 @@ export interface PeopleApiOptions {
 
 /** The bucket profile pictures live in. */
 const BUCKET = 'idealize-people'
-const NOTE_FIELDS = 'id,sender,recipient,body,via_agent,created_at,read_at'
+const FILES_BUCKET = 'idealize-people-files'
+/** A file travels in one request, so its calls wait this many times longer than the others. */
+const FILE_PATIENCE = 8
+const NOTE_FIELDS = 'id,sender,recipient,body,via_agent,created_at,read_at,file_name,file_size'
 const PERSON_FIELDS = 'id,name,avatar_version'
 
 interface Call {
@@ -70,6 +82,10 @@ interface Call {
   json?: unknown
   bytes?: Uint8Array<ArrayBuffer>
   headers?: Record<string, string>
+  /** How many times the usual wait this call may take. */
+  patience?: number
+  /** Answer with the response's bytes instead of its JSON. */
+  raw?: true
 }
 
 /**
@@ -104,6 +120,7 @@ function noteOf(row: Record<string, unknown>): Note {
     ...typeof row.via_agent === 'string' ? { viaAgent: row.via_agent } : {},
     createdAt: String(row.created_at),
     ...typeof row.read_at === 'string' ? { readAt: row.read_at } : {},
+    ...typeof row.file_name === 'string' ? { file: { name: row.file_name, size: Number(row.file_size) } } : {},
   }
 }
 
@@ -125,12 +142,13 @@ export class PeopleApi {
           ...call.headers,
         },
         ...call.bytes !== undefined ? { body: call.bytes } : call.json !== undefined ? { body: JSON.stringify(call.json) } : {},
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs * (call.patience ?? 1)),
       })
     } catch {
       // Every fetch rejection here is a network failure or the timeout; the person needs one line for both.
       throw new PeopleApiError(0, 'The People service could not be reached. Check the connection and try again.')
     }
+    if (call.raw === true && response.ok) return new Uint8Array(await response.arrayBuffer())
     const text = await response.text()
     let parsed: unknown
     try {
@@ -286,15 +304,66 @@ export class PeopleApi {
    * @param recipient - who receives it.
    * @param body - the text.
    * @param viaAgent - the agent sending for the person, when one is.
+   * @param file - a file already stored with {@link upload}, when the note carries one.
    * @returns the stored note.
    */
-  async send(token: string, recipient: string, body: string, viaAgent?: string): Promise<Note> {
+  async send(token: string, recipient: string, body: string, viaAgent?: string, file?: StoredFile): Promise<Note> {
     const rows = rowsOf(await this.call(`/rest/v1/idealize_people_notes?select=${NOTE_FIELDS}`, {
-      method: 'POST', token, json: { recipient, body, ...viaAgent === undefined ? {} : { via_agent: viaAgent } }, headers: { prefer: 'return=representation' },
+      method: 'POST',
+      token,
+      json: {
+        recipient,
+        body,
+        ...viaAgent === undefined ? {} : { via_agent: viaAgent },
+        ...file === undefined ? {} : { file_path: file.path, file_name: file.name, file_size: file.size },
+      },
+      headers: { prefer: 'return=representation' },
     }))
     const row = rows[0]
     if (row === undefined) throw new PeopleApiError(502, 'The People service did not store the note.')
     return noteOf(row)
+  }
+
+  /**
+   * Store a file's bytes ahead of the note that carries it.
+   * @param token - an access token.
+   * @param path - `<sender>/<recipient>/<id>`; the service refuses any other sender.
+   * @param bytes - the file.
+   */
+  async upload(token: string, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    await this.call(`/storage/v1/object/${FILES_BUCKET}/${path}`, {
+      method: 'POST', token, bytes, headers: { 'content-type': 'application/octet-stream' }, patience: FILE_PATIENCE,
+    })
+  }
+
+  /**
+   * Remove a stored file whose note was refused.
+   * @param token - an access token.
+   * @param path - the file's path.
+   */
+  async discard(token: string, path: string): Promise<void> {
+    await this.call(`/storage/v1/object/${FILES_BUCKET}/${path}`, { method: 'DELETE', token })
+  }
+
+  /**
+   * Where a note's file is stored.
+   * @param token - an access token.
+   * @param noteId - the note.
+   * @returns the path and the name the sender gave it, or undefined when the note has no file or is not the person's to read.
+   */
+  async fileOf(token: string, noteId: string): Promise<{ path: string; name: string } | undefined> {
+    const row = rowsOf(await this.call(`/rest/v1/idealize_people_notes?select=file_path,file_name&id=eq.${noteId}`, { token }))[0]
+    return typeof row?.file_path === 'string' ? { path: row.file_path, name: String(row.file_name) } : undefined
+  }
+
+  /**
+   * A stored file's bytes.
+   * @param token - an access token.
+   * @param path - the file's path.
+   * @returns the bytes.
+   */
+  async download(token: string, path: string): Promise<Uint8Array<ArrayBuffer>> {
+    return await this.call(`/storage/v1/object/authenticated/${FILES_BUCKET}/${path}`, { token, patience: FILE_PATIENCE, raw: true }) as Uint8Array<ArrayBuffer>
   }
 
   /**

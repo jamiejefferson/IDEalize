@@ -8,6 +8,7 @@
 
 import { PeopleApiError, type Note, type PeopleApi, type PeopleSession, type Person } from './api.ts'
 import type { SessionKeeper } from './session.ts'
+import { basename } from 'node:path'
 
 /** A person as the People tab lists them. */
 export interface PersonView extends Person {
@@ -45,6 +46,13 @@ export interface PeopleRuntimeOptions {
   threadLimit: number
   /** Unread notes read per check. */
   unreadLimit: number
+  /**
+   * Save a received file where the person keeps downloads.
+   * @param name - the name the sender gave it.
+   * @param bytes - the file.
+   * @returns the path it was saved at.
+   */
+  save(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<string>
 }
 
 /** Storage refuses a larger picture; the tab scales pictures well under it. */
@@ -53,6 +61,10 @@ export const AVATAR_BYTES_LIMIT = 262_144
 export const NAME_LIMIT = 60
 /** Longest note the service stores. */
 export const NOTE_LIMIT = 4000
+/** Largest file a note carries; the service's bucket refuses more. */
+export const FILE_BYTES_LIMIT = 20_971_520
+/** Longest file name the service stores. */
+export const FILE_NAME_LIMIT = 200
 /** Longest agent name recorded on a note. */
 const AGENT_LIMIT = 80
 
@@ -67,6 +79,20 @@ const NO_PROFILE = 'Add your name in the People tab first.'
 
 function refuse(status: number, message: string): never {
   throw new PeopleApiError(status, message)
+}
+
+/** The text of a note, trimmed and within the limit. */
+function noteText(body: string): string {
+  const text = body.trim()
+  if (text === '') refuse(400, 'Write something to send.')
+  if (text.length > NOTE_LIMIT) refuse(400, `A note holds up to ${NOTE_LIMIT} characters. Send it in parts.`)
+  return text
+}
+
+/** An agent's name as a note records it, or undefined when there is none. */
+function agentOf(viaAgent: string | undefined): string | undefined {
+  const agent = viaAgent?.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, AGENT_LIMIT)
+  return agent === undefined || agent === '' ? undefined : agent
 }
 
 function idOf(value: string): string {
@@ -236,11 +262,56 @@ export class PeopleRuntime {
    */
   async send(to: string, body: string, viaAgent?: string): Promise<Note> {
     const session = await this.session()
-    const text = body.trim()
-    if (text === '') refuse(400, 'Write something to send.')
-    if (text.length > NOTE_LIMIT) refuse(400, `A note holds up to ${NOTE_LIMIT} characters. Send it in parts.`)
-    const agent = viaAgent?.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, AGENT_LIMIT)
-    return this.api().send(session.accessToken, idOf(to), text, agent === undefined || agent === '' ? undefined : agent)
+    return this.api().send(session.accessToken, idOf(to), noteText(body), agentOf(viaAgent))
+  }
+
+  /**
+   * Send a file to a person, with a line of text when one is given.
+   * @param to - the recipient's id.
+   * @param name - the file's name.
+   * @param bytes - the file.
+   * @param body - the text to send with it; the file's name stands in when empty.
+   * @param viaAgent - the agent sending for the person, when one is.
+   * @returns the stored note.
+   */
+  async sendFile(to: string, name: string, bytes: Uint8Array<ArrayBuffer>, body: string, viaAgent?: string): Promise<Note> {
+    const session = await this.session()
+    const recipient = idOf(to)
+    const cleanName = name.replace(/[\u0000-\u001f\u007f/\\]/g, ' ').trim().slice(0, FILE_NAME_LIMIT)
+    if (cleanName === '') refuse(400, 'The file needs a name.')
+    if (bytes.byteLength === 0) refuse(400, 'That file is empty.')
+    if (bytes.byteLength > FILE_BYTES_LIMIT) refuse(413, 'A file can be up to 20 MB.')
+    const text = noteText(body.trim() === '' ? cleanName : body)
+    const path = `${session.userId}/${recipient}/${crypto.randomUUID()}`
+    await this.api().upload(session.accessToken, path, bytes)
+    try {
+      const file = { path, name: cleanName, size: bytes.byteLength }
+      return await this.api().send(session.accessToken, recipient, text, agentOf(viaAgent), file)
+    } catch (error) {
+      // The note was refused (a block, the rate limit), so nobody can reach the stored file.
+      await this.api().discard(session.accessToken, path).catch(() => undefined)
+      throw error
+    }
+  }
+
+  /**
+   * Save the file a note carries into the person's Downloads folder.
+   * @param noteId - the note.
+   * @returns the name it was saved under.
+   */
+  async saveFile(noteId: string): Promise<{ name: string }> {
+    const session = await this.session()
+    const found = await this.api().fileOf(session.accessToken, idOf(noteId))
+    if (found === undefined) refuse(404, 'That note has no file.')
+    const bytes = await this.api().download(session.accessToken, found.path)
+    let path: string
+    try {
+      path = await this.options.save(found.name, bytes)
+    } catch {
+      // The folder is missing, full or not writable; the person needs one line for all three.
+      refuse(500, 'The file could not be saved to your Downloads folder.')
+    }
+    return { name: basename(path) }
   }
 
   /**

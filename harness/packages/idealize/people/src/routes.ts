@@ -12,6 +12,8 @@
  * - `GET /idealize/people/avatar?id=` — a person's picture.
  * - `GET /idealize/people/thread?with=` — the notes with one person.
  * - `POST /idealize/people/send` `{to, body}` — send a note.
+ * - `POST /idealize/people/send-file?to=&name=&body=` — send a file; the request body is its bytes.
+ * - `POST /idealize/people/save` `{note}` — save a note's file to the Downloads folder.
  * - `POST /idealize/people/read` `{from}` — mark a person's notes read.
  * - `POST /idealize/people/block` `{id, blocked}` — refuse or accept a person's notes.
  *
@@ -23,7 +25,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { PeopleApiError } from './api.ts'
-import type { PeopleRuntime } from './runtime.ts'
+import { FILE_BYTES_LIMIT, type PeopleRuntime } from './runtime.ts'
 
 /** The route prefix. */
 export const PEOPLE_PATH = '/idealize/people'
@@ -36,11 +38,14 @@ type Answer = { json: unknown } | { jpeg: Uint8Array<ArrayBuffer> }
 interface Route {
   path: string
   method: 'GET' | 'POST'
+  /** The POST body is the file's bytes and the fields ride the query. */
+  raw?: true
   /**
-   * @param body - the JSON body of a POST, or the query of a GET.
+   * @param body - the JSON body of a POST, or the query of a GET or a raw POST.
+   * @param bytes - the body of a raw POST.
    * @returns what to answer with.
    */
-  run(body: Body): Promise<Answer>
+  run(body: Body, bytes: Uint8Array<ArrayBuffer>): Promise<Answer>
 }
 
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
@@ -71,6 +76,13 @@ export function peopleRoutes(runtime: PeopleRuntime): Route[] {
     { path: `${PEOPLE_PATH}/avatar`, method: 'GET', run: async body => ({ jpeg: await runtime.avatar(text(body.id)) }) },
     { path: `${PEOPLE_PATH}/thread`, method: 'GET', run: async body => ({ json: { notes: await runtime.thread(text(body.with)) } }) },
     { path: `${PEOPLE_PATH}/send`, method: 'POST', run: async body => ({ json: await runtime.send(text(body.to), text(body.body)) }) },
+    {
+      path: `${PEOPLE_PATH}/send-file`,
+      method: 'POST',
+      raw: true,
+      run: async (body, bytes) => ({ json: await runtime.sendFile(text(body.to), text(body.name), bytes, text(body.body)) }),
+    },
+    { path: `${PEOPLE_PATH}/save`, method: 'POST', run: async body => ({ json: await runtime.saveFile(text(body.note)) }) },
     { path: `${PEOPLE_PATH}/read`, method: 'POST', run: async (body) => { await runtime.markRead(text(body.from)); return done } },
     { path: `${PEOPLE_PATH}/block`, method: 'POST', run: async (body) => { await runtime.setBlocked(text(body.id), body.blocked === true); return done } },
   ]
@@ -86,6 +98,18 @@ async function bodyOf(req: IncomingMessage): Promise<Body> {
     // A body that is not JSON carries no fields; the runtime refuses the missing ones.
     return {}
   }
+}
+
+/** A raw body's bytes, or undefined once it passes the file limit. */
+async function bytesOf(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += (chunk as Buffer).byteLength
+    if (size > FILE_BYTES_LIMIT) return undefined
+    chunks.push(chunk as Buffer)
+  }
+  return new Uint8Array(Buffer.concat(chunks))
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -112,10 +136,15 @@ export async function serve(route: Route, req: IncomingMessage, res: ServerRespo
     return
   }
   try {
-    const body = route.method === 'POST'
-      ? await bodyOf(req)
-      : Object.fromEntries(new URL(String(req.url), 'http://x').searchParams)
-    const answer = await route.run(body)
+    const bytes = route.raw === true ? await bytesOf(req) : new Uint8Array(0)
+    if (bytes === undefined) {
+      sendJson(res, 413, { error: 'A file can be up to 20 MB.' })
+      return
+    }
+    const body = route.method === 'GET' || route.raw === true
+      ? Object.fromEntries(new URL(String(req.url), 'http://x').searchParams)
+      : await bodyOf(req)
+    const answer = await route.run(body, bytes)
     if ('jpeg' in answer) {
       // The address carries the picture's version, so a new picture has a new address.
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=31536000, immutable' }).end(Buffer.from(answer.jpeg))

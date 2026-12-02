@@ -4,6 +4,9 @@
  * alert a new note raises, and the service agents reach.
  */
 
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -153,6 +156,25 @@ describe('the People routes', () => {
     expect(state.blocks).toEqual([{ blocker: me, blocked: zed }])
     await call('/idealize/people/block', { body: { id: zed } })
     expect(state.blocks).toEqual([])
+  })
+
+  it('sends a file as the raw body and saves a received one to Downloads', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'people-home-'))
+    vi.stubEnv('HOME', home)
+    const { call, join: joinPeople, signIn, state } = await mount()
+    const zed = joinPeople('zed@example.com', 'Zed')
+    const me = await signIn()
+    const sent = await call(`/idealize/people/send-file?to=${zed}&name=${encodeURIComponent('plan \u00e9.txt')}&body=${encodeURIComponent('the plan')}`, { raw: 'hello' })
+    const note = sent.json() as { id: string }
+    expect([sent.status, note]).toEqual([200, expect.objectContaining({ sender: me, recipient: zed, body: 'the plan', file: { name: 'plan \u00e9.txt', size: 5 } })])
+    expect(state.files.size).toBe(1)
+    const saved = await call('/idealize/people/save', { body: { note: note.id } })
+    expect([saved.status, saved.json()]).toEqual([200, { name: 'plan \u00e9.txt' }])
+    expect(await readFile(join(home, 'Downloads', 'plan \u00e9.txt'), 'utf8')).toBe('hello')
+    const tooBig = await call(`/idealize/people/send-file?to=${zed}&name=big.bin`, { raw: 'x'.repeat(20_971_521) })
+    expect([tooBig.status, tooBig.json()]).toEqual([413, { error: 'A file can be up to 20 MB.' }])
+    const empty = await call(`/idealize/people/send-file?to=${zed}&name=none.txt`, { raw: '', method: 'POST', auth: true })
+    expect([empty.status, empty.json()]).toEqual([400, { error: 'That file is empty.' }])
   })
 
   it('answers a refusal with its status and words, and an unreachable service with 502', async () => {

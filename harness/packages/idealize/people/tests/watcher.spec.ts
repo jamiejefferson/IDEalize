@@ -41,6 +41,18 @@ describe('the note watcher', () => {
     expect(counts).toEqual([0, 1, 1])
   })
 
+  it('says a file arrived when the one new note carries one', async () => {
+    const { watcher, alerts, set } = setup()
+    set([{ ...note('n1', 'zed', 'brief.pdf'), file: { name: 'brief.pdf', size: 3 } }])
+    await watcher.check()
+    set([
+      { ...note('n1', 'zed', 'brief.pdf'), file: { name: 'brief.pdf', size: 3 } },
+      { ...note('n2', 'zed', 'logo.svg', 'Kit'), file: { name: 'logo.svg', size: 6 } },
+    ])
+    await watcher.check()
+    expect(alerts).toEqual([['Zed sent you a file', 'brief.pdf'], ["Zed's agent Kit sent you a file", 'logo.svg']])
+  })
+
   it('names the agent that sent for a person and cuts a long note', async () => {
     const { watcher, alerts, set } = setup()
     set([note('n1', 'zed', 'x'.repeat(200), 'Kit')])

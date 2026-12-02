@@ -14,6 +14,9 @@
  * @module @idealize/people
  */
 
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { saveInto } from './downloads.ts'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import z from '@deepseek-ai/schemastery'
@@ -130,7 +133,13 @@ export function apply(ctx: Context, config: Config): void {
     now,
     renewMarginMs: config.renewMarginSeconds * 1000,
   })
-  const runtime = new PeopleRuntime({ api, sessions, threadLimit: config.threadLimit, unreadLimit: config.unreadLimit })
+  const runtime = new PeopleRuntime({
+    api,
+    sessions,
+    threadLimit: config.threadLimit,
+    unreadLimit: config.unreadLimit,
+    save: (name, bytes) => saveInto(join(homedir(), 'Downloads'), name, bytes),
+  })
   const report = (what: string) => (error: unknown): void => {
     ctx.logger.warn(`idealize-people: ${what}: ${error instanceof Error ? error.message : String(error)}`)
   }

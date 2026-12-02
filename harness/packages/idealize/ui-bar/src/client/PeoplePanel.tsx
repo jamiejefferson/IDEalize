@@ -26,6 +26,8 @@ const BASE = '/idealize/people'
 const REFRESH_MS = 15_000
 /** Raised on `window` when the unread count may have changed; the rail re-reads its dot on it. */
 export const PEOPLE_CHANGED_EVENT = 'idealize:people-changed'
+/** Largest file a note carries (`@idealize/people` `FILE_BYTES_LIMIT`). */
+const FILE_BYTES_LIMIT = 20_971_520
 /** Edge of the square a chosen picture is cut and scaled to. */
 const AVATAR_EDGE = 256
 
@@ -54,6 +56,7 @@ interface Note {
   body: string
   viaAgent?: string
   createdAt: string
+  file?: { name: string; size: number }
 }
 
 /**
@@ -68,6 +71,32 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   const parsed = await response.json().catch(() => ({})) as T & { error?: string }
   if (!response.ok) throw new Error(parsed.error ?? `HTTP ${String(response.status)}`)
   return parsed
+}
+
+/**
+ * Send a file to a person: the request body is the file and the fields ride the query.
+ * @param to - the recipient's id.
+ * @param file - the file.
+ * @param body - the text to send with it.
+ * @throws {Error} carrying the route's own words when it refuses.
+ */
+async function sendFile(to: string, file: File, body: string): Promise<void> {
+  const query = new URLSearchParams({ to, name: file.name, body })
+  const response = await fetch(`${BASE}/send-file?${query.toString()}`, {
+    method: 'POST',
+    headers: { 'x-idealize-auth': '1', 'content-type': 'application/octet-stream' },
+    body: file,
+  })
+  if (response.ok) return
+  const parsed = await response.json().catch(() => ({})) as { error?: string }
+  throw new Error(parsed.error ?? `HTTP ${String(response.status)}`)
+}
+
+/** A file's size in the largest unit that keeps it above one. */
+function sizeOf(bytes: number): string {
+  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`
+  if (bytes >= 1024) return `${String(Math.round(bytes / 1024))} KB`
+  return `${String(bytes)} B`
 }
 
 const detailOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
@@ -270,8 +299,11 @@ function Thread({ t, person, me, onBack, onChanged }: {
 }) {
   const [notes, setNotes] = useState<Note[] | null>(null)
   const [text, setText] = useState('')
+  const [attached, setAttached] = useState<File | null>(null)
+  const [saved, setSaved] = useState<Record<string, string>>({})
   const { busy, error, setError, run } = useAction()
   const end = useRef<HTMLDivElement | null>(null)
+  const fileInput = useRef<HTMLInputElement | null>(null)
   const count = notes?.length ?? 0
 
   const load = useCallback(async (): Promise<void> => {
@@ -297,10 +329,26 @@ function Thread({ t, person, me, onBack, onChanged }: {
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [count])
 
   const send = (): Promise<void> => run(async () => {
-    await call('/send', { to: person.id, body: text })
+    if (attached === null) await call('/send', { to: person.id, body: text })
+    else await sendFile(person.id, attached, text)
     setText('')
+    setAttached(null)
     await load()
   })
+  const attach = (file: File | undefined): void => {
+    if (file === undefined) return
+    if (file.size > FILE_BYTES_LIMIT) {
+      setError(t('people.fileTooBig'))
+      return
+    }
+    setError('')
+    setAttached(file)
+  }
+  const save = (note: Note): Promise<void> => run(async () => {
+    const answer = await call<{ name: string }>('/save', { note: note.id })
+    setSaved(before => ({ ...before, [note.id]: answer.name }))
+  })
+  const ready = text.trim() !== '' || attached !== null
   const toggleBlock = (): Promise<void> => run(async () => {
     await call('/block', { id: person.id, blocked: !person.blocked })
     await onChanged()
@@ -327,7 +375,17 @@ function Thread({ t, person, me, onBack, onChanged }: {
                   {mine ? t('people.viaOwnAgent', { agent: note.viaAgent }) : t('people.viaAgent', { name: person.name, agent: note.viaAgent })}
                 </span>
               )}
-              <p className={css.body}>{note.body}</p>
+              {(note.file === undefined || note.body !== note.file.name) && <p className={css.body}>{note.body}</p>}
+              {note.file !== undefined && (
+                <div className={css.file} data-people-file={note.id}>
+                  <span className={css.fileName}>{note.file.name}</span>
+                  <span className={css.via}>{sizeOf(note.file.size)}</span>
+                  {!mine && saved[note.id] === undefined && (
+                    <button type="button" className={css.link} disabled={busy} onClick={() => { void save(note) }}>{t('people.saveFile')}</button>
+                  )}
+                  {saved[note.id] !== undefined && <span className={css.via} role="status">{t('people.savedFile', { name: saved[note.id] })}</span>}
+                </div>
+              )}
               <time className={css.time} dateTime={note.createdAt}>
                 {new Date(note.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
               </time>
@@ -347,14 +405,32 @@ function Thread({ t, person, me, onBack, onChanged }: {
           aria-label={t('people.note', { name: person.name })}
           onChange={(event) => { setText(event.target.value) }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && text.trim() !== '') {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && ready) {
               event.preventDefault()
               void send()
             }
           }}
         />
+        {attached !== null && (
+          <div className={css.file} data-people-attached="">
+            <span className={css.fileName}>{attached.name}</span>
+            <span className={css.via}>{sizeOf(attached.size)}</span>
+            <button type="button" className={css.link} onClick={() => { setAttached(null) }}>{t('people.removeFile')}</button>
+          </div>
+        )}
         <div className={css.actions}>
-          <button type="submit" className={css.primary} disabled={busy || text.trim() === ''}>{t('people.send')}</button>
+          <button type="submit" className={css.primary} disabled={busy || !ready}>{t('people.send')}</button>
+          <button type="button" className={css.link} disabled={busy} onClick={() => { fileInput.current?.click() }}>{t('people.attach')}</button>
+          <input
+            ref={fileInput}
+            className={css.fileInput}
+            type="file"
+            aria-label={t('people.attach')}
+            onChange={(event) => {
+              attach(event.target.files?.[0])
+              event.target.value = ''
+            }}
+          />
           <span className={css.muted}>{t('people.fromYou', { name: me.name })}</span>
         </div>
       </form>

@@ -241,3 +241,22 @@
 .status[data-level='error'] {
   color: var(--dsw-alias-state-error-primary, #c4432b);
 }
+
+/* A file a note carries, and the one waiting in the composer. */
+.file {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 2px 0;
+}
+
+.fileName {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.file .via {
+  display: inline;
+}

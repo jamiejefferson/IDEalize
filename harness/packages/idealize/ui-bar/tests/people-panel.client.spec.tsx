@@ -30,9 +30,9 @@ interface Recorded {
 /** Routes answer from `answers` by path; a function sees the body, an Error refuses with its message. */
 function stubRoutes(answers: Record<string, unknown>) {
   const calls: Recorded[] = []
-  vi.stubGlobal('fetch', vi.fn((url: string, init?: { body?: string; headers?: Record<string, string> }) => {
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: { body?: string | File; headers?: Record<string, string> }) => {
     const path = url.replace('/idealize/people', '').split('?')[0] ?? ''
-    const body = init?.body === undefined ? undefined : JSON.parse(init.body) as Record<string, unknown>
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : undefined
     calls.push({ path: url.replace('/idealize/people', ''), ...body === undefined ? {} : { body } })
     if (init?.body !== undefined) expect(init.headers).toMatchObject({ 'x-idealize-auth': '1' })
     const entry = answers[path]
@@ -161,6 +161,70 @@ describe('PeoplePanel', () => {
     expect(view.getByRole('button', { name: 'Unblock' })).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: '‹ People' }))
     await waitFor(() => { expect(view.getByText('You')).toBeTruthy() })
+  })
+
+  it('attaches a file, sends it as the request body, and saves a received one to Downloads', async () => {
+    const notes: Record<string, unknown>[] = [
+      { id: 'n1', sender: 'zed-id', body: 'brief.pdf', createdAt: '2026-12-02T12:00:00Z', file: { name: 'brief.pdf', size: 2_300_000 } },
+    ]
+    const calls = stubRoutes({
+      '': { configured: true, signedIn: true, email: 'sam@example.com', me: ME, people: [{ ...ZED, unread: 0 }] },
+      '/thread': () => ({ notes }),
+      '/send-file': () => {
+        notes.push({ id: 'n2', sender: 'me-id', body: 'the logo', createdAt: '2026-12-02T12:01:00Z', file: { name: 'logo.svg', size: 6 } })
+        return { ok: true }
+      },
+      '/save': { name: 'brief (1).pdf' },
+    })
+    const view = render(<PeoplePanel t={t} />)
+    fireEvent.click(await waitFor(() => view.getByText('Zed')))
+    // A note whose text is only the file's name shows the name once.
+    await waitFor(() => { expect(view.getAllByText('brief.pdf')).toHaveLength(1) })
+    expect(view.getByText('2.2 MB')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: 'Save to Downloads' }))
+    await waitFor(() => { expect(view.getByText('Saved to Downloads as brief (1).pdf')).toBeTruthy() })
+    expect(calls.find(call => call.path === '/save')?.body).toEqual({ note: 'n1' })
+
+    const input = view.getByLabelText('Attach a file', { selector: 'input' })
+    const tooBig = new File(['x'], 'film.mov')
+    Object.defineProperty(tooBig, 'size', { value: 20_971_521 })
+    fireEvent.change(input, { target: { files: [tooBig] } })
+    expect(view.getByText('A file can be up to 20 MB.')).toBeTruthy()
+    expect(view.queryByText('film.mov')).toBeNull()
+
+    const logo = new File(['<svg/>'], 'logo.svg')
+    fireEvent.change(input, { target: { files: [logo] } })
+    expect(view.getByText('logo.svg')).toBeTruthy()
+    expect(view.getByText('6 B')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: 'Remove' }))
+    expect(view.queryByText('logo.svg')).toBeNull()
+    expect((view.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(input, { target: { files: [logo] } })
+    fireEvent.change(input, { target: { files: [] } })
+    // A file alone is enough to send.
+    expect((view.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.change(view.getByLabelText('Note to Zed'), { target: { value: 'the logo' } })
+    fireEvent.click(view.getByRole('button', { name: 'Send' }))
+    await waitFor(() => { expect(view.getByText('the logo')).toBeTruthy() })
+    expect(calls.find(call => call.path.startsWith('/send-file'))?.path).toBe('/send-file?to=zed-id&name=logo.svg&body=the+logo')
+    // A file the person sent carries no Save link: they have it already.
+    expect(view.queryByRole('button', { name: 'Save to Downloads' })).toBeNull()
+  })
+
+  it('shows why a file was not sent', async () => {
+    stubRoutes({
+      '': { configured: true, signedIn: true, email: 'sam@example.com', me: ME, people: [{ ...ZED, unread: 0 }] },
+      '/thread': { notes: [{ id: 'n1', sender: 'zed-id', body: 'x', createdAt: '2026-12-02T12:00:00Z', file: { name: 'notes.txt', size: 3000 } }] },
+      '/send-file': new Error('This person is not accepting notes from you.'),
+    })
+    const view = render(<PeoplePanel t={t} />)
+    fireEvent.click(await waitFor(() => view.getByText('Zed')))
+    await waitFor(() => { expect(view.getByText('notes.txt')).toBeTruthy() })
+    expect(view.getByText('3 KB')).toBeTruthy()
+    fireEvent.change(view.getByLabelText('Attach a file', { selector: 'input' }), { target: { files: [new File(['x'], 'a.txt')] } })
+    fireEvent.click(view.getByRole('button', { name: 'Send' }))
+    await waitFor(() => { expect(view.getByText('This person is not accepting notes from you.')).toBeTruthy() })
+    expect(view.getByText('a.txt')).toBeTruthy()
   })
 
   it('shows why a note was not sent and keeps the text', async () => {

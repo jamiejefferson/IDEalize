@@ -91,7 +91,8 @@ export class NoteWatcher {
       return
     }
     const name = await this.options.nameOf(first.sender)
-    const title = first.viaAgent === undefined ? `${name} sent you a note` : `${name}'s agent ${first.viaAgent} sent you a note`
+    const what = fresh.length === 1 && first.file !== undefined ? 'a file' : 'a note'
+    const title = first.viaAgent === undefined ? `${name} sent you ${what}` : `${name}'s agent ${first.viaAgent} sent you ${what}`
     this.options.alert(title, fresh.length === 1 ? preview(first.body) : `${fresh.length} new notes. Open People to read them.`)
   }
 }
