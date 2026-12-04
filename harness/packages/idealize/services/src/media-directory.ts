@@ -50,6 +50,11 @@ export interface MediaServiceRow {
    * service publishes no prices.
    */
   pricingUrl?: string
+  /**
+   * Where the service starts a file upload. `queue` rows only; absent when a
+   * clip or a sound can only travel inside the request.
+   */
+  uploadUrl?: string
 }
 
 /**
@@ -70,6 +75,7 @@ export const MEDIA_SERVICES: readonly MediaServiceRow[] = [
     auth: { header: 'authorization', prefix: 'Key ' },
     inputSchemaUrl: 'https://fal.ai/api/openapi/queue/openapi.json?endpoint_id={id}',
     pricingUrl: 'https://api.fal.ai/v1/models/pricing',
+    uploadUrl: 'https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3',
     categories: [
       { category: 'text-to-image', artefact: 'image', inputModalities: ['text'] },
       { category: 'text-to-video', artefact: 'video', inputModalities: ['text'] },
@@ -78,6 +84,8 @@ export const MEDIA_SERVICES: readonly MediaServiceRow[] = [
       { category: 'image-to-video', artefact: 'video', inputModalities: ['text', 'image'], requiredInputs: ['image'] },
       // The endpoints that rewrite a marked section of a sound; `edit_sound` runs them.
       { category: 'audio-to-audio', artefact: 'audio', inputModalities: ['text', 'audio'], requiredInputs: ['audio'], only: 'inpaint' },
+      // The endpoints that edit a clip they are given from an instruction; `edit_video` runs them.
+      { category: 'video-to-video', artefact: 'video', inputModalities: ['text', 'video'], requiredInputs: ['video'], only: 'edit' },
     ],
   },
   {

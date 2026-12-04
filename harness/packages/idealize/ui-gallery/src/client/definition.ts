@@ -67,6 +67,9 @@ export const GENERATION_TOOLS: Readonly<Record<string, GalleryArtefactKind>> = {
   generate_audio: 'audio',
   // `@idealize/gen-tools`' join of a clip and a sound; its result is a video.
   add_soundtrack: 'video',
+  // The notes tools: each stores a new version of the sound or clip whose sections were marked.
+  edit_sound: 'audio',
+  edit_video: 'video',
 }
 
 /** Stable empty target used until a session has assembled generation rows. */

@@ -172,6 +172,25 @@ describe('the Gallery Definition', () => {
     })
   })
 
+  it('gives a notes edit of a sound or a clip a row of its kind, named by the call\'s own prompt', () => {
+    // Until 4 Dec 2026 neither tool was listed, so the new version of a marked sound never reached the grid.
+    const sound = '{"prompt":"Rain with a thunderclap","reference_audio":"a1","change_only":[{"start":4,"end":9,"prompt":"a thunderclap"}]}'
+    expect(readToolArguments(sound)).toEqual({ prompt: 'Rain with a thunderclap', settings: {} })
+    expect(fold([toolCall('edit_sound', sound)])).toMatchObject({
+      toolName: 'edit_sound', artefactKind: 'audio', prompt: 'Rain with a thunderclap', settings: {}, status: 'running',
+    })
+    const clip = '{"prompt":"Harbour with a green lamp","reference_video":"v1","change_only":'
+      + '[{"start":13,"end":15,"prompt":"the lamp is green","area":{"x":0.16,"y":0.34,"w":0.18,"h":0.32}}]}'
+    expect(readToolArguments(clip)).toEqual({ prompt: 'Harbour with a green lamp', settings: {} })
+    expect(fold([toolCall('edit_video', clip)])).toMatchObject({
+      toolName: 'edit_video', artefactKind: 'video', prompt: 'Harbour with a green lamp', settings: {}, status: 'running',
+    })
+    expect(galleryDefinition.match(event('artefact/created', 6, { record: { sourceTask: { toolName: 'edit_video', callId: CALL } } })))
+      .toEqual({ id: CALL, role: 'update' })
+    expect(galleryDefinition.match(event('artefact/failed', 6, { sourceTask: { toolName: 'edit_sound', callId: CALL } })))
+      .toEqual({ id: CALL, role: 'update' })
+  })
+
   it('settles the row done and keeps every artefact the task committed', () => {
     const row = fold([toolCall(), artefactCreated('artefact-1'), artefactCreated('artefact-2')])
     expect(row?.status).toBe('done')

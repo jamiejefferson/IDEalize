@@ -50,7 +50,11 @@ export {
 export { GalleryView, formatBytes, rawUrl, retryMessage } from './GalleryView.tsx'
 export { MarkLayer, NoteEditor, NotesPanel, whereLabel } from './AssetNotes.tsx'
 export type { NoteDraft } from './AssetNotes.tsx'
-export { loadWave, NO_SOUND_NOTES, SoundSheet, WAVE_BARS } from './SoundNotes.tsx'
+export { ClipSheet, clipWhere, NO_CLIP_NOTES, STRIP_FRAMES } from './ClipNotes.tsx'
+export type { ClipNotesOf } from './ClipNotes.tsx'
+export { clipAreaOf, clipDraggedBy, clipNotesMessage, covers } from './clip-notes.ts'
+export type { ClipMark, ClipNote, NotedClip } from './clip-notes.ts'
+export { loadWave, Mark, NO_SOUND_NOTES, SoundSheet, WAVE_BARS } from './SoundNotes.tsx'
 export type { SoundNotesOf, Wave, WaveDeps } from './SoundNotes.tsx'
 export {
   clock, draggedBy, MIN_SECTION, peaksOf, POINT_REACH, sectionBetween, sectionOf, soundNotesMessage, startOf, whenOf,

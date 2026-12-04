@@ -189,6 +189,28 @@ describe('notes between people', () => {
   })
 })
 
+describe('inviting a colleague', () => {
+  it('sends one invitation to a tidy address and passes on why the service refused another', async () => {
+    const { runtime, signIn, join, state } = setup()
+    const me = await signIn()
+    await runtime.saveProfile({ name: 'Sam' })
+    join('zed@example.com', 'Zed')
+    expect(await refusal(() => runtime.invite('not an address'))).toEqual([400, 'Enter an email address.'])
+    expect(await runtime.invite('  Ada@the team.com ')).toEqual({ email: 'ada@example.com' })
+    expect(state.invites).toEqual([{ inviter: me, email: 'ada@example.com' }])
+    expect(await refusal(() => runtime.invite('ada@example.com'))).toEqual([429, 'That person was invited in the last day.'])
+    expect(await refusal(() => runtime.invite('zed@example.com'))).toEqual([409, 'That person is already in People.'])
+    expect(await refusal(() => runtime.invite('ada@elsewhere.com'))).toEqual([400, 'IDEalize People is open to @example.com addresses.'])
+    expect(state.invites).toHaveLength(1)
+  })
+
+  it('needs a signed-in person', async () => {
+    const { runtime, state } = setup()
+    expect((await refusal(() => runtime.invite('ada@example.com')))[0]).toBe(401)
+    expect(state.invites).toEqual([])
+  })
+})
+
 describe('files between people', () => {
   const bytes = (text: string) => new Uint8Array(new TextEncoder().encode(text))
 

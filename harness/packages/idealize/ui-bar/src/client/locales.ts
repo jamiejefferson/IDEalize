@@ -756,6 +756,13 @@ export const zh = {
   'people.saveFile': '保存到下载文件夹',
   'people.savedFile': '已保存到下载文件夹：{name}',
   'people.fileTooBig': '文件最大 20 MB。',
+  'people.invite': '邀请同事',
+  'people.inviteIntro': '我们会以你的名义给对方发送邀请邮件，说明如何获取 IDEalize 并加入。',
+  'people.inviteEmail': '对方的邮箱地址',
+  'people.inviteEmailPlaceholder': '对方的工作邮箱',
+  'people.inviteSend': '发送邀请',
+  'people.inviteClose': '关闭',
+  'people.inviteSent': '邀请已发送至 {email}。',
 } satisfies Record<string, string>
 
 /** The bar namespace key union. */
@@ -1518,4 +1525,11 @@ export const en = {
   'people.saveFile': 'Save to Downloads',
   'people.savedFile': 'Saved to Downloads as {name}',
   'people.fileTooBig': 'A file can be up to 20 MB.',
+  'people.invite': 'Invite a colleague',
+  'people.inviteIntro': 'We email them an invitation from you, with where to get IDEalize and how to join.',
+  'people.inviteEmail': 'Their email address',
+  'people.inviteEmailPlaceholder': 'Their work email',
+  'people.inviteSend': 'Send invitation',
+  'people.inviteClose': 'Close',
+  'people.inviteSent': 'Invitation sent to {email}.',
 } satisfies Record<BarKey, string>

@@ -15,6 +15,7 @@
  * - `POST /idealize/people/send-file?to=&name=&body=` — send a file; the request body is its bytes.
  * - `POST /idealize/people/save` `{note}` — save a note's file to the Downloads folder.
  * - `POST /idealize/people/read` `{from}` — mark a person's notes read.
+ * - `POST /idealize/people/invite` `{email}` — email a colleague an invitation to join.
  * - `POST /idealize/people/block` `{id, blocked}` — refuse or accept a person's notes.
  *
  * Mutations carry the `x-idealize-auth: 1` header.
@@ -84,6 +85,7 @@ export function peopleRoutes(runtime: PeopleRuntime): Route[] {
     },
     { path: `${PEOPLE_PATH}/save`, method: 'POST', run: async body => ({ json: await runtime.saveFile(text(body.note)) }) },
     { path: `${PEOPLE_PATH}/read`, method: 'POST', run: async (body) => { await runtime.markRead(text(body.from)); return done } },
+    { path: `${PEOPLE_PATH}/invite`, method: 'POST', run: async body => ({ json: await runtime.invite(text(body.email)) }) },
     { path: `${PEOPLE_PATH}/block`, method: 'POST', run: async (body) => { await runtime.setBlocked(text(body.id), body.blocked === true); return done } },
   ]
 }

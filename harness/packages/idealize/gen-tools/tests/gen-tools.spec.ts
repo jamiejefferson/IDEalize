@@ -1105,3 +1105,211 @@ describe('edit_sound over the composition', () => {
       .rejects.toThrow('the sound could not be changed: ffmpeg was killed')
   })
 })
+
+describe('edit_video over the composition', () => {
+  const printed = (seconds: string): string => `  Duration: 00:00:${seconds}, start: 0.000000\n  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080, 24 fps, 24 tbr`
+  const facts = { duration: 8, width: 1920, height: 1080, fps: 24 }
+
+  /** A backend whose models edit a clip they are given. */
+  function clipEditor(
+    id: string, models: readonly string[], seen: GenerationRequest[],
+    options: { keyed?: boolean; outputs?: () => GenAttachment[] | Error | undefined } = {},
+  ): GenerationBackend {
+    const backend = {
+      id,
+      describe: () => [{ artefact: 'video', availability: options.keyed === false ? 'no-credential' : 'available' }],
+      ...options.keyed === false ? { credential: { label: id } } : {},
+      models: () => models.map(model => ({
+        id: model, name: model, artefact: 'video', inputModalities: ['text', 'video'], outputMediaTypes: ['video/mp4'], requiredInputs: ['video'],
+      })),
+      generate: (request: GenerationRequest) => {
+        seen.push(request)
+        const outputs = options.outputs?.() ?? [{ mediaType: 'video/mp4', data: Buffer.from('REMADE').toString('base64') }]
+        if (outputs instanceof Error) return Promise.reject(outputs)
+        return Promise.resolve({ schemaVersion: GENERATION_SCHEMA_VERSION, backend: id, model: request.model.model, artefact: 'video', outputs, timestamp: 1 })
+      },
+    }
+    return backend as unknown as GenerationBackend
+  }
+
+  /** A backend that makes a clip from words, for the clip the tests start from. */
+  const film = {
+    id: 'film',
+    describe: () => [{ artefact: 'video', availability: 'available' }],
+    models: () => [{ id: 'film-model', name: 'Film', artefact: 'video', inputModalities: ['text'], outputMediaTypes: ['video/mp4'] }],
+    generate: (request: GenerationRequest) => Promise.resolve({
+      schemaVersion: GENERATION_SCHEMA_VERSION, backend: 'film', model: request.model.model, artefact: 'video',
+      outputs: [{ mediaType: 'video/mp4', data: Buffer.from('MP4').toString('base64') }], timestamp: 1,
+    }),
+  } as unknown as GenerationBackend
+
+  /** One small frame, grey, with a red square mid-frame when the model changed it. */
+  const frame = (changed: boolean): Buffer => {
+    const side = 32
+    const data = new Uint8Array(side * side * 4)
+    for (let pixel = 0; pixel < side * side; pixel += 1) {
+      const inside = changed && Math.abs(pixel % side - 16) < 4 && Math.abs(Math.floor(pixel / side) - 16) < 4
+      data.set(inside ? [220, 30, 30, 255] : [90, 90, 90, 255], pixel * 4)
+    }
+    return encodePng({ width: side, height: side, data })
+  }
+
+  it('cuts each marked section out, has it re-made and puts it back, through masks where a note points at a place', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    ctx.generation.register(film)
+    // A service with no key is passed over, and the model that shrinks a clip is tried last.
+    ctx.generation.register(clipEditor('nokey', ['kling/v4/video-to-video/edit'], seen, { keyed: false }))
+    ctx.generation.register(clipEditor('ed', ['xai/grok-imagine-video/edit-video', 'fal-ai/wan/v2.7/edit-video'], seen))
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const clip = await toolNamed(ctx, 'generate_video').execute({ prompt: 'a harbour at dawn' }, execFor(session, 'call-clip')) as ForegroundValue
+    const source = await realpath(clip.artefacts[0]!.path)
+    const runs: (readonly string[])[] = []
+    const tool = GenToolsTools.createEditVideoTool(ctx, {
+      findFfmpeg: () => Promise.resolve('/opt/tools/ffmpeg'),
+      // What the model returned is a little shorter than the piece it was sent.
+      describe: (_program, file) => Promise.resolve(printed(file.includes('remade-') ? '03.00' : '08.00')),
+      run: async (_program, args) => {
+        runs.push(args)
+        const output = args.at(-1)!
+        if (!output.includes('%05d')) {
+          await writeFile(output, output.includes('joined-') ? `JOINED-${String(runs.length)}` : 'PIECE')
+          return
+        }
+        // Two frames to compare; the re-made ones carry the change.
+        for (const index of [0, 1]) await writeFile(output.replace('%05d', `0000${String(index)}`), frame(output.includes('/n-')))
+      },
+    })
+    session.append('tool/call', { turn: 6, step: 1, callId: CallId('call-edit'), name: 'edit_video', arguments: '{}' })
+    const area = { x: 0.3, y: 0.3, w: 0.4, h: 0.4 }
+    const value = await tool.execute({
+      prompt: 'Harbour with a red buoy',
+      reference_video: clip.artefacts[0]!.id,
+      change_only: [{ start: 3, end: 5, prompt: 'the sky turns pink' }, { start: 6, end: 30, prompt: 'a red buoy bobs here', area }],
+    }, execFor(session, 'call-edit')) as { id: string; mediaType: string; path: string; bytes: number; provider: string; model: string }
+
+    expect([value.provider, value.model, value.mediaType]).toEqual(['ed', 'fal-ai/wan/v2.7/edit-video', 'video/mp4'])
+    const asked = seen.map(({ model, prompt, settings, attachments, taskIntent }) =>
+      [model.model, prompt, settings, attachments?.[0]?.mediaType, taskIntent])
+    expect(asked).toEqual([
+      ['fal-ai/wan/v2.7/edit-video', 'the sky turns pink', { prompt: 'the sky turns pink' }, 'video/mp4', 'edit-video'],
+      ['fal-ai/wan/v2.7/edit-video', 'a red buoy bobs here', { prompt: 'a red buoy bobs here' }, 'video/mp4', 'edit-video'],
+    ])
+    expect(seen[0]!.attachments?.[0]?.data).toBe(Buffer.from('PIECE').toString('base64'))
+    const folder = runs[0]!.at(-1)!.replace(/\/piece-0\.mp4$/, '')
+    const first = { span: GenToolsTools.sentSpan({ start: 3, end: 5 }, 8), section: { start: 3, end: 5 } }
+    const second = { span: GenToolsTools.sentSpan({ start: 6, end: 8 }, 8), section: { start: 6, end: 8 } }
+    const frames = (one: typeof first): GenToolsTools.JoinFrames => GenToolsTools.joinFrames(one.section, one.span, facts)
+    const stretch = (one: typeof first): number => (one.span.end - one.span.start) / 3
+    // The second section is cut, compared and joined from the result of the first.
+    expect(runs).toEqual([
+      GenToolsTools.cutArguments(source, first.span, facts, `${folder}/piece-0.mp4`),
+      GenToolsTools.joinClipArguments(source, `${folder}/remade-0.mp4`, frames(first), facts, stretch(first), `${folder}/joined-0.mp4`),
+      GenToolsTools.cutArguments(`${folder}/joined-0.mp4`, second.span, facts, `${folder}/piece-1.mp4`),
+      GenToolsTools.compareArguments(`${folder}/joined-0.mp4`, frames(second), facts, `${folder}/o-1-%05d.png`),
+      GenToolsTools.compareArguments(`${folder}/remade-1.mp4`, frames(second), facts, `${folder}/n-1-%05d.png`, { stretch: stretch(second), count: 2 }),
+      GenToolsTools.joinClipArguments(`${folder}/joined-0.mp4`, `${folder}/remade-1.mp4`, frames(second), facts, stretch(second), `${folder}/joined-1.mp4`, `${folder}/m-1-%05d.png`),
+    ])
+    expect(await readFile(value.path, 'utf8')).toBe('JOINED-6')
+    const record = ctx.artefacts.get(ArtefactId(value.id))
+    expect(record?.settings).toEqual({
+      prompt: 'Harbour with a red buoy', reference_video: clip.artefacts[0]!.id,
+      change_only: [{ start: 3, end: 5, prompt: 'the sky turns pink' }, { start: 6, end: 8, prompt: 'a red buoy bobs here', area }],
+    })
+    expect(record?.sourceTask).toMatchObject({ toolName: 'edit_video', turnSeq: 6 })
+    expect(record?.provenance).toMatchObject({ provider: 'ed', model: 'fal-ai/wan/v2.7/edit-video' })
+    await expect(stat(folder)).rejects.toThrow()
+    const call = { reference_video: 'a', change_only: [{ start: 0, end: 1, prompt: 'p' }] }
+    expect(tool.presentCall?.({ ...call, prompt: 'x'.repeat(100) })).toMatchObject({ title: `edit clip: ${'x'.repeat(77)}...` })
+    expect(tool.presentCall?.({ ...call, prompt: 'short' })).toMatchObject({ title: 'edit clip: short' })
+    expect((tool.output as { render(a: unknown, v: unknown): { text: string }[] }).render({}, value)[0]!.text).toContain(`ed/fal-ai/wan/v2.7/edit-video) at ${value.path}`)
+    expect(GenToolsTools.STUDIO_SECTION.text).toContain(GenToolsTools.EDIT_VIDEO_TOOL)
+  })
+
+  it('moves a new clip off a model that only changes a clip it is given, in words about clips', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    ctx.generation.register(film)
+    ctx.generation.register(clipEditor('ed', ['fal-ai/wan/v2.7/edit-video'], seen))
+    ctx.settings.register(ACTIVITY_NS, sectionSchema, { base: { models: { motion: { provider: 'ed', model: 'fal-ai/wan/v2.7/edit-video' } } } })
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const made = await toolNamed(ctx, 'generate_video').execute({ prompt: 'a harbour at dawn' }, execFor(session, 'call-clip')) as ForegroundValue
+    expect(made.provider).toBe('film')
+    expect(made.notice).toBe('fal-ai/wan/v2.7/edit-video changes a clip it is given, and this call has none. Changed to Film, which starts from a prompt.')
+    expect(seen).toHaveLength(0)
+  })
+
+  it('refuses before paying when it cannot do the work, and logs a change that fails', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    ctx.generation.register(film)
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const clip = await toolNamed(ctx, 'generate_video').execute({ prompt: 'a harbour' }, execFor(session, 'call-clip')) as ForegroundValue
+    const picture = await toolNamed(ctx, 'generate_image').execute({ prompt: 'a fish' }, execFor(session, 'call-picture')) as ForegroundValue
+    let found: string | undefined = '/opt/tools/ffmpeg'
+    let says = printed('08.00')
+    let returned = printed('03.20')
+    let outputs: GenAttachment[] | Error | undefined
+    let compared = 2
+    const stop: { why?: string } = {}
+    const tool = GenToolsTools.createEditVideoTool(ctx, {
+      findFfmpeg: () => Promise.resolve(found),
+      describe: (_program, file) => Promise.resolve(file.includes('remade-') ? returned : says),
+      run: async (_program, args) => {
+        if (stop.why !== undefined) await rejectWith(stop.why)
+        const output = args.at(-1)!
+        if (!output.includes('%05d')) await writeFile(output, 'bytes')
+        else for (let index = 0; index < (output.includes('/n-') ? compared : 2); index += 1) await writeFile(output.replace('%05d', `0000${String(index)}`), frame(false))
+      },
+    })
+    const args = { prompt: 'p', reference_video: clip.artefacts[0]!.id, change_only: [{ start: 1, end: 3, prompt: 'a gull lands' }] }
+    const run = (changes: Record<string, unknown> = {}, exec: never = execFor(session, 'call-edit')): Promise<unknown> => tool.execute({ ...args, ...changes }, exec)
+
+    await expect(tool.execute(args, {} as never)).rejects.toThrow('edit_video requires an agent session')
+    await expect(run({}, { agent: { session: { header: {} } } } as never)).rejects.toThrow('no working directory')
+    await expect(run({ reference_video: picture.artefacts[0]!.id })).rejects.toThrow('edit_video: video')
+    await expect(run({ change_only: [] })).rejects.toThrow('must list 1 to 4 sections')
+    // A folder Studio has not worked in yet becomes a workspace before the clip is looked for.
+    const fresh = join(projectDir, '..', 'fresh-clips')
+    await mkdir(fresh)
+    await expect(run({ reference_video: 'Video/missing.mp4' }, execFor(ctx.sessions.create(undefined, { meta: { cwd: fresh } }), 'call-fresh')))
+      .rejects.toThrow('edit_video: video Video/missing.mp4 is not an artefact id or a file in the project')
+    // Nothing connected can edit a clip yet.
+    await expect(run()).rejects.toThrow('no connected model can edit a clip it is given')
+    ctx.generation.register(clipEditor('ed', ['fal-ai/wan/v2.7/edit-video'], seen, { outputs: () => outputs }))
+    says = 'not a clip'
+    await expect(run()).rejects.toThrow(`${clip.artefacts[0]!.id} could not be read as a clip`)
+    says = printed('08.00')
+    found = undefined
+    await expect(run()).rejects.toThrow('this computer has none')
+    found = '/opt/tools/ffmpeg'
+    expect(seen).toHaveLength(0)
+
+    const failure = async (changes: Record<string, unknown> = {}): Promise<string> => {
+      const before = session.events.length
+      await expect(run(changes)).rejects.toThrow('edit_video: the clip could not be changed: ')
+      return (session.events.slice(before).find(event => event.type === 'artefact/failed')?.data as { error: string }).error
+    }
+    outputs = []
+    expect(await failure()).toBe('The clip could not be changed: fal-ai/wan/v2.7/edit-video returned no clip')
+    outputs = undefined
+    returned = 'Invalid data found'
+    expect(await failure()).toBe('The clip could not be changed: fal-ai/wan/v2.7/edit-video returned a file that could not be read as a clip')
+    returned = printed('00.00')
+    expect(await failure()).toBe('The clip could not be changed: fal-ai/wan/v2.7/edit-video returned a file that could not be read as a clip')
+    returned = printed('03.20')
+    // The frames of the two clips must pair up for a note that points at a place.
+    const pointed = { change_only: [{ start: 1, end: 3, prompt: 'a gull lands here', area: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 } }] }
+    compared = 1
+    expect(await failure(pointed)).toBe('The clip could not be changed: the frames to compare could not be read')
+    compared = 2
+    outputs = new Error('the service is down')
+    expect(await failure()).toBe('The clip could not be changed: generation failed on ed/fal-ai/wan/v2.7/edit-video: the service is down')
+    stop.why = 'ffmpeg was killed'
+    expect(await failure()).toBe('The clip could not be changed: ffmpeg was killed')
+    // A session that can no longer be written to still reports the failure to the caller.
+    const closed = { header: session.header, events: session.events, append: () => { throw new Error('disposed') } }
+    await expect(run({}, { agent: { session: closed }, callId: CallId('call-closed'), signal: new AbortController().signal } as never))
+      .rejects.toThrow('the clip could not be changed: ffmpeg was killed')
+  })
+})

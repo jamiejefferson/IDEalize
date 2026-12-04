@@ -191,6 +191,16 @@ export class PeopleApi {
   }
 
   /**
+   * Email an invitation to People on the person's behalf. The service checks
+   * the address, skips anyone who has joined and limits how often it sends.
+   * @param token - the inviter's access token.
+   * @param email - the address to invite.
+   */
+  async invite(token: string, email: string): Promise<void> {
+    await this.call('/functions/v1/people-invite', { method: 'POST', token, json: { email } })
+  }
+
+  /**
    * Exchange an emailed code for a session.
    * @param email - the address the code went to.
    * @param code - the code as typed.

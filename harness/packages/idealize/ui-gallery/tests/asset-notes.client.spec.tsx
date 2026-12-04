@@ -284,7 +284,7 @@ describe('a version made from notes', () => {
     expect(document.querySelector('[data-note-layer]')).not.toBeNull()
   })
 
-  it('offers no original for a picture made from a prompt, and no notes on a clip', () => {
+  it('offers no original for a picture made from a prompt, and gives a clip its own view', () => {
     view([
       row(),
       row({ callId: 'call-2', artefactKind: 'video', startSeq: 6, artefacts: [{ id: 'artefact-2', mediaType: 'video/mp4', bytes: 9, relPath: 'Video/a.mp4', archived: false }] }),
@@ -294,6 +294,15 @@ describe('a version made from notes', () => {
     fireEvent.click(document.querySelector('[data-gallery-close]')!)
     open('artefact-2')
     expect(document.querySelector('[data-gallery-player]')).not.toBeNull()
+    expect(document.querySelector('[data-gallery-original]')).toBeNull()
+    expect(document.querySelector('[data-note-layer]')).toBeNull()
+    expect(document.querySelector('[data-clip-layer]')).not.toBeNull()
+  })
+
+  it('opens a file that is neither picture, clip nor sound with its type and no notes', () => {
+    view([row({ artefacts: [{ id: 'artefact-3', mediaType: 'application/pdf', bytes: 9, relPath: 'Files/a.pdf', archived: false }] })])
+    open('artefact-3')
+    expect(document.querySelector('[data-gallery-enlarged] [data-gallery-file="artefact-3"]')?.textContent).toBe('application/pdf')
     expect(document.querySelector('[data-notes]')).toBeNull()
     expect(document.querySelector('[data-note-layer]')).toBeNull()
   })

@@ -92,11 +92,20 @@ export interface QueueBackendOptions {
    * is stored.
    */
   pricingUrl?: string
+  /**
+   * Where the service starts a file upload. A clip or a sound a request
+   * carries is uploaded there and sent as the address it is given; absent, or
+   * when the upload fails, the file travels inside the request as a data URL.
+   */
+  uploadUrl?: string
   /** First wait in milliseconds before retrying a rate-limited catalogue read; doubles per retry. */
   retryDelayMs?: number
   /** Fetch used for every request; injectable for keyless tests. */
   fetchImpl?: typeof fetch
 }
+
+/** The body fields that carry a clip or a sound. */
+const HOSTED_FIELDS = ['video_url', 'audio_url'] as const
 
 /** Catalogue and pricing reads retried after a 429 before the refresh gives up. */
 const RATE_LIMIT_RETRIES = 4
@@ -259,6 +268,42 @@ export function createQueueBackend(options: QueueBackendOptions): QueueBackend {
         ...Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterMs: retryAfter * 1000 } : {},
       },
     )
+  }
+
+  /**
+   * The body with each clip or sound it carries uploaded and named by address.
+   * A clip of a few seconds is several megabytes, more than a request body
+   * carries well. A file that cannot be uploaded stays in the body as built.
+   */
+  const withFilesHosted = async (body: Record<string, unknown>, key: string, signal: AbortSignal): Promise<Record<string, unknown>> => {
+    const address = options.uploadUrl
+    if (address === undefined) return body
+    const hosted = { ...body }
+    for (const field of HOSTED_FIELDS) {
+      const value = hosted[field]
+      const parts = typeof value === 'string' ? /^data:([^;,]+);base64,(.+)$/s.exec(value) : null
+      if (parts === null) continue
+      const type = parts[1] as string
+      try {
+        const begun = await fetchImpl(address, {
+          method: 'POST',
+          headers: { [options.auth.header]: `${options.auth.prefix}${key}`, 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ content_type: type, file_name: `studio.${type.split('/')[1] as string}` }),
+          signal,
+        })
+        if (!begun.ok) continue
+        const { upload_url: target, file_url: file } = await begun.json() as { upload_url?: unknown; file_url?: unknown }
+        if (typeof target !== 'string' || typeof file !== 'string' || !target.startsWith('https://') || !file.startsWith('https://')) continue
+        // The upload address is the service's storage, not the service: it gets the bytes and no key.
+        const put = await fetchImpl(target, {
+          method: 'PUT', headers: { 'content-type': type }, body: Buffer.from(parts[2] as string, 'base64'), signal, redirect: 'error', credentials: 'omit',
+        })
+        if (put.ok) hosted[field] = file
+      } catch {
+        // The file goes inside the request; an aborted signal is reported by the enqueue that follows.
+      }
+    }
+    return hosted
   }
 
   const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
@@ -467,7 +512,7 @@ export function createQueueBackend(options: QueueBackendOptions): QueueBackend {
       // A schema that cannot be read must not stop the generation: the body
       // goes out as built and the 422 fallback coerces what fal refuses.
       const schema = await schemaFor(endpoint).catch(() => undefined)
-      const body = queuePayload(request)
+      const body = await withFilesHosted(queuePayload(request), key, bounded)
       const outputs = await generateOne(info, endpoint, schema === undefined ? body : coerceBody(body, schema), onProgress, bounded, key)
       if (outputs.length === 0) {
         throw new GenerationError(`the ${options.name} result carried no ${info.artefact} file`, 'PROVIDER_ERROR')

@@ -154,6 +154,53 @@ function Avatar({ person, large }: { person: Person; large?: boolean }) {
 }
 
 /** The two-step sign-in: the address, then the emailed code. */
+/** The invite form under the directory: one address, one email sent by the service. */
+function Invite({ t }: { t: BarTranslate }) {
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const { busy, error, run } = useAction()
+
+  const send = (): Promise<void> => run(async () => {
+    setSentTo('')
+    const answer = await call<{ email: string }>('/invite', { email })
+    setSentTo(answer.email)
+    setEmail('')
+  })
+
+  if (!open) {
+    return <button type="button" className={css.link} data-people-invite="" onClick={() => { setOpen(true) }}>{t('people.invite')}</button>
+  }
+  return (
+    <form
+      className={css.form}
+      data-people-invite=""
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send()
+      }}
+    >
+      <p className={css.muted}>{t('people.inviteIntro')}</p>
+      <input
+        className={css.field}
+        type="email"
+        value={email}
+        placeholder={t('people.inviteEmailPlaceholder')}
+        aria-label={t('people.inviteEmail')}
+        autoFocus
+        onChange={(event) => { setEmail(event.target.value) }}
+      />
+      <div className={css.actions}>
+        <button type="submit" className={css.primary} disabled={busy || email.trim() === ''}>{t('people.inviteSend')}</button>
+        <button type="button" className={css.link} onClick={() => { setOpen(false) }}>{t('people.inviteClose')}</button>
+      </div>
+      <p className={css.status} data-level={error === '' ? 'ok' : 'error'} role="status">
+        {error !== '' ? error : sentTo === '' ? '' : t('people.inviteSent', { email: sentTo })}
+      </p>
+    </form>
+  )
+}
+
 function SignIn({ t, onDone }: { t: BarTranslate; onDone: () => Promise<void> }) {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -505,6 +552,7 @@ export function PeoplePanel({ t }: { t: BarTranslate }) {
             </li>
           ))}
         </ul>
+        <Invite t={t} />
       </>
     )
   }

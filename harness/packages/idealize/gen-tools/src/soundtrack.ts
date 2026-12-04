@@ -271,6 +271,7 @@ export const STUDIO_SECTION = {
   text: 'You do this chat\'s work yourself, with your own tools. '
     + 'Join a video and a sound with `add_soundtrack`; it is how you add, replace or change a soundtrack. '
     + 'Change part of a sound with `edit_sound`, which keeps the rest of it as it is. '
+    + 'Change part of a clip with `edit_video`, which keeps every other frame and the sound as they are. '
     + 'Before you write the prompt for music or sound effects that go with a video, call `inspect_video` on that video. '
     + 'Then state the video\'s overall length in the prompt, set `duration_s` to that length, '
     + 'and give the time in seconds of each moment the sound should mark, for example "0 to 2 s: doors lift; 5 s: headlamps switch on; 8 s: end". '

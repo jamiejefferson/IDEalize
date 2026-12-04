@@ -119,7 +119,7 @@ describe('the Gallery grid', () => {
     expect(setDisposition).toHaveBeenCalledWith('artefact-2', 'kept')
   })
 
-  it('previews a video silently on the tile and plays it, with the native controls, only in the enlarged view', () => {
+  it('previews a video silently on the tile and plays it only in its opened view', () => {
     // Until 8 Sep 2026 the tile held a native player inside the enlarge button:
     // play, scrub and the overflow menu each opened the enlarged view too, and
     // the menu drew where the browser put it (JJ: "the 3-dot nav is not styled
@@ -140,7 +140,9 @@ describe('the Gallery grid', () => {
     fireEvent.click(document.querySelector('[data-gallery-open="v1"]')!)
     const player = document.querySelector<HTMLVideoElement>('[data-gallery-enlarged="v1"] [data-gallery-player]')!
     expect(player.getAttribute('src')).toBe(rawUrl('v1'))
-    expect(player.hasAttribute('controls')).toBe(true)
+    // The opened view has its own Play and clock, so a click on the picture is free to drop a note.
+    expect(player.hasAttribute('controls')).toBe(false)
+    expect(document.querySelector('[data-gallery-enlarged="v1"] [data-clip-play]')).not.toBeNull()
     expect(player.autoplay).toBe(true)
     // A click on the player stays in the sheet: only the backdrop closes it.
     fireEvent.click(player)
@@ -331,6 +333,13 @@ describe('retryMessage', () => {
     expect(retryMessage(row({ artefactKind: 'audio', settings: { durationSeconds: 8 } })))
       .toBe('Generate audio: a paper boat, 8 seconds long')
     expect(retryMessage(row({ settings: {} }))).toBe('Generate a image: a paper boat')
+  })
+
+  it('asks for a change made from notes again as that change', () => {
+    expect(retryMessage(row({ toolName: 'edit_video', artefactKind: 'video', settings: {} })))
+      .toBe('Try that change to the clip again, with the same marks: a paper boat')
+    expect(retryMessage(row({ toolName: 'edit_sound', artefactKind: 'audio', settings: {} })))
+      .toBe('Try that change to the sound again, with the same marks: a paper boat')
   })
 })
 

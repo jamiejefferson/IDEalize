@@ -87,7 +87,30 @@ Each section is one generation: the sound as it stands is copied to AAC, attache
 
 Measured with the bundled `ffmpeg` on two 6 s tones: the result has the original's 529,200 samples, 0 of 336,922 samples further than 0.09 s from a 2 s to 4 s section differ from the original, and all 160,522 samples inside it are the re-made sound's.
 
+### `edit_video`: change marked sections of a clip
+
+A person opens a clip in Studio and marks it two ways: a drag along the filmstrip marks a section, and a click on the picture points at one thing at one moment. Each mark takes a note. The message ends with `[notes reference_video ID, change_only S E; S E X Y W H]`, and the tool's description tells the model to call `edit_video` with that id and one `{start, end, prompt}` per group, adding `area` when the group carries the four numbers of a place in the picture.
+
+The tool (`src/edit-video.ts`) reads the clip's length, frame size and frame rate with `ffmpeg -i` and checks the sections: 1 to 4, each 0.4 s to 10 s, cut to the clip's length, each with its own prompt. `ctx.generation.compatible` lists the connected models that take a clip, and `clipModelRank` picks one: Kling 4 first, a model that shrinks or shortens what it is given last. With none, the call is refused before anything is paid for.
+
+Each section is one generation:
+
+1. **Cut.** `sentSpan` widens the section to at least 3.2 s, the shortest clip the editing models accept, and by the dissolve either side. `cutArguments` cuts that piece without its sound, grown to 720 px on its shorter side when the clip is smaller.
+2. **Re-make.** The piece is attached to the request with the section's prompt. The queue adapter uploads it to the service's storage and sends its address.
+3. **Compare, when the note points at a place.** `compareArguments` writes the original's frames and the re-made ones at 384 px. `frameMasks` runs the picture comparison on each pair: the change that starts at the marked place is followed through every strongly changed pixel touching it, and each frame's mask is joined with its neighbours' so the edge does not flicker. A frame with no change at the place keeps the original.
+4. **Join.** `joinClipArguments` brings what came back onto the clip's own frames (stretched to the piece's length, at the clip's frame rate and size), lays it over the original through the masks when there are any, and dissolves over six frames at each join with `xfade`, which takes no time out of the result. The sound is the original's, copied.
+
+The next section is cut, compared and joined from that result. The stored artefact is an H.264 MP4 written by the Mac's hardware encoder, and its record carries the prompt, `reference_video` and the sections.
+
+Measured with the bundled `ffmpeg` on an 8.04 s, 1920x1080, 24 fps clip, with a stand-in model that returns the piece at 30 fps and 1280x720, shifted in brightness, with a red square added mid-frame: the result keeps all 192 frames and its sound for a section in the middle, at the start and at the end. Frames outside the section measure 47.7 to 47.9 dB against the original (they are compressed once more). Inside a pointed section the top-left quarter of the picture measures 48.9 dB, against 36.0 dB when the section is not pointed, and the square is there.
+
 ## Known Limitations and Deferred Work
+
+- **`edit_video` has run on no real model.** The request shape is read from fal's published input schemas for its clip-editing endpoints (4 Dec 2026); no paid call has been made.
+- **Every frame of the result is compressed once more**, the ones outside the sections included. They measure about 48 dB against the original in the proof above.
+- **A section's length is fixed.** A note that asks for a moment to last longer cannot change the clip's length; what comes back is stretched to the length sent.
+- **The place a note points at is compared frame by frame at 384 px.** A change the model makes elsewhere in the picture is dropped, and a thing that moves a long way from where it was marked is followed only while its change stays connected.
+- **`edit_video` needs a Mac's hardware H.264 encoder**, the one encoder for moving pictures in the bundled `ffmpeg`. It runs in the foreground only, and a failing model is not handed on to the next one.
 
 - **`edit_sound` has run on no real model.** The request shape is read from fal's published input schemas for its audio-inpainting endpoints (2 Dec 2026); no paid call has been made, so how well a re-made section sits in real music is unknown.
 - **`edit_sound` sends the whole sound as a data URL** in the request body. A long sound costs its AAC size on the wire, and fal's limit for one is not stated.

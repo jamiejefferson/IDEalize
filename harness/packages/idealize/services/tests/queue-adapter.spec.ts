@@ -39,6 +39,8 @@ const PAGE = {
     { metadata: { category: 'text-to-audio' } },
     { endpoint_id: 'acme/voice-changer', metadata: { display_name: 'Voice', category: 'audio-to-audio', status: 'active', kind: 'inference' } },
     { endpoint_id: 'acme/audio-inpainting', metadata: { display_name: 'Inpaint', category: 'audio-to-audio', status: 'active', kind: 'inference' } },
+    { endpoint_id: 'acme/upscale/video', metadata: { display_name: 'Upscale', category: 'video-to-video', status: 'active', kind: 'inference' } },
+    { endpoint_id: 'acme/video-to-video/edit', metadata: { display_name: 'Edit clip', category: 'video-to-video', status: 'active', kind: 'inference' } },
   ],
   has_more: true,
   next_cursor: 'Mg',
@@ -65,7 +67,11 @@ describe('catalogue mapping', () => {
       'audio:acme/nameless:acme/nameless',
       // Of the sound-to-sound endpoints only the ones that rewrite a section are listed.
       'audio:acme/audio-inpainting:Inpaint',
+      // And of the clip-to-clip endpoints only the ones that edit a clip from an instruction.
+      'video:acme/video-to-video/edit:Edit clip',
     ])
+    expect(models[5]!.inputModalities).toEqual(['text', 'video'])
+    expect(models[5]!.requiredInputs).toEqual(['video'])
     expect(models[4]!.inputModalities).toEqual(['text', 'audio'])
     expect(models[4]!.requiredInputs).toEqual(['audio'])
     expect(models[0]!.inputModalities).toEqual(['text'])
@@ -95,7 +101,7 @@ describe('catalogue mapping', () => {
     // shrinks the picker.
     expect(merged.map(model => model.id)).toContain('acme/retired')
     expect(merged.map(model => model.id)).toContain('acme/cut')
-    expect(merged.length).toBe(known.length + 4)
+    expect(merged.length).toBe(known.length + 5)
   })
 })
 
@@ -116,6 +122,9 @@ describe('wire translation', () => {
       // A sound travels the same way, under the field fal's sound-editing endpoints share.
       audio_url: 'data:audio/wav;base64,AUD',
     })
+    // So does a clip, under the field its clip-editing endpoints share.
+    expect(queuePayload(request('m', 'video', { attachments: [{ mediaType: 'video/mp4', data: 'VID' }] })))
+      .toEqual({ prompt: 'a kite over a beach', video_url: 'data:video/mp4;base64,VID' })
     expect(queuePayload(request('m', 'image', { settings: { aspect: '1024x768' } }))).toEqual({
       prompt: 'a kite over a beach',
       image_size: { width: 1024, height: 768 },
@@ -211,6 +220,8 @@ function fakeFal(script: {
   statuses?: string[]
   result?: unknown
   files?: Record<string, { type: string; bytes: string }>
+  /** What the upload address and the storage it names answer; absent answers 404 to both. */
+  upload?: (url: string, init: RequestInit | undefined) => Response
 } = {}) {
   const calls: { url: string; init: RequestInit | undefined }[] = []
   const statuses = [...script.statuses ?? ['IN_QUEUE', 'IN_PROGRESS', 'COMPLETED']]
@@ -227,6 +238,10 @@ function fakeFal(script: {
     if (url.startsWith('https://schema/?endpoint_id=')) {
       if (script.schema === undefined) return Promise.resolve(new Response('not found', { status: 404 }))
       return Promise.resolve(script.schema(decodeURIComponent(url.slice('https://schema/?endpoint_id='.length))))
+    }
+    if (url.startsWith('https://upload/') || url.startsWith('https://store/')) {
+      const answer = script.upload
+      return answer === undefined ? Promise.resolve(new Response('not found', { status: 404 })) : Promise.resolve().then(() => answer(url, init))
     }
     if (url === 'https://queue/acme/requests/r1/status') return Promise.resolve(json({ status: statuses.shift() ?? 'COMPLETED', queue_position: 2 }))
     if (url === 'https://queue/acme/requests/r1') return Promise.resolve(json(script.result ?? { video: { url: 'https://files/out.mp4', content_type: 'video/mp4' } }))
@@ -266,6 +281,7 @@ function backend(
     inputSchemaUrl?: string | null
     cachedInputs?: (modelId: string) => InputSchema | undefined
     onInputSchema?: (modelId: string, schema: InputSchema) => void
+    uploadUrl?: string
   } = {},
 ) {
   const { inputSchemaUrl = 'https://schema/?endpoint_id={id}', ...rest } = extra
@@ -289,6 +305,69 @@ function backend(
 
 /** The seedance schema document as fal serves it, for every endpoint asked. */
 const seedanceSchema = (): Response => Response.json(SEEDANCE_DOCUMENT)
+
+describe('a clip or a sound a request carries', () => {
+  const clip = { mediaType: 'video/mp4', data: Buffer.from('CLIPBYTES').toString('base64') }
+  const inline = `data:video/mp4;base64,${clip.data}`
+  const cut = model('acme/cut', 'Cut', 'video')
+  type Body = Record<string, unknown>
+  const sent = async (fal: ReturnType<typeof fakeFal>, uploadUrl: string | undefined, attachments = [clip]): Promise<Body> => {
+    const fresh = backend(fal, 'fal-secret', { cached: [cut], inputSchemaUrl: null, ...uploadUrl === undefined ? {} : { uploadUrl } })
+    await fresh.generate(request('acme/cut', 'video', { attachments }), () => {}, new AbortController().signal)
+    const enqueue = fal.calls.findLast(call => call.url === 'https://queue/acme/cut')
+    return JSON.parse(fal.bodyOf(enqueue?.init)) as Body
+  }
+  const begun = (body: unknown): Response => Response.json(body)
+  const stored = (fal: ReturnType<typeof fakeFal>): string[] => fal.calls.filter(call => call.url.startsWith('https://store/')).map(call => call.url)
+
+  it('is uploaded to the service\'s storage and sent as the address it is given', async () => {
+    const fal = fakeFal({
+      upload: url => url.startsWith('https://upload/') ? begun({ upload_url: 'https://store/put/1', file_url: 'https://store/files/1.mp4' }) : new Response(null, { status: 200 }),
+    })
+    const audio = { mediaType: 'audio/mp4', data: Buffer.from('SOUND').toString('base64') }
+    expect(await sent(fal, 'https://upload/initiate', [clip, audio]))
+      .toEqual({ prompt: 'a kite over a beach', video_url: 'https://store/files/1.mp4', audio_url: 'https://store/files/1.mp4' })
+    const [start, put, startSound] = fal.calls.filter(call => call.url.startsWith('https://upload/') || call.url.startsWith('https://store/'))
+    // The service is asked with the key; its storage gets the bytes and no key.
+    expect(start?.init).toMatchObject({ method: 'POST', headers: { authorization: 'Key fal-secret', 'content-type': 'application/json' } })
+    expect(JSON.parse(fal.bodyOf(start?.init))).toEqual({ content_type: 'video/mp4', file_name: 'studio.mp4' })
+    expect(put?.url).toBe('https://store/put/1')
+    expect(put?.init).toMatchObject({ method: 'PUT', headers: { 'content-type': 'video/mp4' }, redirect: 'error', credentials: 'omit' })
+    expect(Buffer.from(put?.init?.body as Uint8Array).toString()).toBe('CLIPBYTES')
+    expect(JSON.parse(fal.bodyOf(startSound?.init))).toEqual({ content_type: 'audio/mp4', file_name: 'studio.mp4' })
+  })
+
+  it('travels inside the request when the service names no upload address or the upload does not go through', async () => {
+    expect(await sent(fakeFal(), undefined)).toEqual({ prompt: 'a kite over a beach', video_url: inline })
+    const refused = fakeFal()
+    expect(await sent(refused, 'https://upload/initiate')).toMatchObject({ video_url: inline })
+    expect(stored(refused)).toEqual([])
+    // An answer that names no address, or one that is not https, is not followed.
+    const answers = [
+      {}, { upload_url: 'https://store/put/1' },
+      { upload_url: 'http://store/put/1', file_url: 'https://store/f.mp4' }, { upload_url: 'https://store/put/1', file_url: 'file:///f.mp4' },
+    ]
+    for (const answer of answers) {
+      const odd = fakeFal({ upload: () => begun(answer) })
+      expect(await sent(odd, 'https://upload/initiate')).toMatchObject({ video_url: inline })
+      expect(stored(odd)).toEqual([])
+    }
+    const full = fakeFal({
+      upload: url => url.startsWith('https://upload/') ? begun({ upload_url: 'https://store/put/1', file_url: 'https://store/f.mp4' }) : new Response('full', { status: 507 }),
+    })
+    expect(await sent(full, 'https://upload/initiate')).toMatchObject({ video_url: inline })
+    expect(stored(full)).toEqual(['https://store/put/1'])
+    const down = fakeFal({ upload: () => { throw new TypeError('fetch failed') } })
+    expect(await sent(down, 'https://upload/initiate')).toMatchObject({ video_url: inline })
+  })
+
+  it('leaves a picture and a body with no file as built', async () => {
+    const fal = fakeFal({ upload: () => begun({ upload_url: 'https://store/put/1', file_url: 'https://store/f.png' }) })
+    expect(await sent(fal, 'https://upload/initiate', [{ mediaType: 'image/png', data: 'IMG' }])).toEqual({ prompt: 'a kite over a beach', image_url: 'data:image/png;base64,IMG' })
+    expect(await sent(fal, 'https://upload/initiate', [])).toEqual({ prompt: 'a kite over a beach' })
+    expect(fal.calls.filter(call => call.url.startsWith('https://upload/'))).toEqual([])
+  })
+})
 
 describe('the backend', () => {
   it('describes the artefacts it serves as no-credential until a refresh sees a key, then merges the live pages', async () => {
@@ -320,7 +399,7 @@ describe('the backend', () => {
     const result = await fresh.generate(request('acme/cut', 'video', { settings: { aspect: '16:9' } }), progress => phases.push(progress), new AbortController().signal)
     expect(result).toMatchObject({ backend: 'fal', model: 'acme/cut', artefact: 'video', schemaVersion: GENERATION_SCHEMA_VERSION })
     expect(result.outputs).toEqual([{ mediaType: 'video/mp4', data: Buffer.from('MP4BYTES').toString('base64') }])
-    const enqueue = fal.calls.find(call => call.url === 'https://queue/acme/cut')!
+    const enqueue = fal.calls.findLast(call => call.url === 'https://queue/acme/cut')!
     expect(enqueue.init?.method).toBe('POST')
     expect((enqueue.init?.headers as Record<string, string>)['authorization']).toBe('Key fal-secret')
     expect(JSON.parse(fal.bodyOf(enqueue.init))).toEqual({ prompt: 'a kite over a beach', aspect_ratio: '16:9' })

@@ -36,6 +36,8 @@ import { pendingTurns, studioRows } from './contract.ts'
 import type { GalleryArtefact, GalleryArtefactKind, GalleryRow, GalleryTurn } from './contract.ts'
 import { GalleryBackdrop } from './backdrop.tsx'
 import { MarkLayer, NoteEditor, NotesPanel, whereLabel } from './AssetNotes.tsx'
+import { ClipSheet, NO_CLIP_NOTES } from './ClipNotes.tsx'
+import type { ClipNotesOf } from './ClipNotes.tsx'
 import { NO_SOUND_NOTES, SoundSheet } from './SoundNotes.tsx'
 import type { SoundNotesOf } from './SoundNotes.tsx'
 import type { NoteDraft } from './AssetNotes.tsx'
@@ -94,11 +96,15 @@ export function formatBytes(bytes: number): string {
  * The plain-language message the retry sends: the same request, stated the way
  * a person would. No provider or model id appears — the media preset's routing
  * chooses the model, and naming one here would pin the UI to a catalogue it
- * does not own.
+ * does not own. A change made from notes is asked for again as that change:
+ * the chat still holds the notes and the marks it was made from.
  * @param row - the task being run again.
  * @returns the message text.
  */
 export function retryMessage(row: GalleryRow): string {
+  if (row.toolName === 'edit_sound' || row.toolName === 'edit_video') {
+    return `Try that change to the ${row.toolName === 'edit_sound' ? 'sound' : 'clip'} again, with the same marks: ${row.prompt}`
+  }
   const parts = [`Generate ${row.artefactKind === 'audio' ? 'audio' : `a ${row.artefactKind}`}: ${row.prompt}`]
   if (row.settings.aspect !== undefined) parts.push(`aspect ${row.settings.aspect}`)
   if (row.settings.durationSeconds !== undefined) parts.push(`${String(row.settings.durationSeconds)} seconds long`)
@@ -126,18 +132,15 @@ function PlayGlyph() {
  * One artefact's media. On the tile a video is a silent preview with no
  * controls: the tile is one button that opens the enlarged view, and a native
  * player inside it would take the click for itself (JJ, 8 Sep 2026: "the
- * expanded view on video is not working"). The enlarged view carries the
- * player, with autoplay.
+ * expanded view on video is not working"). The clip's own view, `ClipSheet`,
+ * carries the player.
  */
-function ArtefactMedia({ artefact, alt, large = false }: { artefact: GalleryArtefact; alt: string; large?: boolean }) {
+function ArtefactMedia({ artefact, alt }: { artefact: GalleryArtefact; alt: string }) {
   const source = rawUrl(artefact.id)
   if (artefact.mediaType.startsWith('image/')) {
-    return <img className={large ? css.largeImage : css.image} src={source} alt={alt} data-gallery-image={artefact.id} />
+    return <img className={css.image} src={source} alt={alt} data-gallery-image={artefact.id} />
   }
   if (artefact.mediaType.startsWith('video/')) {
-    if (large) {
-      return <video className={css.largeVideo} src={source} controls autoPlay playsInline aria-label={alt} data-gallery-video={artefact.id} data-gallery-player="" />
-    }
     return (
       <>
         <video className={css.video} src={source} muted playsInline preload="metadata" aria-hidden="true" data-gallery-video={artefact.id} />
@@ -220,6 +223,11 @@ function DoneTile({ shown, open, setDisposition, t }: {
         <ArtefactMedia artefact={artefact} alt={row.prompt} />
       </button>
       <div className={css.tileActions} data-gallery-actions="">
+        {artefact.mediaType.startsWith('video/') && (
+          <button type="button" className={css.tileAction} onClick={() => { open(shown) }} data-clip-open={artefact.id}>
+            {t('clip.notes.open')}
+          </button>
+        )}
         <RevealButton artefact={artefact} t={t} className={css.tileAction} />
         <VerdictButton artefact={artefact} setDisposition={setDisposition} t={t} className={css.tileAction} />
       </div>
@@ -526,7 +534,7 @@ function Enlarged({ shown, close, setDisposition, send, held, hold, t }: {
                 )}
               </div>
             )
-            : <ArtefactMedia artefact={artefact} alt={row.prompt} large />}
+            : <ArtefactMedia artefact={artefact} alt={row.prompt} />}
         </div>
         <aside className={css.details} data-gallery-details="">
           <Details shown={shown} close={close} setDisposition={setDisposition} t={t}>
@@ -594,6 +602,7 @@ export function GalleryView({ useSession, retry, send, setDisposition, kind = 'i
   // Notes are drafts until sent; they outlive the enlarged view so a look at the grid does not lose them.
   const [held, setHeld] = useState<Readonly<Record<string, NotesOf>>>({})
   const [heldSound, setHeldSound] = useState<Readonly<Record<string, SoundNotesOf>>>({})
+  const [heldClip, setHeldClip] = useState<Readonly<Record<string, ClipNotesOf>>>({})
 
   const kept: Shown[] = []
   const archived: Shown[] = []
@@ -662,7 +671,22 @@ export function GalleryView({ useSession, retry, send, setDisposition, kind = 'i
           t={t}
         />
       )}
-      {enlarged !== undefined && !enlarged.artefact.mediaType.startsWith('audio/') && (
+      {enlarged?.artefact.mediaType.startsWith('video/') === true && (
+        <ClipSheet
+          key={enlarged.artefact.id}
+          id={enlarged.artefact.id}
+          src={rawUrl(enlarged.artefact.id)}
+          prompt={enlarged.row.prompt}
+          label={enlarged.artefact.relPath}
+          held={heldClip[enlarged.artefact.id] ?? NO_CLIP_NOTES}
+          hold={(next) => { setHeldClip(all => ({ ...all, [enlarged.artefact.id]: next })) }}
+          send={send}
+          close={close}
+          details={<Details shown={enlarged} close={close} setDisposition={setDisposition} t={t} />}
+          t={t}
+        />
+      )}
+      {enlarged !== undefined && !/^(audio|video)\//.test(enlarged.artefact.mediaType) && (
         <Enlarged
           key={enlarged.artefact.id}
           shown={enlarged}

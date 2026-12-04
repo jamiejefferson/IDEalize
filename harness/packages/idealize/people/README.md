@@ -16,6 +16,8 @@ A Supabase project the composition names with `origin` and `publishableKey`. Row
 | `idealize_people_blocks` (blocker, blocked) | A person reads and writes their own blocks. |
 | Storage bucket `idealize-people` | Public read. A person writes `<their id>.jpg` only: JPEG, 256 KB at most. |
 | Storage bucket `idealize-people-files` | Private. A person writes and deletes under `<their id>/`; the sender and the recipient named in the path read. 20 MB at most. |
+| Table `idealize_people_invites` (inviter, email_hash, created_at) | The invitation ledger. It holds a hash of each invited address, never the address, and only the `people-invite` function reads or writes it. |
+| Function `people-invite` | Emails an invitation on behalf of a signed-in person who has a profile. It refuses an address outside the sign-up domain, the caller's own address, an address that has joined, an address invited in the last 24 hours, and an eleventh invitation from one person in 24 hours. |
 | Function `people-request-code` | Emails Supabase Auth's own one-time code through Resend. Its source is `supabase/functions/people-request-code` in the website repository. |
 
 The app exchanges the emailed code at `/auth/v1/verify` and keeps the session's refresh token as the credential `IDEALIZE_PEOPLE_SESSION`. `SessionKeeper` renews the access token one call at a time, because a refresh token works once. A refresh token the service refuses signs the person out; an unreachable service does not.
@@ -29,6 +31,7 @@ The app exchanges the emailed code at `/auth/v1/verify` and keeps the session's 
 - `POST /idealize/people/profile` `{ name?, avatar? }`: `avatar` is base64 JPEG. The first name creates the profile, which is what lists the person.
 - `GET /idealize/people/avatar?id=&v=` → the picture; `v` is the picture's version, so the answer is cached for good.
 - `GET /idealize/people/thread?with=` → `{ notes }`, oldest first.
+- `POST /idealize/people/invite` `{ email }` → `{ email }`: asks the service to email an invitation from the person. The route is for the pane only; the `idealizePeople` service gives agents no way to invite.
 - `POST /idealize/people/send-file?to=&name=&body=`: the request body is the file's bytes. The file is stored first, then the note that carries it; a refused note removes the stored file. With no text, the file's name is the note's text.
 - `POST /idealize/people/save` `{ note }` → `{ name }`: saves the note's file into the person's Downloads folder (`downloads.ts`). The sender's name is reduced to a plain file name and a taken name is numbered, so nothing is replaced. No route serves a received file's bytes to a page.
 - `POST /idealize/people/send` `{ to, body }`, `POST /idealize/people/read` `{ from }`, `POST /idealize/people/block` `{ id, blocked }`.

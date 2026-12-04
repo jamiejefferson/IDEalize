@@ -170,8 +170,9 @@ export function mediaRowsFor(address: string, me: GatewayMe): MediaServiceRow[] 
   const direct = MEDIA_SERVICES.find(row => row.id === 'fal')
   if (fal !== undefined && direct !== undefined) {
     // The catalogue is public and read without a key; prices need one, and the
-    // gateway key must not reach the provider directly, so they are left out.
-    const { pricingUrl: _prices, ...rest } = direct
+    // gateway key must not reach the provider directly, so they are left out,
+    // and so is the upload address: a file then travels inside the request.
+    const { pricingUrl: _prices, uploadUrl: _upload, ...rest } = direct
     rows.push({ ...rest, id: `${GATEWAY_PREFIX}fal`, name: 'fal.ai via gateway', queueUrl: `${baseOf(address, fal)}/queue`, apiKeyEnv: GATEWAY_KEY_ENV })
   }
   const openrouter = serviceOf(me, 'openrouter')

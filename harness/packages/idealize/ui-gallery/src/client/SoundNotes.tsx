@@ -88,8 +88,17 @@ function barsPath(peaks: readonly number[]): string {
   }).join('')
 }
 
-/** One mark's drawing: the stretch of sound it changes, its number, and for a section the two edges that drag. */
-function Mark({ mark, number, duration, selected, draft, id }: {
+/**
+ * One timeline mark's drawing: the stretch it changes, its number, and for a section the two edges that drag.
+ * @param props - the mark and how it is shown.
+ * @param props.mark - the section, or the moment a point note stands at.
+ * @param props.number - the note's number in the list.
+ * @param props.duration - the length of the sound or clip, in seconds.
+ * @param props.draft - whether the mark is still being drawn or typed.
+ * @param props.id - the note's id, absent while it is a draft.
+ * @returns the mark, placed along its track.
+ */
+export function Mark({ mark, number, duration, selected, draft, id }: {
   mark: Pick<SoundNote, 'at' | 'section'>
   number: number
   duration: number

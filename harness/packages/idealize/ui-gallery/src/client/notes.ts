@@ -130,7 +130,7 @@ export function movedBy(note: AssetNote, dx: number, dy: number): AssetNote {
 }
 
 /** The place words as the message states them. */
-const PLACE_WORDS: Readonly<Record<NotePlace, string>> = {
+export const PLACE_WORDS: Readonly<Record<NotePlace, string>> = {
   'top-left': 'top left',
   'top-centre': 'top centre',
   'top-right': 'top right',
@@ -143,7 +143,21 @@ const PLACE_WORDS: Readonly<Record<NotePlace, string>> = {
 }
 
 const percent = (value: number): string => `${String(Math.round(value * 100))}%`
-const fraction = (value: number): string => String(Math.round(value * 1000) / 1000)
+/**
+ * A share of the picture as the tag writes it: at most three decimals.
+ * @param value - the fraction.
+ * @returns its text.
+ */
+export const fraction = (value: number): string => String(Math.round(value * 1000) / 1000)
+
+/**
+ * An area as the message words it: `20% to 38% across and 40% to 58% down`.
+ * @param area - the area, as fractions of the picture.
+ * @returns the wording.
+ */
+export function acrossAndDown(area: NoteArea): string {
+  return `${percent(area.x)} to ${percent(area.x + area.w)} across and ${percent(area.y)} to ${percent(area.y + area.h)} down`
+}
 
 /** The picture a set of notes sits on, as the message names it. */
 export interface NotedPicture {
@@ -168,8 +182,7 @@ export function notesMessage(picture: NotedPicture, notes: readonly AssetNote[],
   const areas = notes.map(note => areaOf(note, aspect))
   const lines = notes.map((note, index) => {
     const area = areaOf(note, aspect)
-    const where = `${percent(area.x)} to ${percent(area.x + area.w)} across and ${percent(area.y)} to ${percent(area.y + area.h)} down`
-    return `${String(index + 1)}. ${PLACE_WORDS[placeOf(centreOf(note))]} (${where}): ${note.text}`
+    return `${String(index + 1)}. ${PLACE_WORDS[placeOf(centreOf(note))]} (${acrossAndDown(area)}): ${note.text}`
   })
   const tag = `${NOTES_TAG}reference_image ${picture.reference}, change_only ${areas.map(area => [area.x, area.y, area.w, area.h].map(fraction).join(' ')).join('; ')}]`
   return [

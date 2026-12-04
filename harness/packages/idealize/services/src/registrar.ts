@@ -70,6 +70,7 @@ function backendFor(
     pollIntervalMs: options.pollIntervalMs,
     ...row.inputSchemaUrl === undefined ? {} : { inputSchemaUrl: row.inputSchemaUrl },
     ...row.pricingUrl === undefined ? {} : { pricingUrl: row.pricingUrl },
+    ...row.uploadUrl === undefined ? {} : { uploadUrl: row.uploadUrl },
     cachedInputs: (endpoint: string) => readInputSchemaCache(options.home, row.id, endpoint),
     onInputSchema: (endpoint: string, schema: InputSchema) => { writeInputSchemaCache(options.home, row.id, endpoint, schema) },
   })

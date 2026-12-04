@@ -163,6 +163,32 @@ describe('PeoplePanel', () => {
     await waitFor(() => { expect(view.getByText('You')).toBeTruthy() })
   })
 
+  it('invites a colleague by email and says why an invitation was not sent', async () => {
+    let refuse = false
+    const calls = stubRoutes({
+      '': { configured: true, signedIn: true, email: 'sam@example.com', me: ME, people: [{ ...ZED, unread: 0 }] },
+      '/invite': () => {
+        return refuse ? new Error('That person was invited in the last day.') : { email: 'ada@example.com' }
+      },
+    })
+    const view = render(<PeoplePanel t={t} />)
+    fireEvent.click(await waitFor(() => view.getByRole('button', { name: 'Invite a colleague' })))
+    const send = view.getByRole('button', { name: 'Send invitation' }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    fireEvent.change(view.getByLabelText('Their email address'), { target: { value: ' Ada@example.com ' } })
+    fireEvent.click(send)
+    await waitFor(() => { expect(view.getByText('Invitation sent to ada@example.com.')).toBeTruthy() })
+    expect(calls.find(call => call.path === '/invite')?.body).toEqual({ email: 'Ada@example.com' })
+    expect((view.getByLabelText('Their email address') as HTMLInputElement).value).toBe('')
+    refuse = true
+    fireEvent.change(view.getByLabelText('Their email address'), { target: { value: 'ada@example.com' } })
+    fireEvent.click(send)
+    await waitFor(() => { expect(view.getByText('That person was invited in the last day.')).toBeTruthy() })
+    expect(view.queryByText('Invitation sent to ada@example.com.')).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: 'Close' }))
+    expect(view.getByRole('button', { name: 'Invite a colleague' })).toBeTruthy()
+  })
+
   it('attaches a file, sends it as the request body, and saves a received one to Downloads', async () => {
     const notes: Record<string, unknown>[] = [
       { id: 'n1', sender: 'zed-id', body: 'brief.pdf', createdAt: '2026-12-02T12:00:00Z', file: { name: 'brief.pdf', size: 2_300_000 } },

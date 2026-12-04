@@ -35,6 +35,7 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
     blocks: [] as { blocker: string; blocked: string }[],
     avatars: new Map<string, Uint8Array>(),
     files: new Map<string, Uint8Array>(),
+    invites: [] as { inviter: string; email: string }[],
     codes: new Map<string, string>(),
     access: new Map<string, string>(),
     refresh: new Map<string, string>(),
@@ -133,6 +134,15 @@ export function fakeService(now: () => number = () => Date.UTC(2026, 11, 2, 12))
       return bytes === undefined ? json(404, { error: 'not_found' }) : new Response(bytes as Uint8Array<ArrayBuffer>, { status: 200 })
     }
     if (me === undefined) return json(401, { message: 'JWT expired' })
+    if (url.pathname === '/functions/v1/people-invite') {
+      const email = String(body.email)
+      if (!email.endsWith('@example.com')) return json(400, { error: 'IDEalize People is open to @example.com addresses.' })
+      const joined = [...state.emails].some(([id, known]) => known === email && state.people.some(row => row.id === id))
+      if (joined) return json(409, { error: 'That person is already in People.' })
+      if (state.invites.some(invite => invite.email === email)) return json(429, { error: 'That person was invited in the last day.' })
+      state.invites.push({ inviter: me, email })
+      return json(200, { ok: true })
+    }
     if (url.pathname === '/auth/v1/logout') {
       state.access.delete(bearer!)
       return new Response(null, { status: 204 })

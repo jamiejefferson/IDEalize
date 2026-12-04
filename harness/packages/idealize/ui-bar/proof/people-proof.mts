@@ -150,6 +150,21 @@ check('the saved picture comes back from the service at 256px', loaded === 256, 
 await shot('people-04-directory.png')
 const me = (await api<{ me: { id: string } }>('/idealize/people')).me.id
 
+// ── Invite: the refusals, which send no email ─────────────────────────────
+await page.getByRole('button', { name: 'Invite a colleague' }).click()
+const inviteField = page.getByLabel('Their email address')
+const inviteAnswer = async (address: string, expected: string): Promise<void> => {
+  await inviteField.fill(address)
+  await page.getByRole('button', { name: 'Send invitation' }).click()
+  const shown = await page.getByText(expected).waitFor({ timeout: 30_000 }).then(() => true, () => false)
+  check(`inviting ${address === email ? 'your own address' : address === need('PEER_EMAIL') ? 'someone who has joined' : address} is refused in words`, shown, expected)
+}
+await inviteAnswer(need('PEER_EMAIL'), 'That person is already in People.')
+await shot('people-13-invite.png')
+await inviteAnswer(email, 'That is your own address.')
+await inviteAnswer('someone@example.com', 'IDEalize People is open to @example.com addresses.')
+await page.getByRole('button', { name: 'Close', exact: true }).click()
+
 // ── A note out ────────────────────────────────────────────────────────────
 await page.getByText(peerName, { exact: true }).click()
 await page.getByLabel(`Note to ${peerName}`).fill('The homepage draft is in the shared folder. Could you look before Thursday?')

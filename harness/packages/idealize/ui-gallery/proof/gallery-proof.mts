@@ -28,6 +28,7 @@
  * Usage: OUT=.idealize/proof pnpm exec tsx packages/idealize/ui-gallery/proof/gallery-proof.mts
  * The notes proof merges pictures with `ffmpeg`: the one `IDEALIZE_FFMPEG` names, or one on `PATH`.
  */
+import { execFile } from 'node:child_process'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -75,6 +76,11 @@ const PROOF_SHAPE = 'proof-shape'
 const PROOF_TONE = 'proof-tone'
 /** The length, in seconds, of the sound the notes proof marks. */
 const TONE_SECONDS = 20
+const PROOF_CLIP = 'proof-clip'
+/** The length, in seconds, of the clip the notes proof marks. */
+const CLIP_SECONDS = 20
+/** What the proof's stand-in for `edit_video` names the new version of a marked clip. */
+const EDITED_CLIP = 'The brass square, with the field turned green'
 const FIXTURE_BACKEND = 'fixture'
 const FIXTURE_STILL = 'fixture-still'
 const FIXTURE_MOTION = 'fixture-motion'
@@ -107,6 +113,27 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 /** A WxH RGB PNG: a solid ground under a lighter diagonal band, inside a pale border. */
+/**
+ * A real H.264 clip for the clip notes proof: a brass square crossing a blue
+ * field, so each frame of the filmstrip differs from the next. The fixture's
+ * own clip is a stub with no frames. `IDEALIZE_FFMPEG` names the program, as
+ * it does in the app; `ffmpeg` on the path is used otherwise.
+ */
+async function movingClip(seconds: number, file: string): Promise<Buffer> {
+  const length = `r=24:d=${String(seconds)}`
+  const graph = `color=c=0x264e84:s=640x360:${length}[field];color=c=0xd9a441:s=80x80:${length}[square];`
+    + '[field][square]overlay=x=\'40+t*24\':y=140,format=yuv420p[v]'
+  await new Promise<void>((done, fail) => {
+    execFile(process.env.IDEALIZE_FFMPEG ?? 'ffmpeg', [
+      '-y', '-hide_banner', '-loglevel', 'error', '-filter_complex', graph, '-map', '[v]', '-c:v', 'h264_videotoolbox', '-b:v', '600k', file,
+    ], (error, _stdout, stderr) => {
+      if (error === null) done()
+      else fail(new Error(`the clip notes proof needs ffmpeg with an H.264 encoder (set IDEALIZE_FFMPEG): ${stderr}`))
+    })
+  })
+  return await readFile(file)
+}
+
 /** A 16-bit mono WAV of a tone that swells and fades four times, so its waveform has a shape to read. */
 function toneWav(seconds: number): Buffer {
   const rate = 8000
@@ -202,9 +229,18 @@ const proofBackendPlugin = {
     }))
     // One sound with a real length and a shape to draw, for the sound notes proof.
     const tone = { id: PROOF_TONE, name: PROOF_TONE, artefact: 'audio' as const, inputModalities: ['text' as const], outputMediaTypes: ['audio/wav'] }
+    // One clip with real frames, for the clip notes proof.
+    const clip = { id: PROOF_CLIP, name: PROOF_CLIP, artefact: 'video' as const, inputModalities: ['text' as const], outputMediaTypes: ['video/mp4'] }
     ctx.effect(() => ctx.generation.register({
       id: PROOF_BACKEND,
       describe: () => [{
+        operation: 'generate' as const,
+        artefact: 'video' as const,
+        inputModalities: ['text' as const],
+        outputMediaTypes: ['video/mp4'],
+        availability: 'available' as const,
+        schemaVersion: GENERATION_SCHEMA_VERSION,
+      }, {
         operation: 'generate' as const,
         artefact: 'image' as const,
         inputModalities: ['text' as const],
@@ -219,7 +255,7 @@ const proofBackendPlugin = {
         availability: 'available' as const,
         schemaVersion: GENERATION_SCHEMA_VERSION,
       }],
-      models: () => [...models, tone],
+      models: () => [...models, tone, clip],
       generate: async (request) => {
         if (request.model.model === PROOF_REFUSING) {
           throw new GenerationError(
@@ -231,6 +267,16 @@ const proofBackendPlugin = {
         if (request.model.model === PROOF_SLOW) {
           // Never settles: the call stays in flight for the pending-tile proof.
           return await new Promise<never>(() => {})
+        }
+        if (request.model.model === PROOF_CLIP) {
+          return {
+            schemaVersion: GENERATION_SCHEMA_VERSION,
+            backend: PROOF_BACKEND,
+            model: PROOF_CLIP,
+            artefact: 'video' as const,
+            outputs: [{ mediaType: 'video/mp4', data: proofClip.toString('base64') }],
+            timestamp: Date.now(),
+          }
         }
         if (request.model.model === PROOF_TONE) {
           return {
@@ -303,6 +349,7 @@ const proofBackendPlugin = {
 
 // ── Boot the composition ───────────────────────────────────────────────────
 const root = await mkdtemp(join(tmpdir(), 'idealize-gallery-proof-'))
+const proofClip = await movingClip(CLIP_SECONDS, join(root, 'proof-clip.mp4'))
 const projectDir = join(root, 'project')
 await mkdir(projectDir, { recursive: true })
 
@@ -482,6 +529,10 @@ for (const session of Object.values(noted)) {
 const sounded = chat('sound-notes', 'Water dripping onto brass, to mark up.')
 await generate(sounded as never, { prompt: 'water dripping onto brass', duration_s: TONE_SECONDS }, { provider: PROOF_BACKEND, model: PROOF_TONE }, 'sound')
 
+// One clip with real frames for the clip notes proof: the fixture's own clip is a stub.
+const clipped = chat('clip-notes', 'A brass square crossing a blue field, to mark up.')
+await generate(clipped as never, { prompt: 'a brass square crossing a blue field', duration_s: CLIP_SECONDS }, { provider: PROOF_BACKEND, model: PROOF_CLIP }, 'motion')
+
 // Last, and the only un-awaited call: the never-settling generation reads the
 // preset choice after its dispatch returns, so nothing may reroute the choice
 // behind it.
@@ -534,7 +585,7 @@ context.effect(() => context.webServer.register({
 }), 'gallery-proof: page')
 
 const sessionsById = new Map<string, { events: readonly unknown[] }>()
-for (const session of [populated, generating, failing, empty, media, noted.light, noted.dark, sounded]) {
+for (const session of [populated, generating, failing, empty, media, noted.light, noted.dark, sounded, clipped]) {
   sessionsById.set(String(session.header.id), session as never)
 }
 context.effect(() => context.webServer.register({
@@ -567,8 +618,32 @@ context.effect(() => context.webServer.register({
         sentNotes.push(text)
         const tag = /\[notes reference_image (\S+), change_only ([^\]]+)\]\s*$/.exec(text)
         const session = sessionsById.get(id)
-        // A sound's notes are recorded and accepted: the page proves the message, and the tool has its own proof.
-        if (/\[notes reference_audio \S+, change_only [^\]]+\]\s*$/.test(text) && session !== undefined) {
+        // A sound's or a clip's notes are recorded and accepted: the page proves the message, and each tool has its own proof.
+        const clipNotes = /\[notes reference_video (\S+), change_only ([^\]]+)\]\s*$/.exec(text)
+        if (clipNotes !== null && session !== undefined) {
+          // The new version arrives as `edit_video` stores it: a call, an artefact from the store, a result.
+          callSeq += 1
+          const callId = CallId(`proof-call-${String(callSeq)}`)
+          const change_only = clipNotes[2]!.split(';').map((entry) => {
+            const [start, end, x, y, w, h] = entry.trim().split(/\s+/).map(Number)
+            return { start: start!, end: end!, prompt: 'as the note says', ...x === undefined ? {} : { area: { x, y: y!, w: w!, h: h! } } }
+          })
+          const call = (session as unknown as { append: (type: string, data: unknown) => { seq: number } }).append('tool/call', {
+            turn: 1, step: 1, callId, name: 'edit_video', arguments: JSON.stringify({ prompt: EDITED_CLIP, reference_video: clipNotes[1]!, change_only }),
+          })
+          await context.artefacts.create({
+            session: session as never,
+            mediaType: 'video/mp4',
+            bytes: proofClip,
+            settings: { prompt: EDITED_CLIP, reference_video: clipNotes[1]!, change_only },
+            sourceTask: { turnSeq: 1, callId, toolName: 'edit_video' },
+            provenance: { provider: PROOF_BACKEND, model: PROOF_CLIP, workspaceId: workspace.id },
+          })
+          ;(session as unknown as { append: (type: string, data: unknown, options?: unknown) => unknown }).append('tool/result', {
+            turn: 1, step: 1, message: createToolResultMessage({ callId, content: [{ type: 'text', text: 'done' }], isError: false }),
+          }, { surfaceOp: 'append', sourceEventSeqs: [call.seq] })
+        }
+        if (/\[notes reference_(audio|video) \S+, change_only [^\]]+\]\s*$/.test(text) && session !== undefined) {
           res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
           return
         }
@@ -836,6 +911,80 @@ for (const theme of ['light', 'dark'] as const) {
   const sentSeconds = soundTag.slice(2).map(Number)
   for (const [index, expected] of [4, 9, 13, 15].entries()) {
     if (Math.abs(sentSeconds[index]! - expected) > 0.2) throw new Error(`section time ${String(sentSeconds[index])} is not within 0.2 s of ${String(expected)}`)
+  }
+
+  // 0d. Notes on a clip. The clip opens with a filmstrip of its own clipFrames, a
+  // drag along the filmstrip marks a section, a click on the picture drops a
+  // pin at that moment and position, and Send posts the one message whose tag
+  // names the clip, each section in seconds and the pin's area.
+  await open(clipped, theme, 'video')
+  const clipId = await capture.locator('[data-clip-open]').first().getAttribute('data-clip-open')
+  const clipsBefore = await capture.locator('[data-clip-open]').count()
+  await capture.locator(`[data-gallery-open="${String(clipId)}"]`).click()
+  await capture.locator('[data-clip-frame]').nth(9).waitFor({ state: 'attached', timeout: 10_000 })
+  await capture.waitForFunction(() => {
+    const clipFrames = [...document.querySelectorAll<HTMLVideoElement>('[data-clip-frame]')]
+    const player = document.querySelector<HTMLVideoElement>('[data-gallery-player]')
+    return player !== null && player.readyState >= 2 && clipFrames.length === 10 && clipFrames.every(frame => frame.readyState >= 2)
+  }, undefined, { timeout: 15_000 })
+  const clipFrames = await capture.locator('[data-clip-frame]').evaluateAll(nodes => nodes.map((node) => {
+    const frame = node as HTMLVideoElement
+    return { wanted: Number(frame.getAttribute('data-clip-frame')), at: frame.currentTime, width: frame.videoWidth }
+  }))
+  console.log(`clip-notes/${theme}: frames=${JSON.stringify(clipFrames.map(frame => frame.at))}`)
+  if (clipFrames.some(frame => frame.width === 0 || Math.abs(frame.at - frame.wanted) > 0.1)) throw new Error('the filmstrip is not showing the clip\'s own clipFrames')
+  // The clip plays when it opens; the marks below are made on a still frame.
+  if (await capture.locator('[data-clip-play]').getAttribute('aria-pressed') === 'true') await capture.locator('[data-clip-play]').click()
+  const stripBox = (await capture.locator('[data-clip-track]').boundingBox())!
+  const clipMoment = (seconds: clipNumber): clipNumber => stripBox.x + stripBox.width * (seconds / CLIP_SECONDS)
+  const stripMiddle = stripBox.y + stripBox.height / 2
+  await capture.mouse.move(clipMoment(4), stripMiddle)
+  await capture.mouse.down()
+  await capture.mouse.move(clipMoment(6), stripMiddle, { steps: 4 })
+  await capture.mouse.move(clipMoment(9), stripMiddle, { steps: 4 })
+  await capture.mouse.up()
+  await capture.locator('[data-note-editor] textarea').fill('Make the square spin through here')
+  await capture.keyboard.press('Enter')
+  // A click along the filmstrip moves the playhead and lets go of the section.
+  await capture.mouse.click(clipMoment(14), stripMiddle)
+  await capture.waitForFunction(() => Math.abs((document.querySelector<HTMLVideoElement>('[data-gallery-player]')?.currentTime ?? 0) - 14) < 0.2)
+  const clipPictureBox = (await capture.locator('[data-clip-layer]').boundingBox())!
+  const clipPinned = { x: 0.25, y: 0.5 }
+  await capture.mouse.click(clipPictureBox.x + clipPictureBox.width * clipPinned.x, clipPictureBox.y + clipPictureBox.height * clipPinned.y)
+  await capture.locator('[data-note-editor] textarea').fill('Turn the field behind the square green')
+  await capture.keyboard.press('Enter')
+  const clipMarks = await capture.locator('[data-clip-track] [data-sound-section]').count()
+  const clipPins = await capture.locator('[data-clip-pin]').count()
+  const clipWhere = await capture.locator('[data-notes] [data-note]').evaluateAll(nodes => nodes.map(node => node.querySelector('textarea')?.previousElementSibling?.textContent ?? ''))
+  console.log(`clip-notes/${theme}: marks=${String(clipMarks)} pins=${String(clipPins)} where=${JSON.stringify(clipWhere)}`)
+  if (clipMarks !== 2 || clipPins !== 1) throw new Error(`expected 2 marks and 1 pin on the clip, found ${String(clipMarks)} and ${String(clipPins)}`)
+  if (clipWhere.join('|') !== '0:04 to 0:09|at 0:14, middle left') throw new Error(`the notes list reads ${JSON.stringify(clipWhere)}`)
+  // The clip, its filmstrip, Play and Send all sit inside the window.
+  const clipSend = (await capture.locator('[data-notes-send]').boundingBox())!
+  const clipBar = (await capture.locator('[data-clip-play]').boundingBox())!
+  if (clipSend.y + clipSend.height > 840 || clipBar.y + clipBar.height > 840) throw new Error('Send or Play sits below the window on an opened clip')
+  await shoot('gallery-clip-notes', theme)
+  await capture.locator('[data-notes-send]').click()
+  await capture.locator('[data-gallery-enlarged]').waitFor({ state: 'detached', timeout: 10_000 })
+  const clipMessage = sentNotes.at(-1) ?? ''
+  const clipNumber = '(\\d+(?:\\.\\d{1,3})?)'
+  const clipTag = new RegExp(`\\[notes reference_video (\\S+), change_only ${clipNumber} ${clipNumber}; ${clipNumber} ${clipNumber} ${clipNumber} ${clipNumber} ${clipNumber} ${clipNumber}\\]$`).exec(clipMessage)
+  console.log(`clip-notes/${theme}: sent ${JSON.stringify(clipMessage)}`)
+  if (clipTag === null) throw new Error('the clip\'s notes do not end with a well-formed tag')
+  if (clipTag[1] !== clipId) throw new Error('the tag does not name the opened clip')
+  const [sectionStart, sectionEnd, pinStart, pinEnd, areaX, areaY, areaW, areaH] = clipTag.slice(2).map(Number) as [clipNumber, clipNumber, clipNumber, clipNumber, clipNumber, clipNumber, clipNumber, clipNumber]
+  for (const [sent, expected] of [[sectionStart, 4], [sectionEnd, 9], [pinStart, 13], [pinEnd, 15]] as const) {
+    if (Math.abs(sent - expected) > 0.2) throw new Error(`clip time ${String(sent)} is not within 0.2 s of ${String(expected)}`)
+  }
+  // The new version is an `edit_video` call's artefact, and the grid shows it beside the original.
+  await capture.waitForFunction(wanted => document.querySelectorAll('[data-clip-open]').length === wanted, clipsBefore + 1, { timeout: 10_000 })
+  await capture.locator('[data-clip-open]').first().click({ force: true })
+  const editedPrompt = await capture.locator('[data-gallery-enlarged] [data-gallery-detail="prompt"]').textContent()
+  await capture.locator('[data-gallery-close]').click()
+  console.log(`clip-notes/${theme}: new version ${JSON.stringify(editedPrompt)}`)
+  if (editedPrompt !== EDITED_CLIP) throw new Error(`the edit_video row is named ${JSON.stringify(editedPrompt)}`)
+  if (Math.abs(areaX + areaW / 2 - clipPinned.x) > 0.03 || Math.abs(areaY + areaH / 2 - clipPinned.y) > 0.03) {
+    throw new Error(`the pin's area ${JSON.stringify([areaX, areaY, areaW, areaH])} is not centred on the click`)
   }
 
   // PROOF_ONLY=notes stops here, for a run that proves the notes alone.

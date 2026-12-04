@@ -24,6 +24,8 @@ IDEalize had no accounts. A chat's agent could send a note to another chat on th
 
 **A note can carry one file (added the same day, after 1.0.36).** The pane sends the file's bytes as the body of one request; the host stores them in a private bucket under `<sender>/<recipient>/<id>` and then inserts the note with the path, name and size. Storage policies let the sender and the recipient read that path and nobody else. The recipient saves the file with a button; the host writes it into the Downloads folder under a plain, unused name. No route hands a received file's bytes to a page, so a file another person sent is never rendered or run by the app.
 
+**A person can invite a colleague by email (added 2026-12-02).** The pane posts one address to the host, which asks the service to send the email. The service function checks the caller's session and profile, the address, and a ledger that limits a person to ten invitations a day and an address to one. The ledger stores a hash of the address. The email names the inviter, says where to get the app and how to join, and carries no link that signs anyone in. Agents cannot invite: an invitation sends email to a third person under the user's name.
+
 ## Alternatives considered
 
 **Serving a received file as a browser download.** It needs the desktop shell to accept downloads, which no pane relies on today, and it puts another person's bytes on the app's own origin. Saving from the host needs neither.

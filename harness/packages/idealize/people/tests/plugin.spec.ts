@@ -177,6 +177,17 @@ describe('the People routes', () => {
     expect([empty.status, empty.json()]).toEqual([400, { error: 'That file is empty.' }])
   })
 
+  it('emails an invitation from the person, and offers agents no way to send one', async () => {
+    const { call, signIn, state, ctx } = await mount()
+    const me = await signIn()
+    const sent = await call('/idealize/people/invite', { body: { email: 'ada@example.com' } })
+    expect([sent.status, sent.json()]).toEqual([200, { email: 'ada@example.com' }])
+    expect(state.invites).toEqual([{ inviter: me, email: 'ada@example.com' }])
+    const again = await call('/idealize/people/invite', { body: { email: 'ada@example.com' } })
+    expect([again.status, again.json()]).toEqual([429, { error: 'That person was invited in the last day.' }])
+    expect((ctx.get('idealizePeople') as unknown as Record<string, unknown>).invite).toBeUndefined()
+  })
+
   it('answers a refusal with its status and words, and an unreachable service with 502', async () => {
     const { call, signIn, state } = await mount()
     const refused = await call('/idealize/people/code', { body: { email: 'sam@elsewhere.com' } })

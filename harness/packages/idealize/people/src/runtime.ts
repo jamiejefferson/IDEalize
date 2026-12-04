@@ -175,6 +175,19 @@ export class PeopleRuntime {
   }
 
   /**
+   * Invite a colleague to People by email. Only the person does this; no agent command reaches it.
+   * @param email - the address to invite.
+   * @returns the address the invitation went to.
+   */
+  async invite(email: string): Promise<{ email: string }> {
+    const session = await this.session()
+    const address = email.trim().toLowerCase()
+    if (!EMAIL.test(address)) refuse(400, 'Enter an email address.')
+    await this.api().invite(session.accessToken, address)
+    return { email: address }
+  }
+
+  /**
    * Sign in with an emailed code.
    * @param email - the address the code went to.
    * @param code - the code as typed; spaces are ignored.

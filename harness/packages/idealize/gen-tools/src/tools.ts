@@ -53,6 +53,7 @@ import { approvedModels } from './approved.ts'
 import type { ApprovalFace } from './paid.ts'
 import { createTalkTools, TALK_SECTION } from './talk.ts'
 import { createEditSoundTool } from './edit-sound.ts'
+import { createEditVideoTool } from './edit-video.ts'
 import { createInspectVideoTool, describeFile } from './inspect-video.ts'
 import { keepOutside, readAreas } from './keep-outside.ts'
 import type { KeepDeps } from './keep-outside.ts'
@@ -66,6 +67,12 @@ export {
   readSections, sectionModelRank, soundFacts, spliceArguments, uploadArguments,
 } from './edit-sound.ts'
 export type { SoundFacts, SoundSection } from './edit-sound.ts'
+export {
+  CLIP_FADE_S, clipFacts, clipModelRank, compareArguments, createEditVideoTool, cutArguments, EDIT_VIDEO_TOOL, frameMasks,
+  joinClipArguments, joinFrames, MAX_CLIP_SECTION_S, MAX_CLIP_SECTIONS, MIN_CLIP_SECTION_S, MIN_SENT_S,
+  readClipSections, SENT_SHORT_SIDE, sentSpan,
+} from './edit-video.ts'
+export type { ClipFacts, ClipSection, ClipSpan, JoinFrames } from './edit-video.ts'
 export { createInspectVideoTool, frameTimes, INSPECT_TOOL, sheetArguments, videoFacts } from './inspect-video.ts'
 export { createSoundtrackTool, findFfmpeg, joinArguments, SOUNDTRACK_TOOL, STUDIO_SECTION } from './soundtrack.ts'
 export type { SoundtrackDeps } from './soundtrack.ts'
@@ -638,8 +645,9 @@ export function createGenerationTools(
             ? (needsPicture.model.name === entry.model.name
               ? `The prompt version of ${entry.model.name} can't start from a picture. Changed to its picture version.`
               : `${needsPicture.model.name} can't start from a picture. Changed to ${entry.model.name}, which can.`)
-            : needsPicture.model.requiredInputs?.includes('audio') === true
-              ? `${needsPicture.model.name} changes a sound it is given, and this call has none. Changed to ${entry.model.name}, which starts from a prompt.`
+            : needsPicture.model.requiredInputs?.includes('audio') === true || needsPicture.model.requiredInputs?.includes('video') === true
+              ? `${needsPicture.model.name} changes a ${spec.artefact === 'video' ? 'clip' : 'sound'} it is given, and this call has none. `
+                + `Changed to ${entry.model.name}, which starts from a prompt.`
               : needsPicture.model.name === entry.model.name
                 ? `The picture version of ${entry.model.name} needs a starting picture, and this has none. Changed to its prompt version.`
                 : `${needsPicture.model.name} needs a starting picture, and this has none. Changed to ${entry.model.name}, which starts from a prompt.`)
@@ -809,6 +817,9 @@ export function apply(ctx: Context, config: Config = {}): void {
   // Changing part of a sound is a job of its own: one generation per marked section, joined back on this computer.
   const editSound = createEditSoundTool(ctx)
   ctx.effect(() => ctx.tools.register(editSound), `gen-tools: ${editSound.name}`)
+  // So is changing part of a clip: each section is cut out, re-made and put back between the original's frames.
+  const editVideo = createEditVideoTool(ctx)
+  ctx.effect(() => ctx.tools.register(editVideo), `gen-tools: ${editVideo.name}`)
   // It writes a soundtrack's prompt without seeing the clip, so it is given the length and the frames.
   const inspect = createInspectVideoTool(ctx)
   ctx.effect(() => ctx.tools.register(inspect), `gen-tools: ${inspect.name}`)

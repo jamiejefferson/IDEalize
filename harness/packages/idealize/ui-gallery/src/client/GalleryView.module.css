@@ -1113,3 +1113,57 @@ button.soundPrompt:focus-visible {
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-secondary);
 }
+
+/* The opened view of a clip: the clip with the pins dropped on it, the
+   filmstrip its sections are marked along, and Play with the clock. The clip
+   gives up height to the filmstrip and the bar, so all three stay in view. */
+.clipStage {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+}
+
+.clipPicture {
+  align-self: center;
+}
+
+.clipVideo {
+  max-height: calc(80vh - 170px);
+}
+
+.clipTrack {
+  flex: none;
+  height: 64px;
+  background: #000;
+}
+
+.clipFrames {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.clipFrame {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clipHint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: right;
+}
+
+/* Frames can be any colour, so the playhead over them is white with a dark edge. */
+.clipPlayhead {
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+}

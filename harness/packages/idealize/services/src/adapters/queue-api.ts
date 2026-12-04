@@ -17,6 +17,15 @@ export function imageAttachment(request: GenerationRequest): GenAttachment | und
 }
 
 /**
+ * The first clip attachment of a request, when it carries one.
+ * @param request - the task request.
+ * @returns the attachment, or undefined.
+ */
+export function videoAttachment(request: GenerationRequest): GenAttachment | undefined {
+  return (request.attachments ?? []).find(attachment => attachment.mediaType.startsWith('video/'))
+}
+
+/**
  * The first sound attachment of a request, when it carries one.
  * @param request - the task request.
  * @returns the attachment, or undefined.
@@ -51,7 +60,8 @@ export function endpointFor(modelId: string, request: GenerationRequest): string
  * Build the JSON body for `POST queue.fal.run/<endpoint>`: the prompt, the
  * first image attachment as a data URL (`image_url`, the field fal's
  * image-conditioned endpoints share), the first sound attachment as a data
- * URL (`audio_url`, the field its sound-editing endpoints share), and the seam's neutral settings mapped
+ * URL (`audio_url`, the field its sound-editing endpoints share), the first clip attachment the same way
+ * (`video_url`, the field its clip-editing endpoints share), and the seam's neutral settings mapped
  * onto fal's vocabulary — `aspect` `a:b` becomes `aspect_ratio`, `aspect`
  * `WxH` becomes `image_size {width, height}`, `duration_s` becomes `duration`,
  * `count` becomes `num_images`. Other settings pass through under their own
@@ -76,6 +86,8 @@ export function queuePayload(request: GenerationRequest): Record<string, unknown
   if (image !== undefined) body['image_url'] = `data:${image.mediaType};base64,${image.data}`
   const audio = audioAttachment(request)
   if (audio !== undefined) body['audio_url'] = `data:${audio.mediaType};base64,${audio.data}`
+  const video = videoAttachment(request)
+  if (video !== undefined) body['video_url'] = `data:${video.mediaType};base64,${video.data}`
   return body
 }
 
