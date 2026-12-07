@@ -20,6 +20,7 @@ import type {
 } from '@deepseek-ai/dsh-client-runtime/client'
 import type { WorkspaceBrowserProps } from './contract/slots.ts'
 import type { SessionNode, SessionOrderBy } from './tree.ts'
+import { notifyProjectViewed } from './project-viewed.ts'
 import { deriveFlat, deriveGroups, deriveSearchResults, UNGROUPED_KEY } from './tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './rows/Rows.tsx'
 import { ProjectLookDialog, refreshProjectLooks } from './rows/ProjectLook.tsx'
@@ -461,6 +462,7 @@ function SessionTree({
                 group={group}
                 t={t}
                 onToggle={() => {
+                  if (group.workspaceId !== undefined && group.cwd !== undefined) notifyProjectViewed(group.cwd)
                   if (group.expanded) {
                     setExpandedSessionGroups(keys => keys.filter(key => key !== group.key))
                   }

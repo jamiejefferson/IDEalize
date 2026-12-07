@@ -9,6 +9,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
+import { PROJECT_VIEWED_EVENT } from '../src/client/project-viewed.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { WorkspaceBrowser } from '../src/client/WorkspaceBrowser.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -233,6 +234,21 @@ describe('WorkspaceBrowser', () => {
     // Collapse hides the row again.
     fireEvent.click(screen.getByText('alpha'))
     expect(screen.queryByText('alpha-s')).toBeNull()
+  })
+
+  it('names the project on a click on its row, so the panes that show one project turn to it', () => {
+    const picked: unknown[] = []
+    const listen = (event: Event): void => { picked.push((event as CustomEvent<unknown>).detail) }
+    document.addEventListener(PROJECT_VIEWED_EVENT, listen)
+    mount({
+      useSessions: hook(sessionState([summary('alpha-s', 1), summary('beta-s', 2)])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['alpha-s']), workspace('beta', ['beta-s'])])),
+    })
+    fireEvent.click(screen.getByText('beta'))
+    // A chat row opens the chat, whose project the panes then follow on their own.
+    fireEvent.click(screen.getByText('alpha-s'))
+    document.removeEventListener(PROJECT_VIEWED_EVENT, listen)
+    expect(picked).toEqual([{ path: '/projects/beta' }])
   })
 
   it('shows five sessions by default and clears transient show-all when the Workspace collapses', () => {

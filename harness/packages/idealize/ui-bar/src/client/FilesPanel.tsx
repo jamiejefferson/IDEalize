@@ -1023,6 +1023,19 @@ export function FilesPanel({
     setTarget(current => current ?? rootsOfView(viewOf(scope, kind))[0])
   }, [rootsOfView, scope, kind, target])
 
+  // The pane turned to another project (another chat opened, or a project
+  // picked in the sidebar): the creation target follows it, so a new file
+  // never lands in the project the pane has just left.
+  const projectTabNow = Array.isArray(tabs) ? tabs.find(tab => tab.id === 'project') : undefined
+  const shownProject = projectTabNow === undefined ? undefined : rootsOf(projectTabNow).map(root => root.path).join('\n')
+  const lastShownProject = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (shownProject === undefined) return
+    const before = lastShownProject.current
+    lastShownProject.current = shownProject
+    if (before !== undefined && before !== shownProject) setTarget(rootsOfView(viewOf(scope, kind))[0])
+  }, [shownProject, rootsOfView, scope, kind])
+
   // A project's documentation folder is the user's to decide: the picker
   // writes the choice through @idealize/setup, and an empty path returns the
   // project to the folder the vault resolves for it.

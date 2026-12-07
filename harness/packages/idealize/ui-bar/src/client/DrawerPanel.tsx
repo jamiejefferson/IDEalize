@@ -184,6 +184,8 @@ export function DrawerPanel(props: DrawerPanelProps) {
   const inspect = useBarView(state => state.inspect)
   const filesReload = useBarView(state => state.filesReload)
   const reveal = useBarView(state => state.reveal)
+  // The project picked in the sidebar leads the Files pane; the open chat's project stands otherwise.
+  const viewedProject = useBarView(state => state.viewedProject) ?? undefined
   const currentSession = useSessions(state => state.current)
   const [canReveal, setCanReveal] = useState(false)
   const [canTrash, setCanTrash] = useState(false)
@@ -254,7 +256,7 @@ export function DrawerPanel(props: DrawerPanelProps) {
             canReveal={canReveal}
             canTrash={canTrash}
             canOpenExternal={canOpenExternal}
-            currentCwd={currentCwd()}
+            currentCwd={viewedProject ?? currentCwd()}
             pickDirectory={pickDirectory}
             onOpenFile={openFile}
             onAddToChat={addToChat}
@@ -264,7 +266,7 @@ export function DrawerPanel(props: DrawerPanelProps) {
             externalReload={filesReload}
             archived={scope => (
               <ArchivedChatsSeat
-                projectPath={scope === 'project' ? projectRoot() ?? '' : undefined}
+                projectPath={scope === 'project' ? viewedProject ?? projectRoot() ?? '' : undefined}
                 useSessions={useSessions}
                 useWorkspaces={useWorkspaces}
                 restore={restoreChat}

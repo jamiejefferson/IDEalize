@@ -4,7 +4,7 @@
 // Appearance entry seats the appearance plugin's panel, and the Service
 // hatch pane switches between its Service and Composition tabs.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-web-react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -126,8 +126,11 @@ describe('IdealizeBar', () => {
   })
 })
 
-function drawer(panel: BarPanel | null, current?: string) {
-  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ reveal: false })))))
+function drawer(
+  panel: BarPanel | null, current?: string,
+  fetchImpl: (input: RequestInfo | URL) => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify({ reveal: false }))),
+) {
+  vi.stubGlobal('fetch', vi.fn(fetchImpl))
   const barView = createBarViewStore()
   barView.update((draft) => { draft.panel = panel })
   const Appearance = vi.fn(() => <div data-testid="appearance-panel">inspector</div>)
@@ -176,7 +179,7 @@ function drawer(panel: BarPanel | null, current?: string) {
     },
   }
   const view = render(<DrawerPanel {...props} />)
-  return { view, props, Appearance }
+  return { view, props, Appearance, barView }
 }
 
 describe('DrawerPanel', () => {
@@ -230,6 +233,34 @@ describe('DrawerPanel', () => {
     expect(view.getByTestId('terminal-grid').textContent).toBe('home')
     fireEvent.click(view.getByRole('button', { name: 'Close panel' }))
     expect(props.closePanel).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns the Files pane to the project picked in the sidebar, and leaves the Terminal in the chat\'s folder', async () => {
+    const listed: string[] = []
+    const json = (body: unknown): Promise<Response> => Promise.resolve(new Response(JSON.stringify(body)))
+    const { view, barView } = drawer('files', undefined, (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.startsWith('/idealize/bar/aliases')) {
+        return json({
+          tabs: [{ id: 'project', state: 'ok', roots: [{ name: 'proj', path: '/w/proj' }, { name: 'other', path: '/w/other' }] }],
+        })
+      }
+      if (url.startsWith('/idealize/bar/files')) {
+        listed.push(decodeURIComponent(url.split('path=')[1] ?? ''))
+        return json({ entries: [] })
+      }
+      return json({ reveal: false })
+    })
+    // No chat is open and nothing is picked: every project stands.
+    await waitFor(() => { expect(view.getByRole('button', { name: /other/ })).toBeTruthy() })
+    expect(view.getByRole('button', { name: /proj/ })).toBeTruthy()
+
+    act(() => { barView.update((draft) => { draft.viewedProject = '/w/other' }) })
+    await waitFor(() => { expect(view.queryByRole('button', { name: /proj/ })).toBeNull() })
+    expect(listed).toContain('/w/other')
+
+    act(() => { barView.update((draft) => { draft.panel = 'terminal' }) })
+    expect(view.getByTestId('terminal-grid').textContent).toBe('home')
   })
 
   it('the Terminal pane shows an empty seat while no terminal plugin is composed', () => {

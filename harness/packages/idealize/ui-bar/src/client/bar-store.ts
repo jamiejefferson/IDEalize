@@ -72,6 +72,12 @@ export interface BarViewState {
   inspect: InspectRequest | null
   /** A pending reveal for the Files pane (null = nothing outstanding). */
   reveal: RevealRequest | null
+  /**
+   * The folder of the project the person picked in the sidebar, which the
+   * Files pane shows in place of the open chat's project (null = follow the
+   * open chat). Opening a chat clears it.
+   */
+  viewedProject: string | null
   /** Bumped when an artefact lands, so the Files pane re-lists every folder it has loaded. */
   filesReload: number
   /**
@@ -91,6 +97,7 @@ export type BarViewStore = SnapshotStore<BarViewState>
  */
 export function createBarViewStore(): BarViewStore {
   return createSnapshotStore<BarViewState>({
-    panel: null, hatchTab: 'service', file: null, notesFile: null, brainsRequest: null, inspect: null, filesReload: 0, reveal: null, terminalAvailable: false,
+    panel: null, hatchTab: 'service', file: null, notesFile: null, brainsRequest: null, inspect: null, filesReload: 0, reveal: null,
+    viewedProject: null, terminalAvailable: false,
   })
 }

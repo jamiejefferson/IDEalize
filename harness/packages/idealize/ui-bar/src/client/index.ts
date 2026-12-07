@@ -63,6 +63,7 @@ import { onArtefactLanded, onRevealRequest } from '@idealize/artefacts/src/clien
 // The sidebar rail's in-window Studio request, the same kind of stateless module.
 import { type BridgeFeedAttachment, followBridgeFeed } from '@idealize/askbar/src/client/bridge-feed.ts'
 import { onStudioRequest } from '@idealize/askbar/src/client/studio-request.ts'
+import { followPickedProject } from './project-viewed.ts'
 import { createBarViewStore, type BarPanel, type BarViewState, type BrainsRequest, type HatchTab } from './bar-store.ts'
 import { IdealizeBar, MARKET_LAUNCHER_SELECTOR, type IdealizeBarInjected } from './IdealizeBar.tsx'
 import { BarIconModels, BarIconPlugins } from './BarIcons.tsx'
@@ -858,6 +859,13 @@ export function apply(ctx: ClientContext): void {
     if (current === undefined) return undefined
     return workspacesFace.list.getSnapshot().items.find(item => item.sessionIds.includes(current))?.path ?? currentCwd()
   }
+
+  // ── The project picked in the sidebar ───────────────────────────────────
+  // A click on a project's row turns the Files pane (files, documentation,
+  // archived chats) to that project. Opening a chat hands the pane back to
+  // the chat's own project, so the pick lasts until the open chat changes.
+  ctx.effect(() => followPickedProject(barView, sessionsFace.list),
+    'idealize-bar: the Files pane follows the project picked in the sidebar')
 
   // ── The galleries' Reveal ───────────────────────────────────────────────
   // A Reveal beside a tile's Archive names the file by its project-relative

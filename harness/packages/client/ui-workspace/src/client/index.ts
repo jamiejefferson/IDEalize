@@ -25,6 +25,8 @@ export type {
   WorkspaceBrowserInjected, WorkspaceBrowserProps, WorkspacePickerInjected, WorkspacePickerProps,
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
+export { notifyProjectViewed, PROJECT_VIEWED_EVENT } from './project-viewed.ts'
+export type { ProjectViewedDetail } from './project-viewed.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
