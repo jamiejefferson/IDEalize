@@ -28,9 +28,10 @@ import { ArtefactId } from '@idealize/artefacts'
 import { GENERATION_SCHEMA_VERSION } from '@idealize/generate'
 import type { CapabilityRequirement, GenerationRequest } from '@idealize/generate'
 import { approvedModels } from './approved.ts'
-import { describeFile, videoFacts } from './inspect-video.ts'
+import { describeFile, seesPictures, videoFacts } from './inspect-video.ts'
+import type { AttachmentsFace, SheetImage } from './inspect-video.ts'
 import { changeMask, compareSize, decodePng, encodePng, readAreas } from './keep-outside.ts'
-import type { KeepDeps, PictureArea, PictureSize } from './keep-outside.ts'
+import type { ChangeMask, KeepDeps, PictureArea, PictureSize, Raster } from './keep-outside.ts'
 import { confirmPaidGeneration } from './paid.ts'
 import type { ApprovalFace } from './paid.ts'
 import { findFfmpeg, resolveInput, runProgram } from './soundtrack.ts'
@@ -58,6 +59,12 @@ export const SENT_SHORT_SIDE = 720
 
 /** The frame rate assumed for a clip whose own cannot be read. */
 const FALLBACK_FPS = 30
+
+/** The setting that carries the frame a re-made piece opens on; the queue adapter gives it the endpoint's own name. */
+export const FIRST_FRAME_SETTING = 'first_frame_url'
+
+/** The setting that carries the frame a re-made piece closes on. */
+export const LAST_FRAME_SETTING = 'last_frame_url'
 
 /** What a model must do to be considered: make a clip from words and a clip it is given. */
 const SEES_A_CLIP: readonly CapabilityRequirement[] = [{ operation: 'generate', artefact: 'video', inputModalities: ['text', 'video'] }]
@@ -131,15 +138,18 @@ export function readClipSections(raw: unknown, duration: number): ClipSection[] 
 }
 
 /**
- * The piece of the clip a model is sent for one section: the section, the
- * dissolve either side of it, and enough more to reach the length the editing
- * models accept, kept inside the clip.
+ * The piece of the clip that is re-made for one section: the section, widened
+ * about its middle to the length the editing models accept, kept inside the
+ * clip. The whole piece is re-made and put back. The first build used only the
+ * section's frames out of it, and a model that moves a thing from the piece's
+ * first frame then met the original part-way through: the dissolve showed the
+ * thing twice, see-through (JJ, 4 Dec 2026, the "replicated rabbit").
  * @param section - the section's start and end in seconds.
  * @param duration - the clip's length in seconds.
  * @returns the piece's start and end in seconds.
  */
 export function sentSpan(section: ClipSpan, duration: number): ClipSpan {
-  const wanted = Math.max(section.end - section.start + 2 * CLIP_FADE_S, MIN_SENT_S)
+  const wanted = Math.max(section.end - section.start, MIN_SENT_S)
   const length = Math.min(wanted, duration)
   const centred = (section.start + section.end) / 2 - length / 2
   const start = Math.min(Math.max(0, centred), duration - length)
@@ -200,26 +210,61 @@ export interface JoinFrames {
 }
 
 /**
- * Where one section's join falls, in frames.
- * @param section - the section's start and end in seconds.
+ * Where one piece's join falls, in frames. The piece is put back whole, and
+ * each dissolve lies inside it, over the frames nearest the end the model was
+ * told to hold, so the two pictures it blends show the same thing.
  * @param span - the piece the model was sent.
  * @param facts - the clip's length and frame rate.
  * @returns the frames.
  */
-export function joinFrames(section: ClipSpan, span: ClipSpan, facts: Pick<ClipFacts, 'duration' | 'fps'>): JoinFrames {
+export function joinFrames(span: ClipSpan, facts: Pick<ClipFacts, 'duration' | 'fps'>): JoinFrames {
   const frame = (seconds: number): number => Math.round(seconds * facts.fps)
-  const half = Math.max(1, Math.round(CLIP_FADE_S * facts.fps / 2))
-  const start = frame(section.start)
-  const end = frame(section.end)
-  const head = start - half > 0
-  const tail = end + half < frame(facts.duration)
+  const start = frame(span.start)
+  const end = frame(span.end)
+  // No dissolve is longer than a third of the piece.
+  const fade = Math.max(1, Math.min(Math.round(CLIP_FADE_S * facts.fps), Math.floor((end - start) / 3)))
+  const head = start > 0
+  const tail = end < frame(facts.duration)
   return {
-    from: head ? start - half : 0,
-    to: tail ? end + half : undefined,
-    headFade: head ? half * 2 : 0,
-    tailFade: tail ? half * 2 : 0,
-    sent: frame(span.start),
+    from: start,
+    to: tail ? end : undefined,
+    headFade: head ? fade : 0,
+    tailFade: tail ? fade : 0,
+    sent: start,
   }
+}
+
+/**
+ * The moments of the two frames a re-made piece is told to hold: the piece's
+ * first frame and its last. An end of the piece that is an end of the clip has
+ * nothing to meet, so the model is left free there.
+ * @param span - the piece the model is sent.
+ * @param facts - the clip's length and frame rate.
+ * @returns the moments in seconds; undefined where there is no join.
+ */
+export function heldMoments(span: ClipSpan, facts: Pick<ClipFacts, 'duration' | 'fps'>): { first?: number; last?: number } {
+  const frames = joinFrames(span, facts)
+  return {
+    ...frames.headFade > 0 ? { first: frames.from / facts.fps } : {},
+    ...frames.to === undefined ? {} : { last: (frames.to - 1) / facts.fps },
+  }
+}
+
+/**
+ * The `ffmpeg` arguments that write one frame of the clip at its own size, as the JPEG a model is told to hold.
+ * @param input - the clip as it stands.
+ * @param moment - the frame's time in seconds.
+ * @param size - the clip's frame size.
+ * @param output - where the `.jpg` is written.
+ * @returns the argument list.
+ */
+export function heldFrameArguments(input: string, moment: number, size: PictureSize, output: string): string[] {
+  const grow = Math.max(1, SENT_SHORT_SIDE / Math.min(size.width, size.height))
+  const even = (value: number): string => String(Math.round(value * grow / 2) * 2)
+  return [
+    '-y', '-hide_banner', '-loglevel', 'error', '-ss', at(moment), '-i', input, '-an',
+    '-vf', `scale=${even(size.width)}:${even(size.height)}:flags=lanczos`, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '2', output,
+  ]
 }
 
 /**
@@ -284,7 +329,13 @@ export function compareArguments(
  * @returns one grey PNG a frame, white where the re-made picture is taken.
  */
 export function frameMasks(originals: readonly Uint8Array[], remades: readonly Uint8Array[], area: PictureArea): Buffer[] {
-  const compared = originals.map((bytes, index) => changeMask(decodePng(bytes), decodePng(remades[index] as Uint8Array), [area]))
+  // A thing that moves leaves the marked place, so each frame also starts from where the change was in the frame before.
+  const compared: ChangeMask[] = []
+  for (const [index, bytes] of originals.entries()) {
+    const before = compared[index - 1]
+    const carried = before?.followed === true ? before.mask : undefined
+    compared.push(changeMask(decodePng(bytes), decodePng(remades[index] as Uint8Array), [area], carried))
+  }
   // A frame where nothing changed at the place keeps the original, unless no frame shows a change to follow:
   // then the marked rectangle is taken throughout, as for a picture.
   const anyFollowed = compared.some(found => found.followed)
@@ -347,6 +398,95 @@ export function joinClipArguments(
   ]
 }
 
+/** How many moments of each section the check sheet shows. */
+export const CHECK_MOMENTS = 4
+
+/** How far before a section's end its last checked frame is taken, in seconds. */
+const CHECK_END_MARGIN_S = 0.15
+
+/** The width, in pixels, of one frame on the check sheet. */
+export const CHECK_FRAME_WIDTH = 320
+
+/**
+ * The moments of one section the check sheet shows: its first frame, its last, and two between.
+ * @param section - the section's start and end in seconds.
+ * @param facts - the clip's length and frame rate.
+ * @returns the moments in seconds, in order.
+ */
+export function checkMoments(section: ClipSpan, facts: Pick<ClipFacts, 'duration' | 'fps'>): number[] {
+  // A little in from the end: a clip's stated length is its sound's, and can run past its last frame.
+  const last = Math.max(section.start, Math.min(section.end, facts.duration) - Math.max(CHECK_END_MARGIN_S, 2 / facts.fps))
+  return Array.from({ length: CHECK_MOMENTS }, (_unused, index) =>
+    Math.round((section.start + (last - section.start) * index / (CHECK_MOMENTS - 1)) * 100) / 100)
+}
+
+/**
+ * The `ffmpeg` arguments that write one frame of a clip as a small RGBA PNG.
+ * @param input - the clip.
+ * @param moment - the frame's time in seconds.
+ * @param output - where the PNG is written.
+ * @returns the argument list.
+ */
+export function frameArguments(input: string, moment: number, output: string): string[] {
+  return [
+    '-y', '-hide_banner', '-loglevel', 'error', '-ss', at(moment), '-i', input, '-an',
+    '-vf', `scale=${String(CHECK_FRAME_WIDTH)}:-2:flags=area,format=rgba`, '-frames:v', '1', '-c:v', 'png', output,
+  ]
+}
+
+/** One section's frames for the check sheet: the original's and the result's, at the same moments. */
+export interface CheckRows {
+  before: readonly Raster[]
+  after: readonly Raster[]
+}
+
+/**
+ * Draw the sheet the chat's model checks a changed clip on: two rows for each
+ * section, the original's frames above the result's, on white. A model that
+ * sees pictures can then say whether each note was made, which no count of
+ * changed pixels can (JJ, 4 Dec 2026: "use the studio model … to check the
+ * output and if its not right, then say that and go fix it").
+ * @param sections - each section's frames, in the order of the notes.
+ * @returns the sheet.
+ */
+export function clipSheet(sections: readonly CheckRows[]): Raster {
+  const gap = 6
+  const rows = sections.flatMap(section => [section.before, section.after])
+  const tall = rows.map(row => Math.max(1, ...row.map(frame => frame.height)))
+  const width = gap + CHECK_MOMENTS * (CHECK_FRAME_WIDTH + gap)
+  // A wider gap parts one section's pair of rows from the next.
+  const height = tall.reduce((sum, one, index) => sum + one + (index % 2 === 1 ? gap * 3 : gap), gap)
+  const data = new Uint8Array(width * height * 4).fill(255)
+  let down = gap
+  for (const [index, row] of rows.entries()) {
+    for (const [column, frame] of row.slice(0, CHECK_MOMENTS).entries()) {
+      const across = gap + column * (CHECK_FRAME_WIDTH + gap)
+      const wide = Math.min(frame.width, CHECK_FRAME_WIDTH)
+      for (let y = 0; y < frame.height; y += 1) {
+        data.set(frame.data.subarray(y * frame.width * 4, (y * frame.width + wide) * 4), ((down + y) * width + across) * 4)
+      }
+    }
+    down += (tall[index] as number) + (index % 2 === 1 ? gap * 3 : gap)
+  }
+  return { width, height, data }
+}
+
+/**
+ * What the chat's model is told beside a clip's check sheet.
+ * @param sections - the sections, in the order of the notes.
+ * @param facts - the clip's length and frame rate.
+ * @returns the instruction.
+ */
+export function clipCheckGuide(sections: readonly ClipSpan[], facts: Pick<ClipFacts, 'duration' | 'fps'>): string {
+  const rows = sections.map((section, index) =>
+    `section ${String(index + 1)} at ${checkMoments(section, facts).map(moment => `${String(moment)} s`).join(', ')}`).join('; ')
+  return 'Check this result before you report it. The next picture has a pair of rows for each section, in the order given: '
+    + `the original's frames above and the result's frames below, left to right in time (${rows}). `
+    + 'Compare each pair with its note. Look for the change asked for, and for faults the note did not ask for: a thing shown twice, a see-through copy, a jump in place or size from the first frame. '
+    + 'Where a note was not made, or was made with a fault, call `edit_video` again with `reference_video` set to this result\'s artefact id and only that section, its prompt saying what to put right. '
+    + 'Try a section twice more at most. Then tell the person which notes were made and which were not. Never report a note as made unless its frames show it.'
+}
+
 /** Model-facing arguments. */
 interface EditVideoArgs {
   prompt: string
@@ -366,7 +506,8 @@ export function createEditVideoTool(
   return defineTool({
     name: EDIT_VIDEO_TOOL,
     description: 'Change marked sections of a clip this project holds and store the result as a new video artefact. '
-      + 'Each section is re-made by a model that is shown that part of the clip, and the tool keeps the original frames and the original sound everywhere outside the sections. '
+      + 'Each section is re-made by a model that is shown that part of the clip and told to open and close on the clip\'s own frames, and the tool keeps the original frames and the original sound everywhere else. '
+      + `A section shorter than ${String(MIN_SENT_S)} s is re-made with the moments around it, ${String(MIN_SENT_S)} s in all. `
       + 'Use it whenever the person asks to change, replace or fix part of a clip, and whenever a message ends with a tag of the form '
       + '`[notes reference_video ID, change_only S E; S E X Y W H]`: set `reference_video` to that ID exactly as written, '
       + 'and give `change_only` one entry per group in the same order, with `start` S, `end` E and a `prompt` '
@@ -418,11 +559,33 @@ export function createEditVideoTool(
           bytes: { type: 'integer', required: true },
           provider: { type: 'string', required: true, description: 'The backend that re-made the sections.' },
           model: { type: 'string', required: true, description: 'The model that re-made the sections.' },
+          check: {
+            type: 'object',
+            additionalProperties: false,
+            description: 'Frames of the original and the result for the chat\'s model to check, when that model sees pictures.',
+            properties: {
+              guide: { type: 'string', required: true },
+              sheet: {
+                type: 'object',
+                required: true,
+                additionalProperties: false,
+                properties: {
+                  attachmentId: { type: 'string', required: true },
+                  mediaType: { type: 'string', required: true },
+                  bytes: { type: 'integer', required: true },
+                  width: { type: 'integer', required: true },
+                  height: { type: 'integer', required: true },
+                },
+              },
+            },
+          },
         },
       },
-      render: (_args, value) => [{
-        type: 'text', text: `${value.mediaType} artefact ${value.id} (${String(value.bytes)} bytes, ${value.provider}/${value.model}) at ${value.path}`,
-      }],
+      render: (_args, value) => {
+        const stored = `${value.mediaType} artefact ${value.id} (${String(value.bytes)} bytes, ${value.provider}/${value.model}) at ${value.path}`
+        if (value.check === undefined) return [{ type: 'text', text: stored }]
+        return [{ type: 'text', text: `${stored}\n${value.check.guide}` }, { type: 'image', attachment: value.check.sheet as never }]
+      },
     },
     presentCall: args => ({ card: 'generic', title: `edit clip: ${args.prompt.length > 80 ? `${args.prompt.slice(0, 77)}...` : args.prompt}` }),
     async execute(args: EditVideoArgs, exec) {
@@ -472,19 +635,26 @@ export function createEditVideoTool(
       const folder = await mkdtemp(join(tmpdir(), 'idealize-edit-video-'))
       try {
         let bytes: Buffer
+        let current = source
         try {
-          let current = source
           for (const [index, section] of sections.entries()) {
             const span = sentSpan(section, facts.duration)
             const piece = join(folder, `piece-${String(index)}.mp4`)
             await deps.run(program, cutArguments(current, span, facts, piece), exec.signal)
+            // The model is told to open and close on the clip's own frames, so the piece meets what it goes back into.
+            const held: Record<string, string> = {}
+            for (const [name, moment] of Object.entries(heldMoments(span, facts))) {
+              const file = join(folder, `held-${String(index)}-${name}.jpg`)
+              await deps.run(program, heldFrameArguments(current, moment, facts, file), exec.signal)
+              held[name === 'first' ? FIRST_FRAME_SETTING : LAST_FRAME_SETTING] = `data:image/jpeg;base64,${(await readFile(file)).toString('base64')}`
+            }
             const request: GenerationRequest = {
               schemaVersion: GENERATION_SCHEMA_VERSION,
               taskIntent: TASK_INTENT,
               requiredCapabilities: SEES_A_CLIP,
               model: { backend: used.backend, model: used.model.id },
               prompt: section.prompt,
-              settings: { prompt: section.prompt },
+              settings: { prompt: section.prompt, ...held },
               attachments: [{ mediaType: 'video/mp4', data: (await readFile(piece)).toString('base64') }],
               projectPath: workspace.path,
             }
@@ -495,7 +665,7 @@ export function createEditVideoTool(
             await writeFile(remade, Buffer.from(output.data, 'base64'))
             const returned = clipFacts(await deps.describe(program, remade, exec.signal))
             if (returned === undefined || returned.duration <= 0) throw new Error(`${used.model.name} returned a file that could not be read as a clip`)
-            const frames = joinFrames(section, span, facts)
+            const frames = joinFrames(span, facts)
             const stretch = (span.end - span.start) / returned.duration
             let masks: string | undefined
             if (section.area !== undefined) {
@@ -543,6 +713,37 @@ export function createEditVideoTool(
           sourceTask,
           provenance: { provider: used.backend, model: used.model.id, workspaceId: workspace.id },
         })
+        // The chat's model is shown frames of each section, before and after, so it can say whether the notes were made.
+        let check: { guide: string; sheet: SheetImage } | undefined
+        const attachments = (ctx as unknown as { get(service: string): unknown }).get('attachments') as Partial<AttachmentsFace> | undefined
+        if (attachments?.saveImage !== undefined && await seesPictures(ctx, exec)) {
+          try {
+            const rows: CheckRows[] = []
+            for (const [index, section] of sections.entries()) {
+              const shot = async (input: string, name: string): Promise<Raster[]> => {
+                const frames: Raster[] = []
+                for (const [column, moment] of checkMoments(section, facts).entries()) {
+                  const file = join(folder, `check-${name}-${String(index)}-${String(column)}.png`)
+                  await deps.run(program, frameArguments(input, moment, file), exec.signal)
+                  frames.push(decodePng(await readFile(file)))
+                }
+                return frames
+              }
+              rows.push({ before: await shot(source, 'o'), after: await shot(current, 'n') })
+            }
+            // Frames of film are a few megabytes as a PNG, so the sheet is stored as a JPEG.
+            const drawn = join(folder, 'check.png')
+            const sheet = join(folder, 'check.jpg')
+            await writeFile(drawn, encodePng(clipSheet(rows)))
+            await deps.run(program, ['-y', '-hide_banner', '-loglevel', 'error', '-i', drawn, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '4', sheet], exec.signal)
+            const saved = await attachments.saveImage({ data: await readFile(sheet), mediaType: 'image/jpeg', name: 'clip-check.jpg' })
+            const { attachmentId, mediaType, bytes: size, width, height } = saved
+            check = { guide: clipCheckGuide(sections, facts), sheet: { attachmentId, mediaType, bytes: size, width, height } }
+          } catch {
+            // A sheet that cannot be made leaves the result as it was.
+            check = undefined
+          }
+        }
         return {
           id: String(record.id),
           mediaType: record.mediaType,
@@ -551,6 +752,7 @@ export function createEditVideoTool(
           bytes: record.storage.bytes,
           provider: used.backend,
           model: used.model.id,
+          ...check === undefined ? {} : { check },
         }
       } finally {
         await rm(folder, { recursive: true, force: true })

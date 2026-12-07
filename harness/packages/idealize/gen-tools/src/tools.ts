@@ -54,8 +54,9 @@ import type { ApprovalFace } from './paid.ts'
 import { createTalkTools, TALK_SECTION } from './talk.ts'
 import { createEditSoundTool } from './edit-sound.ts'
 import { createEditVideoTool } from './edit-video.ts'
-import { createInspectVideoTool, describeFile } from './inspect-video.ts'
-import { keepOutside, readAreas } from './keep-outside.ts'
+import { createInspectVideoTool, describeFile, seesPictures } from './inspect-video.ts'
+import type { AttachmentsFace as SheetStore, SheetImage } from './inspect-video.ts'
+import { checkGuide, keepOutside, readAreas, unchangedNotice } from './keep-outside.ts'
 import type { KeepDeps } from './keep-outside.ts'
 import { createSoundtrackTool, findFfmpeg, runProgram, STUDIO_SECTION } from './soundtrack.ts'
 
@@ -68,11 +69,12 @@ export {
 } from './edit-sound.ts'
 export type { SoundFacts, SoundSection } from './edit-sound.ts'
 export {
-  CLIP_FADE_S, clipFacts, clipModelRank, compareArguments, createEditVideoTool, cutArguments, EDIT_VIDEO_TOOL, frameMasks,
-  joinClipArguments, joinFrames, MAX_CLIP_SECTION_S, MAX_CLIP_SECTIONS, MIN_CLIP_SECTION_S, MIN_SENT_S,
+  CHECK_FRAME_WIDTH, CHECK_MOMENTS, checkMoments, CLIP_FADE_S, clipCheckGuide, clipFacts, clipModelRank, clipSheet, compareArguments,
+  createEditVideoTool, cutArguments, EDIT_VIDEO_TOOL, FIRST_FRAME_SETTING, frameArguments, frameMasks, heldFrameArguments, heldMoments,
+  joinClipArguments, joinFrames, LAST_FRAME_SETTING, MAX_CLIP_SECTION_S, MAX_CLIP_SECTIONS, MIN_CLIP_SECTION_S, MIN_SENT_S,
   readClipSections, SENT_SHORT_SIDE, sentSpan,
 } from './edit-video.ts'
-export type { ClipFacts, ClipSection, ClipSpan, JoinFrames } from './edit-video.ts'
+export type { CheckRows, ClipFacts, ClipSection, ClipSpan, JoinFrames } from './edit-video.ts'
 export { createInspectVideoTool, frameTimes, INSPECT_TOOL, sheetArguments, videoFacts } from './inspect-video.ts'
 export { createSoundtrackTool, findFfmpeg, joinArguments, SOUNDTRACK_TOOL, STUDIO_SECTION } from './soundtrack.ts'
 export type { SoundtrackDeps } from './soundtrack.ts'
@@ -223,7 +225,9 @@ const CHANGE_ONLY_PARAMETER: ParameterPropertySpec = {
 const NOTES_GUIDE = ' A message that ends with a `[notes reference_image ID, change_only X Y W H; X Y W H]` tag comes from the person marking a picture: '
   + 'make one call with `reference_image` set to that ID exactly as written (an artefact id, or `attached:N` for a picture sent with the message) and one `change_only` area per `X Y W H` group, the numbers unchanged, '
   + 'and write a prompt that states every numbered change, naming the thing it applies to and where in the picture that thing sits. '
-  + 'An area points at a thing: ask for the whole thing to change, and for everything else to stay exactly as it is, with the same framing and the same positions.'
+  + 'An area points at a thing: ask for the whole thing to change, and for everything else to stay exactly as it is, with the same framing and the same positions. '
+  + 'When the result shows you each area before and after, check every note against it and call again for a note that was not made, as the result explains. '
+  + 'The result also says when an area came back unchanged. Never report a note as made when you have not seen it made.'
 
 const TOOL_SPECS: readonly GenerationToolSpec[] = [
   {
@@ -272,6 +276,9 @@ const TOOL_SPECS: readonly GenerationToolSpec[] = [
     },
   },
 ]
+
+/** The most results of one call that are laid out for the chat's model to check. */
+const MAX_CHECK_SHEETS = 2
 
 /** Model-facing arguments shared by the three tools (each advertises its own subset). */
 interface GenerationToolArgs {
@@ -487,6 +494,29 @@ export function createGenerationTools(
                 model: { type: 'string', required: true, description: 'The model that served the generation.' },
                 artefacts: { type: 'array', required: true, items: ARTEFACT_OUTPUT },
                 notice: { type: 'string', description: 'Routing notice when the stored model was unavailable and a compatible one served instead.' },
+                check: {
+                  type: 'object',
+                  additionalProperties: false,
+                  description: 'A marked picture\'s result laid beside the original for the chat\'s model to check, when that model sees pictures.',
+                  properties: {
+                    guide: { type: 'string', required: true },
+                    sheets: {
+                      type: 'array',
+                      required: true,
+                      items: {
+                        type: 'object',
+                        additionalProperties: false,
+                        properties: {
+                          attachmentId: { type: 'string', required: true },
+                          mediaType: { type: 'string', required: true },
+                          bytes: { type: 'integer', required: true },
+                          width: { type: 'integer', required: true },
+                          height: { type: 'integer', required: true },
+                        },
+                      },
+                    },
+                  },
+                },
               },
             },
           ],
@@ -498,7 +528,11 @@ export function createGenerationTools(
           const lines = value.artefacts.map(artefact =>
             `${artefact.mediaType} artefact ${artefact.id} (${String(artefact.bytes)} bytes, ${value.provider}/${value.model}) at ${artefact.path}`)
           if (value.notice !== undefined) lines.unshift(value.notice)
-          return [{ type: 'text', text: lines.join('\n') }]
+          if (value.check === undefined) return [{ type: 'text', text: lines.join('\n') }]
+          return [
+            { type: 'text', text: [...lines, value.check.guide].join('\n') },
+            ...value.check.sheets.map(sheet => ({ type: 'image' as const, attachment: sheet as never })),
+          ]
         },
       },
       presentCall: args => ({
@@ -539,6 +573,10 @@ export function createGenerationTools(
         // both the original and the program are settled before anything is paid for.
         const areas = spec.artefact === 'image' ? readAreas(spec.toolName, args.change_only) : undefined
         let keep: ((output: GenAttachment, signal: AbortSignal) => Promise<GenAttachment>) | undefined
+        // What the merge found undone: a note the model skipped is said in the result, not passed off as made.
+        const unmade: string[] = []
+        // Each result beside its original, for the chat's model to check the notes on.
+        const sheets: Buffer[] = []
         if (areas !== undefined) {
           if (reference === undefined) {
             throw new Error(`${spec.toolName}: change_only marks areas of a picture, so it needs reference_image`)
@@ -548,10 +586,13 @@ export function createGenerationTools(
             throw new Error(`${spec.toolName}: keeping a change inside the marked areas needs the ffmpeg program, and this computer has none. `
               + 'Tell the person that installing ffmpeg (for example `brew install ffmpeg`) lets Studio change part of a picture.')
           }
-          keep = async (output, signal) => ({
-            mediaType: 'image/png',
-            data: (await keepOutside(deps, program, spec.toolName, reference, output, areas, signal)).toString('base64'),
-          })
+          keep = async (output, signal) => {
+            const kept = await keepOutside(deps, program, spec.toolName, reference, output, areas, signal)
+            const skipped = unchangedNotice(kept.unchanged, areas.length)
+            if (skipped !== undefined && !unmade.includes(skipped)) unmade.push(skipped)
+            sheets.push(kept.sheet)
+            return { mediaType: 'image/png', data: kept.data.toString('base64') }
+          }
         }
         const merge = keep
         const recorded: JsonValue = reference === undefined
@@ -769,8 +810,8 @@ export function createGenerationTools(
                 records => ({
                   status: 'completed' as const,
                   detail: `${String(records.length)} artefact(s)`,
-                  output: records.map(record =>
-                    `${record.mediaType} artefact ${record.id} at ${record.storage.relPath}`).join('\n'),
+                  output: [...unmade, ...records.map(record =>
+                    `${record.mediaType} artefact ${record.id} at ${record.storage.relPath}`)].join('\n'),
                 }),
                 (error: unknown) => ({
                   status: controller.signal.aborted ? 'killed' as const : 'failed' as const,
@@ -783,6 +824,21 @@ export function createGenerationTools(
         }
 
         const records = await run(exec.signal)
+        // A count of changed pixels cannot tell whether a note was made well, so a model that sees pictures is shown the result.
+        const shown: SheetImage[] = []
+        const attachments = (ctx as unknown as { get(service: string): unknown }).get('attachments') as Partial<SheetStore> | undefined
+        if (areas !== undefined && sheets.length > 0 && attachments?.saveImage !== undefined && await seesPictures(ctx, exec)) {
+          try {
+            for (const sheet of sheets.slice(0, MAX_CHECK_SHEETS)) {
+              const saved = await attachments.saveImage({ data: sheet, mediaType: 'image/png', name: 'notes-check.png' })
+              const { attachmentId, mediaType, bytes, width, height } = saved
+              shown.push({ attachmentId, mediaType, bytes, width, height })
+            }
+          } catch {
+            // A sheet that cannot be stored leaves the result as it was; the pixel check below still speaks.
+            shown.length = 0
+          }
+        }
         return {
           kind: 'foreground' as const,
           provider: used.backend,
@@ -795,7 +851,10 @@ export function createGenerationTools(
             bytes: record.storage.bytes,
             sha256: record.storage.sha256,
           })),
-          ...notice === undefined && notes.length === 0 ? {} : { notice: [notice, ...notes].filter(line => line !== undefined).join(' ') },
+          ...notice === undefined && notes.length === 0 && unmade.length === 0
+            ? {}
+            : { notice: [notice, ...notes, ...unmade].filter(line => line !== undefined).join(' ') },
+          ...areas === undefined || shown.length === 0 ? {} : { check: { guide: checkGuide(areas.length), sheets: shown } },
         }
       },
     })

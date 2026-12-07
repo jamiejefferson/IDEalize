@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { NoteEditor, NotesPanel } from './AssetNotes.tsx'
 import { clock, draggedBy, peaksOf, sectionBetween, sectionOf, soundNotesMessage, startOf, whenOf } from './sound-notes.ts'
@@ -123,6 +123,77 @@ export function Mark({ mark, number, duration, selected, draft, id }: {
           <span className={`${css.soundEdge} ${css.soundEdgeEnd}`} data-sound-edge="end" />
         </>
       )}
+    </div>
+  )
+}
+
+/**
+ * The playhead of a timeline, with a grip a person drags to move through the
+ * sound or the clip (JJ, 4 Dec 2026: "the interface needs you to be able to
+ * drag the playhead"). A drag anywhere else on the timeline marks a section,
+ * so the grip is the one place a drag means "show me this moment".
+ * @param props - the timeline and the moment shown.
+ * @param props.track - the timeline the playhead sits on.
+ * @param props.time - the moment shown, in seconds.
+ * @param props.duration - the length in seconds.
+ * @param props.seek - move to a moment.
+ * @param props.label - the grip's name for a screen reader.
+ * @param props.clip - true on a clip's filmstrip, which is dark.
+ * @returns the playhead.
+ */
+export function Playhead({ track, time, duration, seek, label, clip = false }: {
+  track: RefObject<HTMLDivElement | null>
+  time: number
+  duration: number
+  seek: (moment: number) => void
+  label: string
+  clip?: boolean
+}): ReactNode {
+  const [held, setHeld] = useState(false)
+  const moveTo = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const box = (track.current as HTMLDivElement).getBoundingClientRect()
+    seek(Math.min(1, Math.max(0, (event.clientX - box.left) / Math.max(1, box.width))) * duration)
+  }
+  const step = duration / 100
+  return (
+    <div
+      className={clip ? `${css.soundPlayhead} ${css.clipPlayhead}` : css.soundPlayhead}
+      style={{ left: percent(time / duration) }}
+      data-sound-playhead={clip ? undefined : ''}
+      data-clip-playhead={clip ? '' : undefined}
+    >
+      <div
+        className={css.playheadGrip}
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration * 100) / 100}
+        aria-valuenow={Math.round(time * 100) / 100}
+        data-playhead-grip=""
+        data-playhead-held={held ? '' : undefined}
+        // The timeline reads a press as the start of a section; the grip keeps its own.
+        onMouseDown={(event) => { event.stopPropagation() }}
+        onMouseUp={(event) => { event.stopPropagation() }}
+        onClick={(event) => { event.stopPropagation() }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setHeld(true)
+        }}
+        onPointerMove={(event) => { if (held) moveTo(event) }}
+        onPointerUp={(event) => {
+          event.currentTarget.releasePointerCapture(event.pointerId)
+          setHeld(false)
+        }}
+        onPointerCancel={() => { setHeld(false) }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          event.stopPropagation()
+          seek(Math.min(duration, Math.max(0, time + (event.key === 'ArrowLeft' ? -step : step))))
+        }}
+      />
     </div>
   )
 }
@@ -300,7 +371,7 @@ export function SoundSheet({ id, src, prompt, label, held, hold, send, close, de
             {drawing !== undefined && (
               <Mark mark={{ section: drawing }} number={notes.length + 1} duration={duration} selected={false} draft />
             )}
-            {duration > 0 && <div className={css.soundPlayhead} style={{ left: percent(time / duration) }} data-sound-playhead="" />}
+            {duration > 0 && <Playhead track={track} time={time} duration={duration} seek={seek} label={t('notes.playhead')} />}
             {notes.length === 0 && draft === null && gesture === null && (
               <span className={css.markHint} data-note-hint="">{t('sound.notes.hint')}</span>
             )}

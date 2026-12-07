@@ -147,6 +147,8 @@ await page.getByText(peerName, { exact: true }).waitFor({ timeout: 30_000 })
 await page.waitForFunction(() => document.querySelector<HTMLImageElement>('[data-people-me] img')?.complete === true, undefined, { timeout: 30_000 })
 const loaded = await page.locator('[data-people-me] img').evaluate((image: HTMLImageElement) => image.naturalWidth)
 check('the saved picture comes back from the service at 256px', loaded === 256, `naturalWidth ${String(loaded)}`)
+const tag = await page.locator('[data-people-person]', { hasText: peerName }).locator('[data-people-tag]').textContent()
+check('the directory shows the tag to write for the other person', tag === `@${peerName.split(' ')[0] ?? ''}`, String(tag))
 await shot('people-04-directory.png')
 const me = (await api<{ me: { id: string } }>('/idealize/people')).me.id
 
@@ -257,6 +259,9 @@ const names = await api<{ ok: boolean; info?: string }>('/idealize/comm', { comm
 check('`idealize people` lists the other person by name', names.ok && (names.info ?? '').split('\n').includes(JSON.stringify(peerName)), names.info ?? '')
 const told = await api<{ ok: boolean; info?: string; error?: string }>('/idealize/comm', { command: 'people', target: peerName, body: 'Sent from the command.' })
 check('`idealize people send` delivers', told.ok, told.info ?? told.error ?? '')
+const tagged = await api<{ ok: boolean; info?: string; error?: string }>('/idealize/comm', { command: 'people', target: `@${peerName.split(' ')[0] ?? ''}`, body: 'Sent to a tag.' })
+check('`idealize people send @tag` reaches the person the tag means', tagged.ok && (tagged.info ?? '').includes(JSON.stringify(peerName)), tagged.info ?? tagged.error ?? '')
+check('the tagged note arrives', (await peer.received()).some(note => note.body === 'Sent to a tag.'))
 const viaAgent = (await peer.received()).find(note => note.body === 'Sent from the command.')
 check('a note sent by command is recorded under an agent name', typeof viaAgent?.via_agent === 'string' && viaAgent.via_agent !== '', viaAgent?.via_agent ?? 'none')
 

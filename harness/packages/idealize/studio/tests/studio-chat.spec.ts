@@ -183,6 +183,30 @@ describe('the Studio chat', () => {
     expect((await call(OVERVIEW_PATH)).json()).toEqual({ projects: [] })
   })
 
+  it('hands a line that tags a person in People to the coordinator whole', async () => {
+    const comm = new FakeComm([
+      { id: 'sc', name: 'Wisp Tallow', title: 'Studio Coordinator', role: 'studio-agent', live: true },
+      { id: 's1', name: 'Mas Amedda', title: 'Owl', projectPath: '/w/a' },
+    ])
+    const { ctx, preStep, notices } = await mount(comm)
+    let names: string[] | Error = ['TJ Smith', 'Zed']
+    ctx.provide('idealizePeople', { reachable: () => names instanceof Error ? Promise.reject(names) : Promise.resolve(names) })
+    for (const line of ['@TJ the deck is ready', '@tj smith, the deck is ready', '@TJSmith', '@Zed: hello']) {
+      expect(await preStep(STUDIO_LOG, line)).toEqual({ kind: 'reject' })
+      expect(comm.sends.at(-1)).toEqual({ command: 'send', from: 'user', target: 'sc', body: line })
+    }
+    expect(notices).toEqual([])
+    // A longer word that starts with a name is not that person, and a signed-out People names nobody.
+    await preStep(STUDIO_LOG, '@Zedd hello')
+    names = new Error('Nobody is signed in to People.')
+    await preStep(STUDIO_LOG, '@TJ hello')
+    expect(comm.sends).toHaveLength(4)
+    expect(notices.map(notice => notice.body)).toEqual([
+      'Nobody called "@Zedd" is present. Present: Wisp Tallow, Mas Amedda.',
+      'Nobody called "@TJ" is present. Present: Wisp Tallow, Mas Amedda.',
+    ])
+  })
+
   it('tells the user when @name matches nobody, and passes other chats through', async () => {
     const comm = new FakeComm([{ id: 's1', name: 'Mas Amedda', title: 'Owl', projectPath: '/w/a' }])
     const { call, preStep, notices } = await mount(comm)

@@ -152,7 +152,7 @@ describe('IdealizeComm.handle', () => {
     const { comm } = await bareComm()
     expect(await comm.handle({ command: 'inbox', from: 'ghost' })).toEqual({ ok: false, error: 'unknown sender session' })
     expect(await comm.handle({ command: 'rung', from: 'ghost', piece: 'x', rung: 'saved' })).toEqual({ ok: false, error: 'unknown sender session' })
-    expect(await comm.handle({ command: 'send', from: 'ghost', target: 'nobody', body: 'hi' })).toEqual({ ok: false, error: "no session matching 'nobody'" })
+    expect(await comm.handle({ command: 'send', from: 'ghost', target: 'nobody', body: 'hi' })).toEqual({ ok: false, error: "no session matching 'nobody'. If that is a person, send with `idealize people send`." })
     expect(await comm.handle({ command: 'spawn', from: 'ghost', body: 'task' })).toEqual({ ok: false, error: 'no project folder to spawn in — pass a path' })
     expect(await comm.handle({ command: 'reveal', from: 'ghost', target: '/definitely/not/here' })).toEqual({ ok: false, error: 'no such file: /definitely/not/here' })
   })

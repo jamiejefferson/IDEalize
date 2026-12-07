@@ -260,3 +260,10 @@
 .file .via {
   display: inline;
 }
+
+/* What to write in a chat to mean this person. */
+.tag {
+  flex: none;
+  color: var(--dsw-alias-label-secondary, #66696d);
+  font-size: var(--idealize-type-small, 11.5px);
+}

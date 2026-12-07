@@ -163,6 +163,17 @@ describe('PeoplePanel', () => {
     await waitFor(() => { expect(view.getByText('You')).toBeTruthy() })
   })
 
+  it('shows what to write in a chat to tag each person', async () => {
+    stubRoutes({
+      '': { configured: true, signedIn: true, email: 'sam@example.com', me: ME, people: [{ ...ZED, unread: 0, tag: 'Zed' }, { id: 'tj-id', name: 'TJ Smith', avatarVersion: 0, unread: 0, blocked: false, tag: 'TJ' }, { id: 'old-id', name: 'Ada', avatarVersion: 0, unread: 0, blocked: false }] },
+    })
+    const view = render(<PeoplePanel t={t} />)
+    await waitFor(() => { expect(view.getByText('@TJ')).toBeTruthy() })
+    expect(view.getByText('@Zed')).toBeTruthy()
+    expect(view.container.querySelectorAll('[data-people-tag]')).toHaveLength(2)
+    expect(view.getByText('Write @name in a chat and your agent sends that person a note.')).toBeTruthy()
+  })
+
   it('invites a colleague by email and says why an invitation was not sent', async () => {
     let refuse = false
     const calls = stubRoutes({

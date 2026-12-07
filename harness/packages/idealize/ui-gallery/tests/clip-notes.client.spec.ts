@@ -4,7 +4,7 @@
  * position, and the message the notes become.
  */
 import { describe, expect, it } from 'vitest'
-import { clipAreaOf, clipDraggedBy, clipNotesMessage, covers } from '../src/client/clip-notes.ts'
+import { clipAreaOf, clipDraggedBy, clipNotesMessage, covers, longEnough, MIN_CLIP_SECTION } from '../src/client/clip-notes.ts'
 import { acrossAndDown, areaOf, fraction, withoutNotesTag } from '../src/client/notes.ts'
 
 describe('a clip\'s notes', () => {
@@ -53,6 +53,17 @@ describe('a clip\'s notes', () => {
       '[notes reference_video v1, change_only 3.98 8.98; 13 15 0.2 0.4 0.18 0.18; 20 24 0.81 0.01 0.18 0.18]',
     ])
     expect(withoutNotesTag(message).split('\n')).toHaveLength(5)
+  })
+
+  it('widens a section too short for the tool, about its middle and inside the clip', () => {
+    expect(MIN_CLIP_SECTION).toBe(0.4)
+    expect(longEnough({ start: 2, end: 5 }, 8)).toEqual({ start: 2, end: 5 })
+    expect(longEnough({ start: 0.13, end: 0.47 }, 8.04)).toEqual({ start: 0.1, end: 0.5 })
+    expect(longEnough({ start: 0, end: 0.25 }, 8)).toEqual({ start: 0, end: 0.4 })
+    expect(longEnough({ start: 7.75, end: 8 }, 8)).toEqual({ start: 7.6, end: 8 })
+    const message = clipNotesMessage({ reference: 'v1', label: 'Video/a.mp4' }, [{ id: 1, text: 'Beam in', section: { start: 0.13, end: 0.47 } }], 8.04, 16 / 9)
+    expect(message).toContain('(0.1 to 0.5 seconds): Beam in')
+    expect(message).toContain('change_only 0.1 0.5]')
   })
 
   it('speaks of one note in the singular and cuts a moment at the clip\'s ends', () => {

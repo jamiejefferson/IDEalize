@@ -131,7 +131,7 @@ describe('the People routes', () => {
     expect(overview.json()).toEqual({
       configured: true, signedIn: true, email: 'sam@example.com',
       me: { id: me, name: 'Sam', avatarVersion: 1 },
-      people: [{ id: zed, name: 'Zed', avatarVersion: 1, unread: 0, blocked: false }],
+      people: [{ id: zed, name: 'Zed', avatarVersion: 1, unread: 0, blocked: false, tag: 'Zed' }],
     })
     const picture = await call(`/idealize/people/avatar?id=${me}&v=1`)
     expect([picture.status, picture.headers['content-type'], [...picture.bytes]]).toEqual([200, 'image/jpeg', [...TINY_JPEG]])

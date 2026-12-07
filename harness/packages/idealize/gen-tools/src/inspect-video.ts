@@ -111,7 +111,7 @@ export function sheetArguments(video: string, duration: number, output: string):
 }
 
 /** The picture the sheet is stored as, as the attachment service returns it. */
-interface SheetImage {
+export interface SheetImage {
   attachmentId: string
   mediaType: string
   bytes: number
@@ -129,8 +129,8 @@ interface InspectValue extends VideoFacts {
 }
 
 /** The services the sheet needs; each may be absent. */
-interface AttachmentsFace {
-  saveImage(input: { data: Uint8Array; mediaType: 'image/jpeg'; name: string }): Promise<SheetImage>
+export interface AttachmentsFace {
+  saveImage(input: { data: Uint8Array; mediaType: 'image/jpeg' | 'image/png'; name: string }): Promise<SheetImage>
 }
 interface LlmFace {
   resolveModelInfo(provider: string, model: string, signal: AbortSignal): Promise<{ inputModalities?: readonly string[] }>
@@ -140,7 +140,7 @@ interface LlmFace {
  * Whether the chat's own model takes pictures. Unknown counts as no: a
  * picture on a route that cannot carry it breaks the chat's next request.
  */
-async function seesPictures(ctx: Context, exec: ToolExecution): Promise<boolean> {
+export async function seesPictures(ctx: Context, exec: ToolExecution): Promise<boolean> {
   const routed = exec.agent?.session.requestHeader()?.config
   const provider = routed?.provider ?? exec.agent?.options.provider
   const model = routed?.model ?? exec.agent?.options.model

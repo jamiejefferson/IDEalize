@@ -58,6 +58,8 @@ A request's first sound attachment travels as `audio_url`, a data URL, the field
 
 fal lists its clip-to-clip endpoints under `video-to-video`, more than 100 on 4 Dec 2026: upscalers, lip-sync, background removal and the rest. The category row carries `only: 'edit'`, so the catalogue lists the endpoints that edit a clip from an instruction (`…/video-to-video/edit`, `…/edit-video`, `…/video-edit`, `…/edit`). Each takes text and a clip and cannot run without the clip, so `generate_video` passes it over and `edit_video` runs it. A request's first clip attachment travels as `video_url`, the field they share.
 
+A request to change part of a clip also carries the clip's own frames at the two ends of the piece, as `first_frame_url` and `last_frame_url`. `coerceBody` puts each under the field the endpoint names (`start_image_url`, `end_image_url`, `tail_image_url` and the rest) and leaves out one the endpoint has no field for; both are uploaded like the clip.
+
 A clip of three seconds is several megabytes, more than a request body carries well. The fal row names `uploadUrl`, where fal's own client starts an upload: the adapter posts the file's type there with the key, puts the bytes to the address that comes back with no key and no redirects, and sends the file's address in `video_url` or `audio_url`. When the service names no upload address, the upload is refused, or the answer names an address that is not https, the file travels inside the request as a data URL. A fal reached through the gateway has no upload address, since the gateway key must not reach fal directly.
 
 ### The model's own inputs, and the types it wants them in

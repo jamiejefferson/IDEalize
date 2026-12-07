@@ -169,6 +169,7 @@ interface ForegroundValue {
   provider: string
   model: string
   notice?: string
+  check?: { guide: string; sheets: { attachmentId: string; mediaType: string }[] }
   artefacts: { id: string; mediaType: string; path: string; relPath: string; bytes: number; sha256: string }[]
 }
 
@@ -554,6 +555,7 @@ describe('@idealize/gen-tools composition', () => {
     const still = await toolNamed(ctx, 'generate_image').execute({ prompt: 'a card' }, execFor(session, 'call-still')) as ForegroundValue
     const stillId = still.artefacts[0]!.id
     const runs: (readonly string[])[] = []
+    let skipped = false
     let program: string | undefined = '/opt/tools/ffmpeg'
     const image = GenToolsTools.createGenerationTools(ctx, {}, {
       findFfmpeg: () => Promise.resolve(program),
@@ -567,7 +569,7 @@ describe('@idealize/gen-tools composition', () => {
           height: 2,
           data: Uint8Array.from({ length: 32 }, (_unused, index) => index % 4 === 3 ? 255 : index % 4 === 0 ? value : 100),
         })
-        for (const file of args.filter(arg => arg.endsWith('.png') && arg.includes('-'))) await writeFile(file, pixels(file.includes('remade-') ? 250 : 100))
+        for (const file of args.filter(arg => arg.endsWith('.png') && arg.includes('-'))) await writeFile(file, pixels(file.includes('remade-') && !skipped ? 250 : 100))
       },
     }).find(tool => tool.name === 'generate_image')!
     const parameters = image.parameters as { properties: Record<string, { description: string }> }
@@ -587,6 +589,51 @@ describe('@idealize/gen-tools composition', () => {
     const stored = decodePng(await readFile(value.artefacts[0]!.path))
     expect([stored.width, stored.height, stored.data[0]]).toEqual([4, 2, 250])
     expect(ctx.artefacts.get(ArtefactId(value.artefacts[0]!.id))?.settings).toEqual({ prompt: 'remove the button, top left', reference_image: stillId, change_only: areas })
+    expect(value.notice ?? '').not.toContain('no visible change')
+
+    // The model returned the picture as it was: the result says the note was not made.
+    skipped = true
+    const undone = await image.execute({ prompt: 'add a robot', reference_image: stillId, change_only: areas }, execFor(session, 'call-skipped')) as ForegroundValue
+    expect(undone.notice).toContain('Area 1 of 1 came back with no visible change')
+    skipped = false
+    // This chat's model is not known to see pictures, so no sheet was made for it.
+    expect(value.check).toBeUndefined()
+    type Block = { type: string; text?: string; attachment?: unknown }
+    const render = (a: unknown, v: unknown): Block[] => (image.output as { render(a: unknown, v: unknown): Block[] }).render(a, v)
+    expect(render({}, value)).toHaveLength(1)
+
+    // A model that sees pictures is handed the result beside the original, and told to check each note and mend a missed one.
+    let sees = true
+    const savedSheets: { mediaType: string; name: string; bytes: number }[] = []
+    let full = false
+    const provide = (name: string, service: unknown): void => {
+      ;(ctx as unknown as { provide(name: string, value: unknown): void }).provide(name, service)
+    }
+    provide('llm', { resolveModelInfo: () => Promise.resolve({ inputModalities: sees ? ['text', 'image'] : ['text'] }) })
+    provide('attachments', {
+      saveImage: (input: { data: Uint8Array; mediaType: string; name: string }) => {
+        if (full) return Promise.reject(new Error('disk full'))
+        savedSheets.push({ mediaType: input.mediaType, name: input.name, bytes: input.data.byteLength })
+        return Promise.resolve({ attachmentId: `sheet-${String(savedSheets.length)}`, mediaType: input.mediaType, bytes: input.data.byteLength, width: 664, height: 200, extra: 'dropped' })
+      },
+    })
+    const seeing = (callId: string): never => ({ ...(execFor(session, callId) as object), agent: { session, options: { provider: 'p', model: 'm' } } }) as never
+    const checked = await image.execute({ prompt: 'add a robot', reference_image: stillId, change_only: areas }, seeing('call-checked')) as ForegroundValue
+    expect(savedSheets).toEqual([{ mediaType: 'image/png', name: 'notes-check.png', bytes: savedSheets[0]!.bytes }])
+    expect(checked.check?.sheets).toEqual([{ attachmentId: 'sheet-1', mediaType: 'image/png', bytes: savedSheets[0]!.bytes, width: 664, height: 200 }])
+    expect(checked.check?.guide).toContain('one row for the marked area')
+    const blocks = render({}, checked)
+    expect(blocks.map(block => block.type)).toEqual(['text', 'image'])
+    expect(blocks[0]!.text).toContain('Never report a note as made unless its row shows it')
+    expect(blocks[1]!.attachment).toEqual(checked.check?.sheets[0])
+    // A model that takes no pictures, and a sheet that cannot be stored, leave the result without one.
+    sees = false
+    expect((await image.execute({ prompt: 'x', reference_image: stillId, change_only: areas }, seeing('call-blind')) as ForegroundValue).check).toBeUndefined()
+    sees = true
+    full = true
+    expect((await image.execute({ prompt: 'x', reference_image: stillId, change_only: areas }, seeing('call-full')) as ForegroundValue).check).toBeUndefined()
+    // A picture made with no marks has nothing to check.
+    expect((await toolNamed(ctx, 'generate_image').execute({ prompt: 'a card' }, seeing('call-plain')) as ForegroundValue).check).toBeUndefined()
 
     // Refused before anything is paid for: no picture to keep, no areas worth the name, no program to merge with.
     await expect(image.execute({ prompt: 'x', change_only: areas }, execFor(session, 'call-no-ref')))
@@ -596,7 +643,7 @@ describe('@idealize/gen-tools composition', () => {
     program = undefined
     await expect(image.execute({ prompt: 'x', reference_image: stillId, change_only: areas }, execFor(session, 'call-no-ffmpeg')))
       .rejects.toThrow('needs the ffmpeg program, and this computer has none')
-    expect(seen).toHaveLength(1)
+    expect(seen).toHaveLength(5)
 
     // A merge that fails fails the task with its cause, as a generation that fails does.
     program = '/opt/tools/ffmpeg'
@@ -1189,28 +1236,34 @@ describe('edit_video over the composition', () => {
     }, execFor(session, 'call-edit')) as { id: string; mediaType: string; path: string; bytes: number; provider: string; model: string }
 
     expect([value.provider, value.model, value.mediaType]).toEqual(['ed', 'fal-ai/wan/v2.7/edit-video', 'video/mp4'])
+    const held = `data:image/jpeg;base64,${Buffer.from('PIECE').toString('base64')}`
     const asked = seen.map(({ model, prompt, settings, attachments, taskIntent }) =>
       [model.model, prompt, settings, attachments?.[0]?.mediaType, taskIntent])
     expect(asked).toEqual([
-      ['fal-ai/wan/v2.7/edit-video', 'the sky turns pink', { prompt: 'the sky turns pink' }, 'video/mp4', 'edit-video'],
-      ['fal-ai/wan/v2.7/edit-video', 'a red buoy bobs here', { prompt: 'a red buoy bobs here' }, 'video/mp4', 'edit-video'],
+      // A piece in the middle of the clip is held to the clip's frames at both ends; one that runs to the clip's end, at its start.
+      ['fal-ai/wan/v2.7/edit-video', 'the sky turns pink', { prompt: 'the sky turns pink', first_frame_url: held, last_frame_url: held }, 'video/mp4', 'edit-video'],
+      ['fal-ai/wan/v2.7/edit-video', 'a red buoy bobs here', { prompt: 'a red buoy bobs here', first_frame_url: held }, 'video/mp4', 'edit-video'],
     ])
     expect(seen[0]!.attachments?.[0]?.data).toBe(Buffer.from('PIECE').toString('base64'))
     const folder = runs[0]!.at(-1)!.replace(/\/piece-0\.mp4$/, '')
     const first = { span: GenToolsTools.sentSpan({ start: 3, end: 5 }, 8), section: { start: 3, end: 5 } }
     const second = { span: GenToolsTools.sentSpan({ start: 6, end: 8 }, 8), section: { start: 6, end: 8 } }
-    const frames = (one: typeof first): GenToolsTools.JoinFrames => GenToolsTools.joinFrames(one.section, one.span, facts)
+    const frames = (one: typeof first): GenToolsTools.JoinFrames => GenToolsTools.joinFrames(one.span, facts)
+    const heldAt = (one: typeof first): { first?: number; last?: number } => GenToolsTools.heldMoments(one.span, facts)
     const stretch = (one: typeof first): number => (one.span.end - one.span.start) / 3
     // The second section is cut, compared and joined from the result of the first.
     expect(runs).toEqual([
       GenToolsTools.cutArguments(source, first.span, facts, `${folder}/piece-0.mp4`),
+      GenToolsTools.heldFrameArguments(source, heldAt(first).first!, facts, `${folder}/held-0-first.jpg`),
+      GenToolsTools.heldFrameArguments(source, heldAt(first).last!, facts, `${folder}/held-0-last.jpg`),
       GenToolsTools.joinClipArguments(source, `${folder}/remade-0.mp4`, frames(first), facts, stretch(first), `${folder}/joined-0.mp4`),
       GenToolsTools.cutArguments(`${folder}/joined-0.mp4`, second.span, facts, `${folder}/piece-1.mp4`),
+      GenToolsTools.heldFrameArguments(`${folder}/joined-0.mp4`, heldAt(second).first!, facts, `${folder}/held-1-first.jpg`),
       GenToolsTools.compareArguments(`${folder}/joined-0.mp4`, frames(second), facts, `${folder}/o-1-%05d.png`),
       GenToolsTools.compareArguments(`${folder}/remade-1.mp4`, frames(second), facts, `${folder}/n-1-%05d.png`, { stretch: stretch(second), count: 2 }),
       GenToolsTools.joinClipArguments(`${folder}/joined-0.mp4`, `${folder}/remade-1.mp4`, frames(second), facts, stretch(second), `${folder}/joined-1.mp4`, `${folder}/m-1-%05d.png`),
     ])
-    expect(await readFile(value.path, 'utf8')).toBe('JOINED-6')
+    expect(await readFile(value.path, 'utf8')).toBe('JOINED-9')
     const record = ctx.artefacts.get(ArtefactId(value.id))
     expect(record?.settings).toEqual({
       prompt: 'Harbour with a red buoy', reference_video: clip.artefacts[0]!.id,
@@ -1224,6 +1277,66 @@ describe('edit_video over the composition', () => {
     expect(tool.presentCall?.({ ...call, prompt: 'short' })).toMatchObject({ title: 'edit clip: short' })
     expect((tool.output as { render(a: unknown, v: unknown): { text: string }[] }).render({}, value)[0]!.text).toContain(`ed/fal-ai/wan/v2.7/edit-video) at ${value.path}`)
     expect(GenToolsTools.STUDIO_SECTION.text).toContain(GenToolsTools.EDIT_VIDEO_TOOL)
+  })
+
+  it('hands a model that sees pictures the frames before and after, and says how to mend a note that was not made', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const seen: GenerationRequest[] = []
+    ctx.generation.register(film)
+    ctx.generation.register(clipEditor('ed', ['fal-ai/wan/v2.7/edit-video'], seen))
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const clip = await toolNamed(ctx, 'generate_video').execute({ prompt: 'a harbour at dawn' }, execFor(session, 'call-clip')) as ForegroundValue
+    const runs: (readonly string[])[] = []
+    const tool = GenToolsTools.createEditVideoTool(ctx, {
+      findFfmpeg: () => Promise.resolve('/opt/tools/ffmpeg'),
+      describe: (_program, file) => Promise.resolve(printed(file.includes('remade-') ? '03.00' : '08.00')),
+      run: async (_program, args) => {
+        runs.push(args)
+        const output = args.at(-1)!
+        await writeFile(output, output.endsWith('.png') ? frame(output.includes('check-n')) : output.endsWith('check.jpg') ? 'SHEET' : 'PIECE')
+      },
+    })
+    let sees = true
+    let full = false
+    const saved: { mediaType: string; name: string; data: string }[] = []
+    const provide = (name: string, service: unknown): void => {
+      ;(ctx as unknown as { provide(name: string, value: unknown): void }).provide(name, service)
+    }
+    provide('llm', { resolveModelInfo: () => Promise.resolve({ inputModalities: sees ? ['text', 'image'] : ['text'] }) })
+    provide('attachments', {
+      saveImage: (input: { data: Uint8Array; mediaType: string; name: string }) => {
+        if (full) return Promise.reject(new Error('disk full'))
+        saved.push({ mediaType: input.mediaType, name: input.name, data: Buffer.from(input.data).toString() })
+        return Promise.resolve({ attachmentId: 'sheet-1', mediaType: input.mediaType, bytes: input.data.byteLength, width: 1310, height: 400, extra: 'dropped' })
+      },
+    })
+    const seeing = (callId: string): never => ({ ...(execFor(session, callId) as object), agent: { session, options: { provider: 'p', model: 'm' } } }) as never
+    type Checked = { id: string; check?: { guide: string; sheet: Record<string, unknown> } }
+    const args = { prompt: 'Harbour with a gull', reference_video: clip.artefacts[0]!.id, change_only: [{ start: 3, end: 5, prompt: 'a gull lands on the wall' }] }
+    const value = await tool.execute(args, seeing('call-seen')) as Checked
+    // Four frames of the original and four of the result, then the sheet as a JPEG.
+    const shots = runs.filter(run => run.at(-1)!.includes('/check-'))
+    expect(shots.map(run => run.at(-1)!.replace(/^.*\//, ''))).toEqual([
+      'check-o-0-0.png', 'check-o-0-1.png', 'check-o-0-2.png', 'check-o-0-3.png',
+      'check-n-0-0.png', 'check-n-0-1.png', 'check-n-0-2.png', 'check-n-0-3.png',
+    ])
+    expect(shots[0]).toEqual(GenToolsTools.frameArguments(await realpath(clip.artefacts[0]!.path), 3, shots[0]!.at(-1)!))
+    expect(shots[4]![shots[4]!.indexOf('-i') + 1]).toContain('joined-0.mp4')
+    expect(runs.at(-1)!.slice(-6)).toEqual(['1', '-c:v', 'mjpeg', '-q:v', '4', runs.at(-1)!.at(-1)])
+    expect(saved).toEqual([{ mediaType: 'image/jpeg', name: 'clip-check.jpg', data: 'SHEET' }])
+    expect(value.check?.sheet).toEqual({ attachmentId: 'sheet-1', mediaType: 'image/jpeg', bytes: 5, width: 1310, height: 400 })
+    expect(value.check?.guide).toBe(GenToolsTools.clipCheckGuide([{ start: 3, end: 5 }], facts))
+    type Block = { type: string; text?: string; attachment?: unknown }
+    const blocks = (tool.output as { render(a: unknown, v: unknown): Block[] }).render({}, value)
+    expect(blocks.map(block => block.type)).toEqual(['text', 'image'])
+    expect(blocks[0]!.text).toContain('Never report a note as made unless its frames show it')
+    expect(blocks[1]!.attachment).toEqual(value.check?.sheet)
+    // A model that takes no pictures, and a sheet that cannot be stored, leave the result without one.
+    sees = false
+    expect((await tool.execute(args, seeing('call-blind')) as Checked).check).toBeUndefined()
+    sees = true
+    full = true
+    expect((await tool.execute(args, seeing('call-full')) as Checked).check).toBeUndefined()
   })
 
   it('moves a new clip off a model that only changes a clip it is given, in words about clips', async () => {

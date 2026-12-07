@@ -419,8 +419,28 @@ export class IdealizeStudio extends Service {
   }
 
   /**
+   * Whether the text after a leading `@` opens with a person in People: their
+   * whole name, their name run together, or their first name.
+   * @param rest - the text after the `@`.
+   * @returns true when People is composed, signed in and lists such a person.
+   */
+  private async tagsPerson(rest: string): Promise<boolean> {
+    const people = (this.ctx as unknown as { get(name: string): unknown }).get('idealizePeople') as { reachable?(): Promise<string[]> } | undefined
+    if (typeof people?.reachable !== 'function') return false
+    const names = await people.reachable().catch(() => [] as string[])
+    const lower = rest.toLowerCase()
+    return names.some((name) => {
+      const words = name.trim().toLowerCase().split(/\s+/)
+      return [words.join(' '), words.join(''), words[0] ?? ''].some((key) => {
+        return key !== '' && lower.startsWith(key) && (rest.length === key.length || /[\s,.:;!?]/.test(rest[key.length] ?? ''))
+      })
+    })
+  }
+
+  /**
    * Post one message from the Studio chat. A leading `@name` delivers to that
-   * participant on its own project's timeline. Anything else goes to the one
+   * participant on its own project's timeline; one that names a person in
+   * People instead goes whole to the coordinator. Anything else goes to the one
    * Studio coordinator, on the Studio's own timeline.
    *
    * An untagged post used to be recorded on every project the Studio watches,
@@ -437,14 +457,19 @@ export class IdealizeStudio extends Service {
     if (text.startsWith('@')) {
       const rest = text.slice(1)
       const resolved = resolveAddress(rest, participants)
-      if (resolved === null) {
+      // A tag that names nobody here may name a person in People: the
+      // coordinator takes the whole line and sends them the note (JJ, 4 Dec
+      // 2026: "send a note with updates to @TJ").
+      if (resolved === null && !await this.tagsPerson(rest)) {
         return { kind: 'unresolved', token: rest.split(/\s+/)[0] ?? '', names: participants.map(row => row.name).filter(name => name !== '') }
       }
-      const project = resolved.target.project ?? resolve('.')
-      const { delivery } = await this.deliver({
-        project, author: 'user', kind: 'message', body: resolved.body, messageId, target: resolved.target.id,
-      })
-      return { kind: 'delivered', target: resolved.target.id, project, delivery }
+      if (resolved !== null) {
+        const project = resolved.target.project ?? resolve('.')
+        const { delivery } = await this.deliver({
+          project, author: 'user', kind: 'message', body: resolved.body, messageId, target: resolved.target.id,
+        })
+        return { kind: 'delivered', target: resolved.target.id, project, delivery }
+      }
     }
     const coordinator = await this.studioCoordinator()
     if (coordinator === undefined) {

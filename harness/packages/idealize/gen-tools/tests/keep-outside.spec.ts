@@ -9,7 +9,8 @@ import { dirname } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
-  changeMask, compareSize, COMPARE_SIDE, decodePng, EDGE_REACH, encodePng, keepOutside, MAX_AREAS, mergeThrough,
+  BESIDE_LEAST, CHECK_ROWS, CHECK_TILE, checkGuide, checkSheet,
+  changeMask, compareSize, COMPARE_SIDE, decodePng, EDGE_REACH, encodePng, keepOutside, MAX_AREAS, mergeThrough, unchangedNotice,
   pictureSize, prepareArguments, readAreas,
 } from '../src/keep-outside.ts'
 import type { Raster } from '../src/keep-outside.ts'
@@ -212,6 +213,81 @@ describe('finding where the change belongs', () => {
     expect(sliver.followed).toBe(false)
     expect(sliver.mask[at(96, 48, 36)]).toBeGreaterThan(0)
   })
+
+  it('names the mark the model skipped, and keeps the changes it did make', () => {
+    // Three notes, as on the meadow of 4 Dec: the model drew two things and left the third mark as it was.
+    const birds = inDisc(48, 12, 5)
+    const rabbits = inDisc(76, 44, 6)
+    const remade = picture(96, 72, [122, 121, 120], (x, y) => birds(x, y) || rabbits(x, y) ? [240, 240, 250] : undefined)
+    const marks = [{ x: 0.4, y: 0.08, w: 0.18, h: 0.3 }, { x: 0.7, y: 0.45, w: 0.18, h: 0.3 }, { x: 0.11, y: 0.45, w: 0.18, h: 0.3 }]
+    const found = changeMask(original, remade, marks)
+    expect(found.followed).toBe(true)
+    expect(found.unchanged).toEqual([2])
+    expect(found.mask[at(96, 48, 12)]).toBe(1)
+    expect(found.mask[at(96, 76, 44)]).toBe(1)
+    expect(found.mask[at(96, 19, 43)]).toBe(0)
+    // Nothing strong anywhere: every mark is named, and the rectangles are still used.
+    const none = changeMask(original, picture(96, 72, [124, 121, 119]), marks)
+    expect(none.followed).toBe(false)
+    expect(none.unchanged).toEqual([0, 1, 2])
+    // A model that repainted everything hides whether a note was made: nothing is claimed.
+    expect(changeMask(original, picture(96, 72, [30, 60, 200]), marks).unchanged).toEqual([])
+  })
+
+  it('takes a thing the model set down just beside its mark, and not one far from it', () => {
+    // The robot was drawn right of its box; a second thing far away belongs to nobody.
+    const robot = inDisc(36, 44, 4)
+    const stray = inDisc(84, 10, 4)
+    const remade = picture(96, 72, grey, (x, y) => robot(x, y) || stray(x, y) ? [200, 60, 60] : undefined)
+    const mark = { x: 0.11, y: 0.45, w: 0.18, h: 0.3 }
+    const found = changeMask(original, remade, [mark])
+    expect(found.followed).toBe(true)
+    expect(found.unchanged).toEqual([])
+    expect(found.mask[at(96, 36, 44)]).toBe(1)
+    expect(found.mask[at(96, 84, 10)]).toBe(0)
+    // A speck beside the mark is not a thing: it is given back and the mark is named.
+    const speck = changeMask(original, picture(96, 72, grey, (x, y) => x === 33 && y === 44 ? [255, 0, 0] : undefined), [mark])
+    expect(BESIDE_LEAST).toBeGreaterThan(1)
+    expect(speck.unchanged).toEqual([0])
+    expect(speck.mask[at(96, 33, 44)]).toBe(0)
+    expect(speck.mask[at(96, 19, 43)]).toBeGreaterThan(0)
+  })
+
+  it('lays each mark out before and after for a model to check', () => {
+    // The left half of the original is red and the right half blue; the result turned the right half green.
+    const before = picture(200, 100, [200, 0, 0], x => x >= 100 ? [0, 0, 200] : undefined)
+    const after = picture(200, 100, [200, 0, 0], x => x >= 100 ? [0, 200, 0] : undefined)
+    const sheet = checkSheet(before, after, [{ x: 0.6, y: 0.25, w: 0.2, h: 0.5 }, { x: 0, y: 0, w: 0.2, h: 0.2 }])
+    expect(sheet.width).toBe(CHECK_TILE * 2 + 24)
+    // First row: the mark with half its size around it is 80 by 100 of the picture, so the tile is 320 by 400.
+    const pixel = (x: number, y: number): number[] => {
+      const from = (y * sheet.width + x) * 4
+      return Array.from(sheet.data.subarray(from, from + 4))
+    }
+    expect(pixel(2, 2)).toEqual([255, 255, 255, 255])
+    expect(pixel(8 + 160, 8 + 200)).toEqual([0, 0, 200, 255])
+    expect(pixel(16 + CHECK_TILE + 160, 8 + 200)).toEqual([0, 200, 0, 255])
+    // Second row, cut at the picture's corner: 60 by 30 of the picture, both sides the original's red.
+    expect(Math.abs(sheet.height - (8 + 400 + 8 + 160 + 8))).toBeLessThan(6)
+    expect(pixel(8 + 10, 416 + 10)).toEqual([200, 0, 0, 255])
+    expect(pixel(16 + CHECK_TILE + 10, 416 + 10)).toEqual([200, 0, 0, 255])
+    // More marks than rows: the first rows are drawn and the guide says so.
+    const many = Array.from({ length: CHECK_ROWS + 2 }, () => ({ x: 0.4, y: 0.4, w: 0.1, h: 0.2 }))
+    const tall = checkSheet(before, after, many)
+    expect((tall.height - 8) % CHECK_ROWS).toBe(0)
+    expect(tall.height).toBeLessThan(8 + (CHECK_ROWS + 1) * 320)
+    expect(checkGuide(CHECK_ROWS + 2)).toContain(`one row for each of the first ${String(CHECK_ROWS)} marked areas`)
+    expect(checkGuide(3)).toContain('one row for each of the 3 marked areas, in the order of the notes')
+    expect(checkGuide(1)).toContain('one row for the marked area')
+  })
+
+  it('words the skipped marks for the calling model', () => {
+    expect(unchangedNotice([], 3)).toBeUndefined()
+    expect(unchangedNotice([2], 3)).toContain('Area 3 of 3 came back with no visible change')
+    expect(unchangedNotice([2], 3)).toContain('Do not tell the person it was made')
+    expect(unchangedNotice([0, 2], 3)).toContain('Areas 1 and 3 of 3 came back')
+    expect(unchangedNotice([0, 2], 3)).toContain('only those areas')
+  })
 })
 
 describe('the merge', () => {
@@ -220,7 +296,7 @@ describe('the merge', () => {
     const remade = picture(8, 8, [210, 220, 230])
     // The mask is half the picture's size: its left half takes the change.
     const mask = Float32Array.from({ length: 16 }, (_unused, index) => index % 4 < 2 ? 1 : 0)
-    const merged = mergeThrough(original, remade, { width: 4, height: 4, mask, followed: true })
+    const merged = mergeThrough(original, remade, { width: 4, height: 4, mask, followed: true, unchanged: [] })
     expect(Array.from(merged.data.subarray(0, 4))).toEqual([210, 220, 230, 128])
     expect(Array.from(merged.data.subarray(7 * 4, 8 * 4))).toEqual([10, 20, 30, 128])
     // Between the two the edge is a blend, read between the mask's pixels.
@@ -262,7 +338,9 @@ describe('the whole step', () => {
     expect(runs[0]).toEqual(prepareArguments(described[0]!, `${folder}/remade.webp`, { width: 40, height: 20 }, {
       original: `${folder}/original-full.png`, remade: `${folder}/remade-full.png`, originalSmall: `${folder}/original-small.png`, remadeSmall: `${folder}/remade-small.png`,
     }))
-    const result = decodePng(merged)
+    expect(merged.unchanged).toEqual([])
+    expect(decodePng(merged.sheet).width).toBe(CHECK_TILE * 2 + 24)
+    const result = decodePng(merged.data)
     expect(Array.from(result.data.subarray(at(40, 10, 10) * 4, at(40, 10, 10) * 4 + 3))).toEqual([240, 80, 150])
     // Away from the disc the original is untouched, the model's small shift left out.
     expect(Array.from(result.data.subarray(at(40, 34, 10) * 4, at(40, 34, 10) * 4 + 3))).toEqual([120, 120, 120])

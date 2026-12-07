@@ -32,6 +32,7 @@ The app exchanges the emailed code at `/auth/v1/verify` and keeps the session's 
 - `GET /idealize/people/avatar?id=&v=` → the picture; `v` is the picture's version, so the answer is cached for good.
 - `GET /idealize/people/thread?with=` → `{ notes }`, oldest first.
 - `POST /idealize/people/invite` `{ email }` → `{ email }`: asks the service to email an invitation from the person. The route is for the pane only; the `idealizePeople` service gives agents no way to invite.
+- **Tags.** `tags.ts` reads `@TJ`, `TJ Smith` or `TJSmith` as the person named TJ Smith: the whole name first, then the name run together, then a first name one person has. A shared first name is refused with the candidates. The overview gives each person the `tag` the pane shows.
 - `POST /idealize/people/send-file?to=&name=&body=`: the request body is the file's bytes. The file is stored first, then the note that carries it; a refused note removes the stored file. With no text, the file's name is the note's text.
 - `POST /idealize/people/save` `{ note }` → `{ name }`: saves the note's file into the person's Downloads folder (`downloads.ts`). The sender's name is reduced to a plain file name and a taken name is numbered, so nothing is replaced. No route serves a received file's bytes to a page.
 - `POST /idealize/people/send` `{ to, body }`, `POST /idealize/people/read` `{ from }`, `POST /idealize/people/block` `{ id, blocked }`.

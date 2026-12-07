@@ -813,7 +813,7 @@ export class IdealizeComm extends Service {
       case 'send': {
         if (request.target === undefined) return failure('missing target')
         const found = find(request.target)
-        if (!found.ok) return failure(found.error)
+        if (!found.ok) return failure(`${found.error}. If that is a person, send with \`idealize people send\`.`)
         const { text, truncated } = Wire.clamp(request.body ?? '')
         // The Studio chat's addressed post arrives as the person; the label
         // and the wake notice say so, since the reply belongs in the Studio.

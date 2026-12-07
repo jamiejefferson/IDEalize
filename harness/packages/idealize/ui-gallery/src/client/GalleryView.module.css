@@ -775,6 +775,7 @@ button.well:focus-visible {
 
 /* The editor opens at the mark, over the dimmed sheet. */
 .noteEditor {
+  box-sizing: border-box;
   position: fixed;
   z-index: 41;
   width: 290px;
@@ -788,6 +789,7 @@ button.well:focus-visible {
 }
 
 .noteEditorText {
+  box-sizing: border-box;
   display: block;
   width: 100%;
   height: 62px;
@@ -1100,6 +1102,42 @@ button.soundPrompt:focus-visible {
   margin-left: -1px;
   background: var(--dsw-alias-label-primary);
   pointer-events: none;
+}
+
+/* The one part of a timeline a drag moves through time on: 16px wide, so the 2px line is easy to take hold of. */
+.playheadGrip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 16px;
+  outline: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.playheadGrip::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 0 0 6px 6px;
+  background: inherit;
+  background-color: var(--dsw-alias-label-primary);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.clipPlayhead .playheadGrip::before {
+  background-color: #fff;
+}
+
+.playheadGrip:hover::before,
+.playheadGrip:focus-visible::before,
+.playheadGrip[data-playhead-held]::before {
+  background-color: var(--dsw-alias-brand-primary);
 }
 
 .soundBar {

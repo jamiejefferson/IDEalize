@@ -304,7 +304,8 @@ function coerceValue(value: unknown, property: InputProperty): unknown {
 export function coerceBody(body: Readonly<Record<string, unknown>>, schema: InputSchema): Record<string, unknown> {
   const byName = new Map(schema.properties.map(property => [property.name, property]))
   const coerced: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(sectionFieldsFor(textFieldFor(imageFieldFor(body, byName), byName), byName))) {
+  const named = frameFieldsFor(sectionFieldsFor(textFieldFor(imageFieldFor(body, byName), byName), byName), byName)
+  for (const [name, value] of Object.entries(named)) {
     const property = byName.get(name)
     coerced[name] = property === undefined ? value : coerceValue(value, property)
   }
@@ -340,6 +341,40 @@ function sectionFieldsFor(
   if (pair === undefined) return body
   const whole = byName.get(pair[0])?.type === 'integer'
   return { ...rest, [pair[0]]: whole ? Math.floor(start) : start, [pair[1]]: whole ? Math.ceil(end) : end }
+}
+
+/** The seam's name for the picture a clip must open on. */
+export const FIRST_FRAME = 'first_frame_url'
+
+/** The seam's name for the picture a clip must close on. */
+export const LAST_FRAME = 'last_frame_url'
+
+/** What clip endpoints call the picture a clip opens on, as of fal's catalogue on 4 Dec 2026. */
+const FIRST_FRAME_NAMES = ['start_image_url', 'first_frame_url', 'first_frame_image_url', 'start_frame_url', 'first_image_url'] as const
+
+/** What clip endpoints call the picture a clip closes on; the list `model-facts` reads `lastFrame` by. */
+const LAST_FRAME_NAMES = [
+  'end_image_url', 'tail_image_url', 'last_frame_image_url', 'last_image_url', 'end_frame_url', 'final_image_url', 'last_frame_url',
+] as const
+
+/**
+ * The body with the frames a re-made piece of a clip must open and close on
+ * under the fields the endpoint names. Changing part of a clip sends the
+ * original's own frames at the piece's two ends, so the piece meets the clip
+ * it goes back into. An endpoint that names no such field has the frame left
+ * out: an unknown field would be refused, and the piece is still joined.
+ */
+function frameFieldsFor(
+  body: Readonly<Record<string, unknown>>, byName: ReadonlyMap<string, InputProperty>,
+): Readonly<Record<string, unknown>> {
+  if (!(FIRST_FRAME in body) && !(LAST_FRAME in body)) return body
+  const { [FIRST_FRAME]: first, [LAST_FRAME]: last, ...rest } = body
+  const named: Record<string, unknown> = { ...rest }
+  const firstName = FIRST_FRAME_NAMES.find(name => byName.has(name))
+  const lastName = LAST_FRAME_NAMES.find(name => byName.has(name))
+  if (first !== undefined && firstName !== undefined) named[firstName] = first
+  if (last !== undefined && lastName !== undefined) named[lastName] = last
+  return named
 }
 
 /**

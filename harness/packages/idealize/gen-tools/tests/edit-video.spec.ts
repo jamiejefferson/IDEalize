@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CLIP_FADE_S, clipFacts, clipModelRank, compareArguments, cutArguments, frameMasks, joinClipArguments, joinFrames,
+  CHECK_FRAME_WIDTH, checkMoments, clipCheckGuide, clipSheet, frameArguments, heldFrameArguments, heldMoments,
   MAX_CLIP_SECTIONS, MIN_SENT_S, readClipSections, sentSpan,
 } from '../src/edit-video.ts'
 import { decodePng, encodePng } from '../src/keep-outside.ts'
@@ -60,9 +61,9 @@ describe('the sections of a call', () => {
 })
 
 describe('the piece a model is sent', () => {
-  it('is the section and its dissolves, widened to the shortest clip the models take and kept inside the clip', () => {
+  it('is the section, widened to the shortest clip the models take and kept inside the clip', () => {
     expect(sentSpan({ start: 3, end: 5 }, 8)).toEqual({ start: 4 - MIN_SENT_S / 2, end: 4 + MIN_SENT_S / 2 })
-    expect(sentSpan({ start: 1, end: 7 }, 8)).toEqual({ start: 1 - CLIP_FADE_S, end: 7 + CLIP_FADE_S })
+    expect(sentSpan({ start: 1, end: 7 }, 8)).toEqual({ start: 1, end: 7 })
     expect(sentSpan({ start: 0, end: 1 }, 8)).toEqual({ start: 0, end: MIN_SENT_S })
     expect(sentSpan({ start: 7, end: 8 }, 8)).toEqual({ start: 8 - MIN_SENT_S, end: 8 })
     // A clip shorter than that is sent whole.
@@ -82,19 +83,28 @@ describe('the piece a model is sent', () => {
 })
 
 describe('where a join falls', () => {
-  it('counts in frames, with a dissolve of six frames centred on each edge', () => {
-    expect(joinFrames({ start: 3, end: 5 }, { start: 2.4, end: 5.6 }, facts))
-      .toEqual({ from: 69, to: 123, headFade: 6, tailFade: 6, sent: 58 })
+  it('counts in frames, with a dissolve of six frames inside each end of the piece', () => {
+    expect(CLIP_FADE_S).toBe(0.25)
+    expect(joinFrames({ start: 2.4, end: 5.6 }, facts)).toEqual({ from: 58, to: 134, headFade: 6, tailFade: 6, sent: 58 })
+  })
+
+  it('holds the piece to the clip\'s own frames at each end that meets the clip', () => {
+    expect(heldMoments({ start: 2.4, end: 5.6 }, facts)).toEqual({ first: 58 / 24, last: 133 / 24 })
+    expect(heldMoments({ start: 0, end: 3.2 }, facts)).toEqual({ last: 76 / 24 })
+    expect(heldMoments({ start: 4.8, end: 8 }, facts)).toEqual({ first: 115 / 24 })
+    expect(heldMoments({ start: 0, end: 8 }, facts)).toEqual({})
+    const args = heldFrameArguments('/p/in.mp4', 58 / 24, facts, '/t/held.jpg')
+    expect(args.slice(4, 8)).toEqual(['-ss', '2.4167', '-i', '/p/in.mp4'])
+    expect(args.slice(-8)).toEqual(['scale=1920:1080:flags=lanczos', '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '2', '/t/held.jpg'])
+    expect(heldFrameArguments('in', 0, { width: 640, height: 360 }, 'out')).toContain('scale=1280:720:flags=lanczos')
   })
 
   it('has no dissolve at an end of the clip', () => {
-    expect(joinFrames({ start: 0, end: 1.5 }, { start: 0, end: 3.2 }, facts))
-      .toEqual({ from: 0, to: 39, headFade: 0, tailFade: 6, sent: 0 })
-    expect(joinFrames({ start: 6.5, end: 8 }, { start: 4.8, end: 8 }, facts))
-      .toEqual({ from: 153, to: undefined, headFade: 6, tailFade: 0, sent: 115 })
-    // One frame a second still dissolves over two frames.
-    expect(joinFrames({ start: 3, end: 5 }, { start: 2, end: 6 }, { duration: 8, fps: 1 }))
-      .toMatchObject({ from: 2, to: 6, headFade: 2, tailFade: 2 })
+    expect(joinFrames({ start: 0, end: 3.2 }, facts)).toEqual({ from: 0, to: 77, headFade: 0, tailFade: 6, sent: 0 })
+    expect(joinFrames({ start: 4.8, end: 8 }, facts)).toEqual({ from: 115, to: undefined, headFade: 6, tailFade: 0, sent: 115 })
+    // One frame a second still dissolves over one frame, and no dissolve is longer than a third of the piece.
+    expect(joinFrames({ start: 2, end: 6 }, { duration: 8, fps: 1 })).toMatchObject({ from: 2, to: 6, headFade: 1, tailFade: 1 })
+    expect(joinFrames({ start: 2, end: 2.5 }, facts)).toMatchObject({ headFade: 4, tailFade: 4 })
   })
 })
 
@@ -209,9 +219,73 @@ describe('the frames compared for a note that points at a place', () => {
     expect(masks.map(centre)).toEqual([255, 255, 255, 0])
     expect(masks.map(corner)).toEqual([0, 0, 0, 0])
     expect(decodePng(masks[1] as Buffer)).toMatchObject({ width: side, height: side })
+    // A thing that moves out of its mark is followed: each frame also starts from where the change was in the frame before.
+    const moving = (cx: number): Buffer => {
+      const data = new Uint8Array(side * side * 4)
+      for (let y = 0; y < side; y += 1) {
+        for (let x = 0; x < side; x += 1) {
+          data.set((x - cx) ** 2 + (y - 20) ** 2 < 25 ? [220, 30, 30, 255] : [40, 90, 60, 255], (y * side + x) * 4)
+        }
+      }
+      return encodePng({ width: side, height: side, data })
+    }
+    const mark = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }
+    const travelled = frameMasks([frame(false), frame(false), frame(false)], [moving(20), moving(27), moving(34)], mark)
+    const at34 = (mask: Buffer): number => decodePng(mask).data[(20 * side + 36) * 4] as number
+    expect(at34(travelled[2] as Buffer)).toBe(255)
+    expect(corner(travelled[2] as Buffer)).toBe(0)
     // With no change to follow in any frame, the marked rectangle is taken throughout.
     const still = frameMasks([frame(false), frame(false)], [frame(false), frame(false)], { x: 0.4, y: 0.4, w: 0.2, h: 0.2 })
     expect(still.map(centre)).toEqual([255, 255])
     expect(still.map(corner)).toEqual([0, 0])
+  })
+})
+
+describe('the frames a model checks a changed clip on', () => {
+  it('takes four moments of a section, the last a little in from its end', () => {
+    expect(checkMoments({ start: 2, end: 5 }, facts)).toEqual([2, 2.95, 3.9, 4.85])
+    // A section that runs past the clip stops at the clip's end, and one shorter than the margin shows its start.
+    expect(checkMoments({ start: 6, end: 30 }, facts).at(-1)).toBe(7.85)
+    expect(checkMoments({ start: 7.95, end: 8 }, facts)).toEqual([7.95, 7.95, 7.95, 7.95])
+    expect(checkMoments({ start: 0, end: 4 }, { duration: 8, fps: 2 }).at(-1)).toBe(3)
+    const args = frameArguments('/p/in.mp4', 2.95, '/t/f.png')
+    expect(args.slice(4, 8)).toEqual(['-ss', '2.9500', '-i', '/p/in.mp4'])
+    expect(args).toContain(`scale=${String(CHECK_FRAME_WIDTH)}:-2:flags=area,format=rgba`)
+  })
+
+  it('lays each section out as a pair of rows, the original above the result', () => {
+    const flat = (colour: readonly [number, number, number], width = CHECK_FRAME_WIDTH, height = 4) => {
+      const data = new Uint8Array(width * height * 4)
+      for (let pixel = 0; pixel < width * height; pixel += 1) data.set([...colour, 255], pixel * 4)
+      return { width, height, data }
+    }
+    const red = flat([200, 0, 0])
+    const blue = flat([0, 0, 200])
+    // A frame wider than a column is cut to it, and a row is as tall as its tallest frame.
+    const sheet = clipSheet([
+      { before: [red, red, red, red], after: [blue, blue, blue, flat([0, 0, 200], CHECK_FRAME_WIDTH + 10, 6)] },
+      { before: [red, red, red, red, red], after: [blue] },
+    ])
+    const pixel = (x: number, y: number): number[] => {
+      const from = (y * sheet.width + x) * 4
+      return Array.from(sheet.data.subarray(from, from + 3))
+    }
+    expect(sheet.width).toBe(6 + 4 * (CHECK_FRAME_WIDTH + 6))
+    expect(sheet.height).toBe(6 + (4 + 6) + (6 + 18) + (4 + 6) + (4 + 18))
+    expect(pixel(0, 0)).toEqual([255, 255, 255])
+    expect(pixel(8, 7)).toEqual([200, 0, 0])
+    expect(pixel(8, 17)).toEqual([0, 0, 200])
+    expect(pixel(sheet.width - 3, 17)).toEqual([255, 255, 255])
+    expect(pixel(8, 41)).toEqual([200, 0, 0])
+    expect(pixel(8, 51)).toEqual([0, 0, 200])
+    expect(pixel(8 + CHECK_FRAME_WIDTH + 6, 51)).toEqual([255, 255, 255])
+    expect(clipSheet([{ before: [], after: [] }]).height).toBe(6 + (1 + 6) + (1 + 18))
+  })
+
+  it('tells the model which moments it is shown and what to do about a note that was not made', () => {
+    const guide = clipCheckGuide([{ start: 2, end: 5 }, { start: 6, end: 8 }], facts)
+    expect(guide).toContain('section 1 at 2 s, 2.95 s, 3.9 s, 4.85 s; section 2 at 6 s,')
+    expect(guide).toContain('a thing shown twice, a see-through copy')
+    expect(guide).toContain('Try a section twice more at most')
   })
 })

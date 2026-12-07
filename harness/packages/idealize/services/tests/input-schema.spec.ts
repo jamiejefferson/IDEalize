@@ -267,6 +267,16 @@ describe('coerceBody', () => {
     expect(coerceBody({ lyrics: 7 }, schema)).toEqual({ lyrics: '7' })
   })
 
+  it('names the frames a clip opens and closes on the way the endpoint does, and leaves out one it has no field for', () => {
+    const fields = (...names: string[]) => ({ properties: names.map(name => ({ name, type: 'string' as const, required: false })) })
+    const body = { prompt: 'p', video_url: 'v', first_frame_url: 'a', last_frame_url: 'b' }
+    expect(coerceBody(body, fields('prompt', 'video_url', 'start_image_url', 'end_image_url'))).toEqual({ prompt: 'p', video_url: 'v', start_image_url: 'a', end_image_url: 'b' })
+    expect(coerceBody(body, fields('prompt', 'video_url', 'first_frame_url', 'tail_image_url'))).toEqual({ prompt: 'p', video_url: 'v', first_frame_url: 'a', tail_image_url: 'b' })
+    expect(coerceBody(body, fields('prompt', 'video_url', 'end_image_url'))).toEqual({ prompt: 'p', video_url: 'v', end_image_url: 'b' })
+    expect(coerceBody(body, fields('prompt', 'video_url'))).toEqual({ prompt: 'p', video_url: 'v' })
+    expect(coerceBody({ prompt: 'p', first_frame_url: 'a' }, fields('prompt', 'start_image_url', 'end_image_url'))).toEqual({ prompt: 'p', start_image_url: 'a' })
+  })
+
   it('names the region of a sound the way the endpoint does', () => {
     const named = (start: string, end: string, type: 'number' | 'integer' = 'number') => ({
       properties: [{ name: start, type, required: true }, { name: end, type, required: true }, { name: 'prompt', type: 'string' as const, required: true }],

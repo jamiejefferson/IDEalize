@@ -29,7 +29,7 @@ import type {
   GenInputField,
   GenModelInfo,
 } from '@idealize/generate'
-import { coerceBody, enumRetryValues, inputFieldsFrom, parseInputSchema } from './input-schema.ts'
+import { coerceBody, enumRetryValues, FIRST_FRAME, inputFieldsFrom, LAST_FRAME, parseInputSchema } from './input-schema.ts'
 import type { InputSchema } from './input-schema.ts'
 import { exampleOutput } from './example-output.ts'
 import {
@@ -104,8 +104,8 @@ export interface QueueBackendOptions {
   fetchImpl?: typeof fetch
 }
 
-/** The body fields that carry a clip or a sound. */
-const HOSTED_FIELDS = ['video_url', 'audio_url'] as const
+/** The body fields that carry a clip, a sound, or a frame a clip must open or close on. */
+const HOSTED_FIELDS = ['video_url', 'audio_url', FIRST_FRAME, LAST_FRAME] as const
 
 /** Catalogue and pricing reads retried after a 429 before the refresh gives up. */
 const RATE_LIMIT_RETRIES = 4

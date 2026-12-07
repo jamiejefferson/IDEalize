@@ -149,6 +149,49 @@ describe('an opened clip', () => {
     expect(where()).toEqual([])
   })
 
+  it('moves through the clip on a drag of the playhead, and marks nothing', () => {
+    const captured: number[] = []
+    Element.prototype.setPointerCapture = (id: number) => { captured.push(id) }
+    Element.prototype.releasePointerCapture = (id: number) => { captured.push(-id) }
+    sheet()
+    const grip = document.querySelector<HTMLElement>('[data-playhead-grip]')!
+    expect(grip.getAttribute('role')).toBe('slider')
+    // A move with nothing held is the pointer passing over.
+    fireEvent.pointerMove(grip, { clientX: 300 })
+    expect(player().currentTime).toBe(0)
+    // Another button is not a hold.
+    fireEvent.pointerDown(grip, { clientX: 0, button: 2, pointerId: 7 })
+    expect(grip.hasAttribute('data-playhead-held')).toBe(false)
+    fireEvent.mouseDown(grip, { clientX: 0, button: 0 })
+    fireEvent.pointerDown(grip, { clientX: 0, button: 0, pointerId: 7 })
+    expect(grip.hasAttribute('data-playhead-held')).toBe(true)
+    fireEvent.pointerMove(grip, { clientX: 100 })
+    expect(player().currentTime).toBe(10)
+    expect(playhead()?.style.left).toBe('25%')
+    // Past the filmstrip's end the playhead stops at the clip's end.
+    fireEvent.pointerMove(grip, { clientX: 900 })
+    expect(player().currentTime).toBe(40)
+    fireEvent.pointerUp(grip, { clientX: 900, pointerId: 7 })
+    fireEvent.mouseUp(grip, { clientX: 900 })
+    fireEvent.click(grip, { clientX: 900 })
+    expect(captured).toEqual([7, -7])
+    expect(grip.hasAttribute('data-playhead-held')).toBe(false)
+    expect(sections()).toEqual([])
+    expect(document.querySelector('[data-note-editor]')).toBeNull()
+    // The arrow keys step a hundredth of the clip; other keys are left alone.
+    fireEvent.keyDown(grip, { key: 'ArrowLeft' })
+    expect(player().currentTime).toBeCloseTo(39.6)
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    expect(player().currentTime).toBe(40)
+    fireEvent.keyDown(grip, { key: 'a' })
+    fireEvent.pointerDown(grip, { clientX: 0, button: 0, pointerId: 8 })
+    fireEvent.pointerCancel(grip)
+    expect(grip.hasAttribute('data-playhead-held')).toBe(false)
+    // The note box keeps its padding inside its own width.
+    expect(rule('.noteEditorText')).toContain('box-sizing: border-box')
+  })
+
   it('marks a section with a drag along the filmstrip and takes its note', () => {
     sheet()
     press(40)

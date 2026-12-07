@@ -19,6 +19,13 @@
  * When the model changed nothing strongly inside any mark, or changed most of
  * the picture, there is no shape to follow and the marked rectangles are used.
  *
+ * A model given several notes can act on some and skip one, or put a new thing
+ * just beside its mark. The first release dropped both without a word: three
+ * notes went in, two changes came back and the chat reported three (JJ, 4 Dec
+ * 2026: "only two got actioned"). So a mark with no change inside it now takes
+ * the change that sits just beside it, and a mark with no change near it at
+ * all is named to the caller, which says so and asks for that note again.
+ *
  * `ffmpeg` only brings both pictures to the same size as RGBA PNGs; the
  * comparison and the merge are computed here. The result is a PNG, so the kept
  * pixels are stored without loss.
@@ -64,6 +71,16 @@ export const CHANGE_FLOOR = 18
  * of the comparison copy: the shape is grown by 2 and its edge fades over 3.
  */
 export const EDGE_REACH = 5
+
+/**
+ * How far beside a mark a change still belongs to it, as a share of the mark's
+ * own width and height on each side. A model asked to add a thing often sets
+ * it down next to the box a person drew.
+ */
+export const BESIDE_REACH = 0.5
+
+/** The fewest strongly changed pixels of the comparison copy that count as a thing set down beside a mark. */
+export const BESIDE_LEAST = 12
 
 /** The file extension `ffmpeg` reads each picture type by. */
 const EXTENSIONS: Readonly<Record<string, string>> = {
@@ -274,6 +291,11 @@ export interface ChangeMask extends PictureSize {
   mask: Float32Array
   /** True when the mask follows the shape of what changed; false when it is the marked rectangles. */
   followed: boolean
+  /**
+   * The marks, counted from 0 in the order given, that no strong change was found inside or beside.
+   * Empty when the model moved the whole picture too far to tell.
+   */
+  unchanged: number[]
 }
 
 /**
@@ -282,13 +304,16 @@ export interface ChangeMask extends PictureSize {
  * through every strongly changed pixel touching them, across the areas' edges.
  * "Strongly" is measured against how much the model moved the rest of the
  * picture, so a model that shifts every colour a little does not count as
- * changing everything.
+ * changing everything. A mark with no strong change inside it takes the
+ * change just beside it, and is reported when there is none there either.
  * @param original - the original picture at the comparison size.
  * @param remade - the re-made picture at the same size.
  * @param areas - the marked areas.
+ * @param carried - for a frame of a clip: the mask of the frame before, whose shape is a start too,
+ *   so a thing that moves is followed out of its mark.
  * @returns the mask, with a soft edge.
  */
-export function changeMask(original: Raster, remade: Raster, areas: readonly PictureArea[]): ChangeMask {
+export function changeMask(original: Raster, remade: Raster, areas: readonly PictureArea[], carried?: Float32Array): ChangeMask {
   const { width, height } = original
   const count = width * height
   const difference = new Float32Array(count)
@@ -303,13 +328,14 @@ export function changeMask(original: Raster, remade: Raster, areas: readonly Pic
   // Averaged over 5 by 5, so a hairline of difference along a shifted edge does not count as a change.
   const smooth = boxBlur(difference, width, height, 2)
   const marked = new Uint8Array(count)
-  for (const area of areas) {
+  const boxes = areas.map((area) => {
     const left = Math.floor(area.x * width)
     const top = Math.floor(area.y * height)
     const right = Math.min(width, Math.max(left + 1, Math.ceil((area.x + area.w) * width)))
     const bottom = Math.min(height, Math.max(top + 1, Math.ceil((area.y + area.h) * height)))
     for (let y = top; y < bottom; y += 1) marked.fill(1, y * width + left, y * width + right)
-  }
+    return { left, top, right, bottom }
+  })
   // How far the model moved the picture where nobody asked: the middle value outside the marks.
   const elsewhere = Array.from(smooth).filter((_value, at) => marked[at] === 0).sort((a, b) => a - b)
   const drift = elsewhere[elsewhere.length >> 1] ?? 0
@@ -317,31 +343,70 @@ export function changeMask(original: Raster, remade: Raster, areas: readonly Pic
 
   const taken = new Uint8Array(count)
   const queue: number[] = []
-  for (let at = 0; at < count; at += 1) {
-    if (marked[at] === 1 && (smooth[at] as number) > threshold) {
-      taken[at] = 1
-      queue.push(at)
+  /** Take every strongly changed pixel inside a box, and say how many there were. */
+  const start = (left: number, top: number, right: number, bottom: number): number => {
+    const before = queue.length
+    for (let y = top; y < bottom; y += 1) {
+      for (let x = left; x < right; x += 1) {
+        const at = y * width + x
+        if (taken[at] === 1 || (smooth[at] as number) <= threshold) continue
+        taken[at] = 1
+        queue.push(at)
+      }
     }
+    return queue.length - before
   }
-  const started = queue.length
-  for (let next = 0; next < queue.length; next += 1) {
-    const at = (queue[next] as number)
-    const x = at % width
-    const y = (at - x) / width
-    for (let dy = -1; dy <= 1; dy += 1) {
-      for (let dx = -1; dx <= 1; dx += 1) {
-        const nx = x + dx
-        const ny = y + dy
-        const near = ny * width + nx
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height || taken[near] === 1 || (smooth[near] as number) <= threshold) continue
-        taken[near] = 1
-        queue.push(near)
+  /** Follow the change through every strongly changed pixel touching one already taken. */
+  const follow = (from: number): void => {
+    for (let next = from; next < queue.length; next += 1) {
+      const at = (queue[next] as number)
+      const x = at % width
+      const y = (at - x) / width
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const nx = x + dx
+          const ny = y + dy
+          const near = ny * width + nx
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height || taken[near] === 1 || (smooth[near] as number) <= threshold) continue
+          taken[near] = 1
+          queue.push(near)
+        }
       }
     }
   }
+  const found = boxes.map(box => start(box.left, box.top, box.right, box.bottom) > 0)
+  if (carried !== undefined) {
+    let began = false
+    for (let at = 0; at < count; at += 1) {
+      if ((carried[at] as number) < 0.5 || taken[at] === 1 || (smooth[at] as number) <= threshold) continue
+      taken[at] = 1
+      queue.push(at)
+      began = true
+    }
+    // The thing has left every mark and is still changing where it went: no mark is called unchanged.
+    if (began) found.fill(true)
+  }
+  follow(0)
+  // A mark the first pass reached from a neighbouring mark has its change already.
+  const unchanged: number[] = []
+  boxes.forEach((box, index) => {
+    if (found[index] === true) return
+    // The model may have set the thing down beside the box: look half the box's size past each edge.
+    const padX = Math.ceil((box.right - box.left) * BESIDE_REACH)
+    const padY = Math.ceil((box.bottom - box.top) * BESIDE_REACH)
+    const from = queue.length
+    start(Math.max(0, box.left - padX), Math.max(0, box.top - padY), Math.min(width, box.right + padX), Math.min(height, box.bottom + padY))
+    follow(from)
+    if (queue.length - from >= BESIDE_LEAST) return
+    // Too little to be a thing: give it back and report the mark.
+    for (const at of queue.splice(from)) taken[at] = 0
+    // A model that moved the whole picture this far hides whether the note was made, so nothing is claimed.
+    if (drift < CHANGE_FLOOR) unchanged.push(index)
+  })
   // Nothing to follow, or the model re-made most of the picture: keep to the marked rectangles.
-  // Every strongly changed pixel inside a mark was a start, so what was reached afterwards lies outside the marks.
-  const followed = started > 0 && queue.length - started <= elsewhere.length / 2
+  let outside = 0
+  for (const at of queue) outside += marked[at] === 0 ? 1 : 0
+  const followed = queue.length > 0 && outside <= elsewhere.length / 2
   const shape = followed ? taken : marked
 
   // Grown by 2 pixels so the changed thing's own edge is inside, then faded over 3.
@@ -355,7 +420,7 @@ export function changeMask(original: Raster, remade: Raster, areas: readonly Pic
       grown[y * width + x] = hit
     }
   }
-  return { width, height, mask: boxBlur(boxBlur(grown, width, height, 1), width, height, 2), followed }
+  return { width, height, mask: boxBlur(boxBlur(grown, width, height, 1), width, height, 2), followed, unchanged }
 }
 
 /**
@@ -396,6 +461,102 @@ export function mergeThrough(original: Raster, remade: Raster, change: ChangeMas
   return { width, height, data }
 }
 
+/** The width, in pixels, of each of the two pictures in one row of the check sheet. */
+export const CHECK_TILE = 320
+
+/** The most rows one check sheet holds. */
+export const CHECK_ROWS = 6
+
+/** The gap, in pixels, between the sheet's pictures. */
+const CHECK_GAP = 8
+
+/**
+ * Draw the sheet the chat's model checks the result on: one row for each
+ * mark, the original on the left and the result on the right, each showing the
+ * mark with half its width and height again around it. Counting changed
+ * pixels cannot tell a robot from a smudge, so a model that sees pictures
+ * judges each note against its row (JJ, 4 Dec 2026: "use the studio model
+ * … to check the output and if its not right, then say that and go fix it").
+ * @param original - the picture the person marked.
+ * @param merged - the result, at the same size.
+ * @param areas - the marks, in the order of the notes.
+ * @returns the sheet, on white.
+ */
+export function checkSheet(original: Raster, merged: Raster, areas: readonly PictureArea[]): Raster {
+  const rows = areas.slice(0, CHECK_ROWS).map((area) => {
+    const left = Math.max(0, Math.floor((area.x - area.w * BESIDE_REACH) * original.width))
+    const top = Math.max(0, Math.floor((area.y - area.h * BESIDE_REACH) * original.height))
+    const right = Math.min(original.width, Math.max(left + 1, Math.ceil((area.x + area.w * (1 + BESIDE_REACH)) * original.width)))
+    const bottom = Math.min(original.height, Math.max(top + 1, Math.ceil((area.y + area.h * (1 + BESIDE_REACH)) * original.height)))
+    const height = Math.max(1, Math.min(CHECK_TILE * 2, Math.round(CHECK_TILE * (bottom - top) / (right - left))))
+    return { left, top, right, bottom, height }
+  })
+  const width = CHECK_TILE * 2 + CHECK_GAP * 3
+  const height = rows.reduce((sum, row) => sum + row.height + CHECK_GAP, CHECK_GAP)
+  const data = new Uint8Array(width * height * 4).fill(255)
+  let down = CHECK_GAP
+  for (const row of rows) {
+    const stepX = (row.right - row.left) / CHECK_TILE
+    const stepY = (row.bottom - row.top) / row.height
+    for (const [source, across] of [[original, CHECK_GAP], [merged, CHECK_GAP * 2 + CHECK_TILE]] as const) {
+      for (let y = 0; y < row.height; y += 1) {
+        const fromY = Math.min(row.bottom - 1, row.top + Math.floor((y + 0.5) * stepY))
+        for (let x = 0; x < CHECK_TILE; x += 1) {
+          const fromX = Math.min(row.right - 1, row.left + Math.floor((x + 0.5) * stepX))
+          const from = (fromY * source.width + fromX) * 4
+          const to = ((down + y) * width + across + x) * 4
+          data[to] = (source.data[from] as number)
+          data[to + 1] = (source.data[from + 1] as number)
+          data[to + 2] = (source.data[from + 2] as number)
+        }
+      }
+    }
+    down += row.height + CHECK_GAP
+  }
+  return { width, height, data }
+}
+
+/**
+ * What the chat's model is told beside a check sheet.
+ * @param total - how many marks the call carried.
+ * @returns the instruction.
+ */
+export function checkGuide(total: number): string {
+  const shown = Math.min(total, CHECK_ROWS)
+  const rows = shown === 1 ? 'one row for the marked area' : `one row for each of ${total > shown ? 'the first ' : 'the '}${String(shown)} marked areas, in the order of the notes`
+  return `Check this result before you report it. The next picture has ${rows}: the original on the left, the result on the right. `
+    + 'Compare every row with its note. Where a note was not made, or was made wrongly, call again with `reference_image` set to this result\'s artefact id, '
+    + '`change_only` holding only that area, and a prompt for that change alone, then check again. Try a note twice more at most. '
+    + 'Then tell the person which notes were made and which were not. Never report a note as made unless its row shows it.'
+}
+
+/** One merged picture. */
+export interface KeptPicture {
+  /** The merged PNG's bytes. */
+  data: Buffer
+  /** The before-and-after sheet for a model that sees pictures to check the result on, as a PNG. */
+  sheet: Buffer
+  /** The marks, counted from 0 in the order given, that came back with no change inside or beside them. */
+  unchanged: number[]
+}
+
+/**
+ * Tell the calling model which marks came back unchanged, so it neither
+ * reports them as made nor leaves them undone.
+ * @param unchanged - the marks with no change, counted from 0.
+ * @param total - how many marks the call carried.
+ * @returns the sentence for the tool result, or undefined when every mark changed.
+ */
+export function unchangedNotice(unchanged: readonly number[], total: number): string | undefined {
+  if (unchanged.length === 0) return undefined
+  const names = unchanged.map(index => String(index + 1)).join(' and ')
+  const which = unchanged.length === 1 ? `Area ${names} of ${String(total)} came back` : `Areas ${names} of ${String(total)} came back`
+  return `${which} with no visible change, so the model skipped ${unchanged.length === 1 ? 'that note' : 'those notes'} unless a faint change was asked for. `
+    + 'Do not tell the person it was made. Call again with `reference_image` set to this result\'s artefact id, '
+    + `\`change_only\` holding only ${unchanged.length === 1 ? 'that area' : 'those areas'}, and a prompt for ${unchanged.length === 1 ? 'that change' : 'those changes'} alone. `
+    + 'If it comes back unchanged again, tell the person which note was not made.'
+}
+
 /**
  * Merge one re-made picture into its original, keeping the change to what the marked areas point at.
  * @param deps - how `ffmpeg` is run.
@@ -405,13 +566,13 @@ export function mergeThrough(original: Raster, remade: Raster, change: ChangeMas
  * @param remade - the model's re-made picture.
  * @param areas - the marked areas.
  * @param signal - stops the merge.
- * @returns the merged PNG's bytes.
+ * @returns the merged PNG's bytes, and the marks that came back with no change.
  * @throws when either picture is not a PNG, JPEG or WebP, or `ffmpeg` cannot read them.
  */
 export async function keepOutside(
   deps: Pick<KeepDeps, 'describe' | 'run'>, program: string, toolName: string,
   original: GenAttachment, remade: GenAttachment, areas: readonly PictureArea[], signal: AbortSignal,
-): Promise<Buffer> {
+): Promise<KeptPicture> {
   const originalType = EXTENSIONS[original.mediaType]
   const remadeType = EXTENSIONS[remade.mediaType]
   if (originalType === undefined || remadeType === undefined) {
@@ -434,7 +595,9 @@ export async function keepOutside(
     if (size === undefined) throw new Error(`${toolName}: the original picture could not be read, so the change could not be kept to the marked parts`)
     await deps.run(program, prepareArguments(originalFile, remadeFile, size, prepared), signal)
     const change = changeMask(decodePng(await readFile(prepared.originalSmall)), decodePng(await readFile(prepared.remadeSmall)), areas)
-    return encodePng(mergeThrough(decodePng(await readFile(prepared.original)), decodePng(await readFile(prepared.remade)), change))
+    const whole = decodePng(await readFile(prepared.original))
+    const merged = mergeThrough(whole, decodePng(await readFile(prepared.remade)), change)
+    return { data: encodePng(merged), sheet: encodePng(checkSheet(whole, merged, areas)), unchanged: change.unchanged }
   } finally {
     await rm(folder, { recursive: true, force: true })
   }

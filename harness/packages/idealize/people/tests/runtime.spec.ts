@@ -279,6 +279,22 @@ describe('what an agent may do with People', () => {
     expect(state.notes.at(-1)?.via_agent).toBeNull()
   })
 
+  it('sends to the person a tag means, lists each tag, and asks which one when a first name is shared', async () => {
+    const { runtime, signIn, join, state } = setup()
+    const tj = join('tj@example.com', 'TJ Smith')
+    join('tess@example.com', 'Tess Jones')
+    join('teo@example.com', 'Tess Okoro')
+    await signIn()
+    await runtime.saveProfile({ name: 'Sam' })
+    expect(await runtime.tell('@TJ', 'the job is finished', 'Kit')).toBe('TJ Smith')
+    expect(state.notes.at(-1)).toMatchObject({ recipient: tj, body: 'the job is finished' })
+    expect(await runtime.tell('@tessokoro', 'hello', 'Kit')).toBe('Tess Okoro')
+    expect(await refusal(() => runtime.tell('@Tess', 'hello', 'Kit'))).toEqual(
+      [409, "'@Tess' could mean 'Tess Jones' or 'Tess Okoro'. Ask the person which one, then send with the whole name."],
+    )
+    expect((await runtime.overview()).people.map(person => person.tag).sort()).toEqual(['TJ', 'TessJones', 'TessOkoro'])
+  })
+
   it('refuses a name nobody has, the person\'s own name, and a recipient who blocked them', async () => {
     const { runtime, signIn, join, state } = setup()
     const zed = join('zed@example.com', 'Zed')

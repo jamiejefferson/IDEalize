@@ -40,6 +40,7 @@ interface Person {
 interface PersonView extends Person {
   unread: number
   blocked: boolean
+  tag?: string
 }
 
 interface Overview {
@@ -541,12 +542,14 @@ export function PeoplePanel({ t }: { t: BarTranslate }) {
         </button>
         <p className={css.muted}>{t('people.agentsNote')}</p>
         {overview.people.length === 0 && <p className={css.intro}>{t('people.empty')}</p>}
+        {overview.people.length > 0 && <p className={css.muted}>{t('people.tagHint')}</p>}
         <ul className={css.list}>
           {overview.people.map(person => (
             <li key={person.id}>
               <button type="button" className={css.row} data-people-person={person.id} onClick={() => { setOpenId(person.id) }}>
                 <Avatar person={person} />
                 <span className={css.name}>{person.name}</span>
+                {person.tag !== undefined && person.tag !== '' && <span className={css.tag} data-people-tag="">@{person.tag}</span>}
                 {person.unread > 0 && <span className={css.badge} aria-label={t('people.unread', { count: person.unread })}>{person.unread}</span>}
               </button>
             </li>

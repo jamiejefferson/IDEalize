@@ -19,7 +19,7 @@ import { clipDraggedBy, clipNotesMessage, covers } from './clip-notes.ts'
 import type { ClipMark, ClipNote } from './clip-notes.ts'
 import { areaOf, placeOf } from './notes.ts'
 import type { NotePoint } from './notes.ts'
-import { Mark } from './SoundNotes.tsx'
+import { Mark, Playhead } from './SoundNotes.tsx'
 import { clock, sectionBetween, startOf, whenOf } from './sound-notes.ts'
 import type { SoundGrip } from './sound-notes.ts'
 import css from './GalleryView.module.css'
@@ -332,7 +332,7 @@ export function ClipSheet({ id, src, prompt, label, held, hold, send, close, det
             {drawing !== undefined && (
               <Mark mark={{ section: drawing }} number={notes.length + 1} duration={duration} selected={false} draft />
             )}
-            {duration > 0 && <div className={`${css.soundPlayhead} ${css.clipPlayhead}`} style={{ left: percent(time / duration) }} data-clip-playhead="" />}
+            {duration > 0 && <Playhead track={track} time={time} duration={duration} seek={seek} label={t('notes.playhead')} clip />}
           </div>
           <div className={css.soundBar}>
             <button

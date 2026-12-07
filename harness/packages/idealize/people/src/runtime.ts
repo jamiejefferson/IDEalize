@@ -9,6 +9,7 @@
 import { PeopleApiError, type Note, type PeopleApi, type PeopleSession, type Person } from './api.ts'
 import type { SessionKeeper } from './session.ts'
 import { basename } from 'node:path'
+import { findTagged, tagOf } from './tags.ts'
 
 /** A person as the People tab lists them. */
 export interface PersonView extends Person {
@@ -16,6 +17,8 @@ export interface PersonView extends Person {
   unread: number
   /** True when the signed-in person refuses their notes. */
   blocked: boolean
+  /** What to write after `@` to mean this person in a chat. */
+  tag: string
 }
 
 /** Everything the People tab shows before a thread is opened. */
@@ -149,18 +152,18 @@ export class PeopleRuntime {
     this.remember(directory)
     this.unreadCount = unread.length
     const me = directory.find(person => person.id === session.userId)
+    const others = directory.filter(person => person.id !== session.userId)
     return {
       configured: true,
       signedIn: true,
       email: session.email,
       ...me === undefined ? {} : { me },
-      people: directory
-        .filter(person => person.id !== session.userId)
-        .map(person => ({
-          ...person,
-          unread: unread.filter(note => note.sender === person.id).length,
-          blocked: blocks.includes(person.id),
-        })),
+      people: others.map(person => ({
+        ...person,
+        unread: unread.filter(note => note.sender === person.id).length,
+        blocked: blocks.includes(person.id),
+        tag: tagOf(person, others),
+      })),
     }
   }
 
@@ -391,8 +394,8 @@ export class PeopleRuntime {
   }
 
   /**
-   * Send a note from an agent to the person with exactly this name.
-   * @param name - the recipient's name as the directory shows it; case is ignored.
+   * Send a note from an agent to the person a name or a tag means.
+   * @param name - the recipient's name, or the `@tag` the person wrote for them; case is ignored.
    * @param body - the text.
    * @param agent - the sending agent's name, recorded on the note.
    * @returns the recipient's name as the directory spells it.
@@ -401,8 +404,11 @@ export class PeopleRuntime {
     const session = await this.session()
     const directory = await this.api().directory(session.accessToken)
     this.remember(directory)
-    const wanted = name.trim().toLowerCase()
-    const person = directory.find(candidate => candidate.id !== session.userId && candidate.name.trim().toLowerCase() === wanted)
+    const found = findTagged(name, directory.filter(candidate => candidate.id !== session.userId))
+    if (found.length > 1) {
+      refuse(409, `'${name.trim()}' could mean ${found.map(candidate => `'${candidate.name}'`).join(' or ')}. Ask the person which one, then send with the whole name.`)
+    }
+    const person = found[0]
     if (person === undefined) refuse(404, `Nobody in People is named '${name.trim()}'. Run \`idealize people\` for the names.`)
     await this.send(person.id, body, agent)
     return person.name

@@ -72,6 +72,27 @@ export function clipDraggedBy(note: ClipNote, grip: SoundGrip, by: number, durat
   return { ...note, ...draggedBy(note, grip, by, duration) }
 }
 
+/** The shortest stretch of a clip the editing tool re-makes, in seconds; `edit_video` refuses a shorter one. */
+export const MIN_CLIP_SECTION = 0.4
+
+/**
+ * A section widened to the shortest the tool takes, about its own middle and
+ * kept inside the clip. A quick drag marks a third of a second, and the first
+ * message with one was refused (4 Dec 2026).
+ * @param section - the section in seconds.
+ * @param section.start - where it starts.
+ * @param section.end - where it ends.
+ * @param duration - the clip's length in seconds.
+ * @returns the section, at least {@link MIN_CLIP_SECTION} long when the clip is.
+ */
+export function longEnough(section: { start: number; end: number }, duration: number): { start: number; end: number } {
+  const short = MIN_CLIP_SECTION - (section.end - section.start)
+  if (short <= 0) return section
+  const start = Math.max(0, Math.min(section.start - short / 2, duration - MIN_CLIP_SECTION))
+  const round = (value: number): number => Math.round(value * 100) / 100
+  return { start: round(start), end: round(Math.min(duration, start + MIN_CLIP_SECTION)) }
+}
+
 /** The clip a set of notes sits on, as the message names it. */
 export interface NotedClip {
   /** What the tool takes as `reference_video`: an artefact id. */
@@ -93,7 +114,7 @@ export function clipNotesMessage(clip: NotedClip, notes: readonly ClipNote[], du
   const lines: string[] = []
   const entries: string[] = []
   for (const [index, note] of notes.entries()) {
-    const { start, end } = sectionOf(note, duration)
+    const { start, end } = longEnough(sectionOf(note, duration), duration)
     const when = `${whenOf(note)} (${String(start)} to ${String(end)} seconds)`
     const area = clipAreaOf(note, aspect)
     if (area === undefined) {
