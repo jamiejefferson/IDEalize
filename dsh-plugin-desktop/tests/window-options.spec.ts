@@ -55,6 +55,7 @@ describe('compatibility BrowserWindow options', () => {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
+        plugins: true,
       },
     }))
     for (const option of [
@@ -124,6 +125,25 @@ describe('compatibility BrowserWindow options', () => {
       roundedCorners: true,
       thickFrame: true,
     }))
+  })
+
+  it('turns on the built-in PDF viewer and keeps the isolation in every main window', () => {
+    const advanced = { ...spec, mode: 'advanced' as const }
+    for (const options of [
+      compatibilityWindowOptions(spec, {} as NativeImage, 'darwin', preload),
+      compatibilityWindowOptions(spec, {} as NativeImage, 'win32', preload),
+      advancedWindowOptions(advanced, {} as NativeImage, 'darwin', preload),
+      advancedWindowOptions(advanced, {} as NativeImage, 'win32', preload),
+    ]) {
+      expect(options.webPreferences).toEqual({
+        preload,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        plugins: true,
+      })
+    }
   })
 
   it('rejects advanced mode on Linux', () => {

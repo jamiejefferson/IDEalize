@@ -183,14 +183,21 @@ const REVEAL_ORDER: readonly { view: ViewId; scope: Scope; kind: Kind }[] = [
   { view: 'skills', scope: 'skills', kind: 'files' },
 ]
 
-/** File extensions the deck's viewer renders: Markdown, and the images the raw route serves. */
-const OPENS_IN_APP = new Set(['md', 'markdown', 'mdown', 'mkd', 'mdx', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico'])
+/**
+ * File extensions the deck's viewer renders: Markdown, the images, video,
+ * sound, PDFs and HTML pages the raw route serves, and CSV tables.
+ */
+const OPENS_IN_APP = new Set([
+  'md', 'markdown', 'mdown', 'mkd', 'mdx', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico',
+  'mp4', 'mov', 'webm', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'pdf', 'html', 'htm', 'csv',
+])
 
 /**
- * Whether a clicked file opens in IDEalize's own viewer. Markdown and images
- * do; every other type belongs to its default application (JJ, 18 Sep 2026).
+ * Whether a clicked file opens in IDEalize's own viewer. Markdown, images,
+ * video, sound, PDFs, HTML pages and CSV tables do; every other type belongs
+ * to its default application (JJ, 18 Sep 2026; widened for 1.1, 8 Dec 2026).
  * @param path - the file's path or name.
- * @returns true for a Markdown or image extension, compared without case.
+ * @returns true for an extension the viewer renders, compared without case.
  */
 export function opensInApp(path: string): boolean {
   const name = baseName(path)

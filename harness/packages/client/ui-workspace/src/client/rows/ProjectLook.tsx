@@ -10,6 +10,11 @@
  * icon route: this upstream package may only reference that fork package
  * type-only. One module-level copy serves every row; the browser refreshes it
  * when the project list changes and the dialog refreshes it after each save.
+ *
+ * The same route keeps whether the person muted a project's notifications
+ * (IDEalize 1.1, 8 Dec 2026). The project's ⋯ menu turns it on and off; the
+ * host then raises no notification, chime or Telegram message for that
+ * project's chats, whose rows keep their marks here.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
@@ -28,7 +33,15 @@ export interface ProjectLook {
   accent: string | null
   logo: 'auto' | 'custom' | 'none'
   iconUrl: string | null
+  /** Whether the person muted the project's notifications; absent from a host older than 1.1. */
+  muted?: boolean
 }
+
+/**
+ * Raised on `window` after a project is muted or unmuted, so a counter kept
+ * outside this package (the desktop shell's Dock badge) reads the route again.
+ */
+export const PROJECT_MUTE_EVENT = 'idealize:project-mute-changed'
 
 /**
  * The accent swatches the dialog offers. Mid-tone hues that hold their own as
@@ -143,6 +156,47 @@ async function send(url: string, init: RequestInit): Promise<void> {
     }
     throw new Error(message)
   }
+}
+
+/**
+ * Mute or unmute one project's notifications, then show what the host holds.
+ * A refused save leaves the menu as it was.
+ * @param workspaceId - the project's id.
+ * @param muted - true to mute.
+ * @returns when the save and the refresh have settled.
+ */
+export async function setProjectMuted(workspaceId: string, muted: boolean): Promise<void> {
+  try {
+    await send(`${PROJECT_LOOK_PATH}/${encodeURIComponent(workspaceId)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ muted }),
+    })
+  } catch {
+    // Offline, or a host without the route: the refresh below keeps the last copy.
+  }
+  await refreshProjectLooks()
+  window.dispatchEvent(new CustomEvent(PROJECT_MUTE_EVENT))
+}
+
+/**
+ * The mute row's glyph: a bell, struck through for the row that mutes.
+ * @param props.struck - whether the bell carries the strike.
+ * @returns the glyph element.
+ */
+export function MuteGlyph({ struck }: { struck: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" data-mute-glyph={struck ? 'mute' : 'unmute'}>
+      <path
+        d="M8 2a4 4 0 0 0-4 4v2.6L2.8 10.8a.6.6 0 0 0 .5.9h9.4a.6.6 0 0 0 .5-.9L12 8.6V6a4 4 0 0 0-4-4zM6.6 13a1.5 1.5 0 0 0 2.8 0"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {struck && <path d="M2.5 2.5l11 11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />}
+    </svg>
+  )
 }
 
 /**

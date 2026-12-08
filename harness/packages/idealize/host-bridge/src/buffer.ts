@@ -8,6 +8,7 @@ export type BridgeEventKind =
   | 'cron-run'
   | 'cron-changed'
   | 'agent-finished'
+  | 'agent-waiting'
   | 'agent-error'
   | 'approval-pending'
   | 'approval-decided'
@@ -54,6 +55,18 @@ export interface BridgeEvent {
   folder?: string
   /** The absolute file an `open-file` event asks the shell to show in its file viewer. */
   file?: string
+  /**
+   * The event belongs to a project whose notifications the person muted.
+   * Surfaces still refresh from it, and raise no notification, chime, badge
+   * count or message for it.
+   */
+  muted?: boolean
+}
+
+/** What a mute test is asked about: the chat an event belongs to, or the project folder it names. */
+export interface MuteSubject {
+  sessionId?: string
+  project?: string
 }
 
 const CAP = 200
@@ -63,14 +76,47 @@ export class BridgeBuffer {
   private events: BridgeEvent[] = []
   private nextSeq = 1
   private subscribers = new Set<(event: BridgeEvent) => void>()
+  private muteTests = new Set<(subject: MuteSubject) => boolean>()
+
+  /**
+   * Add a test that says whether a chat or a project is muted. The buffer
+   * owns no record of muting; whoever keeps one (`@idealize/spaces`) answers.
+   * @param test - true when the subject belongs to a muted project.
+   * @returns the function that removes the test.
+   */
+  muteWhen(test: (subject: MuteSubject) => boolean): () => void {
+    this.muteTests.add(test)
+    return () => this.muteTests.delete(test)
+  }
+
+  /**
+   * Whether a chat or a project is muted, for a producer that sends outside the feed.
+   * @param subject - the chat's session id, the project's folder, or both.
+   * @returns true when any test says so; a test that throws says no.
+   */
+  mutes(subject: MuteSubject): boolean {
+    for (const test of this.muteTests) {
+      try {
+        if (test(subject)) return true
+      } catch {
+        // a broken test must not silence or block the feed
+      }
+    }
+    return false
+  }
 
   /**
    * Record one event and fan it out to live subscribers.
-   * @param input - the event without its `seq` and `at`, which this call assigns.
+   * @param input - the event without its `seq`, `at` and `muted`, which this call assigns.
    * @returns the stored event; a throwing subscriber does not affect it or the others.
    */
-  push(input: Omit<BridgeEvent, 'seq' | 'at'>): BridgeEvent {
-    const event: BridgeEvent = { seq: this.nextSeq, at: new Date().toISOString(), ...input }
+  push(input: Omit<BridgeEvent, 'seq' | 'at' | 'muted'>): BridgeEvent {
+    const event: BridgeEvent = {
+      seq: this.nextSeq,
+      at: new Date().toISOString(),
+      ...input,
+      ...this.mutes(input) ? { muted: true } : {},
+    }
     this.nextSeq += 1
     this.events.push(event)
     if (this.events.length > CAP) this.events.splice(0, this.events.length - CAP)

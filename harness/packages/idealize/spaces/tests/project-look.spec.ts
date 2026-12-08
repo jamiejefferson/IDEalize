@@ -24,7 +24,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-function looksFor(projects: { id: string; path: string }[], now = () => 0): ProjectLooks {
+function looksFor(projects: { id: string; path: string; sessionIds?: string[] }[], now = () => 0): ProjectLooks {
   return new ProjectLooks(data, { list: () => projects }, now)
 }
 
@@ -46,10 +46,10 @@ describe('project look', () => {
   it('reads a damaged or old file as no looks', async () => {
     await mkdir(data, { recursive: true })
     await writeFile(join(data, 'project-look.json'), '{"projects":{"w1":{"accent":"red","logo":"custom","image":"../x"}}')
-    expect((await looksFor([{ id: 'w1', path: project }]).list()).w1).toEqual({ accent: null, logo: 'auto', iconUrl: null })
+    expect((await looksFor([{ id: 'w1', path: project }]).list()).w1).toEqual({ accent: null, logo: 'auto', iconUrl: null, muted: false })
 
     await writeFile(join(data, 'project-look.json'), '{"projects":{"w1":{"accent":"red","logo":"custom","image":"../x"}}}')
-    expect((await looksFor([{ id: 'w1', path: project }]).list()).w1).toEqual({ accent: null, logo: 'auto', iconUrl: null })
+    expect((await looksFor([{ id: 'w1', path: project }]).list()).w1).toEqual({ accent: null, logo: 'auto', iconUrl: null, muted: false })
   })
 
   it('finds the first obvious logo in the project folder', async () => {
@@ -102,6 +102,40 @@ describe('project look', () => {
     expect(await looks.storeImage('w1', Buffer.from('<html><script>alert(1)</script>'))).toBe('not-an-image')
   })
 
+  it('mutes a project and its chats across a restart, and unmutes it', async () => {
+    const projects = [
+      { id: 'w1', path: project, sessionIds: ['s1'] },
+      { id: 'w2', path: join(root, 'other'), sessionIds: ['s2'] },
+      { id: 'w3', path: join(root, 'bare') },
+    ]
+    const looks = looksFor(projects)
+    // Nothing is muted before the records are read.
+    expect(looks.mutes({ sessionId: 's1' })).toBe(false)
+    expect(await looks.update('w1', { accent: '#3e63dd', muted: true })).toBe(true)
+    expect(await looks.update('w3', { muted: true })).toBe(true)
+    expect((await looks.list()).w1).toMatchObject({ accent: '#3e63dd', muted: true })
+    expect((await looks.list()).w2?.muted).toBe(false)
+
+    const again = looksFor(projects)
+    await again.load()
+    // By chat, by folder, and not a chat or folder of a project left alone.
+    expect(again.mutes({ sessionId: 's1' })).toBe(true)
+    expect(again.mutes({ project })).toBe(true)
+    expect(again.mutes({ sessionId: 's2' })).toBe(false)
+    expect(again.mutes({ project: join(root, 'other') })).toBe(false)
+    expect(again.mutes({})).toBe(false)
+    // A muted project whose chats the caller cannot name still mutes by folder.
+    expect(again.mutes({ sessionId: 's9' })).toBe(false)
+    expect(again.mutes({ project: join(root, 'bare') })).toBe(true)
+
+    // A change that does not name muting leaves it alone; false clears it.
+    await again.update('w1', { accent: null })
+    expect(again.mutes({ sessionId: 's1' })).toBe(true)
+    await again.update('w1', { muted: false })
+    expect(again.mutes({ sessionId: 's1' })).toBe(false)
+    expect(JSON.parse(await readFile(join(data, 'project-look.json'), 'utf8'))).toEqual({ version: 1, projects: { w1: {}, w3: { muted: true } } })
+  })
+
   it('recognises each accepted image type by its bytes', () => {
     expect(sniffImage(PNG)).toBe('png')
     expect(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpg')
@@ -123,11 +157,15 @@ describe('project look route', () => {
     await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/idealize/project-look`
     try {
-      expect(await (await fetch(base)).json()).toEqual({ items: { w1: { accent: null, logo: 'auto', iconUrl: null } } })
+      expect(await (await fetch(base)).json()).toEqual({ items: { w1: { accent: null, logo: 'auto', iconUrl: null, muted: false } } })
       expect((await fetch(`${base}/w1`, { method: 'POST', body: '{"accent":"red"}' })).status).toBe(400)
       expect((await fetch(`${base}/w1`, { method: 'POST', body: '{"logo":"custom"}' })).status).toBe(400)
       expect((await fetch(`${base}/nope`, { method: 'POST', body: '{"accent":"#000000"}' })).status).toBe(404)
       expect((await fetch(`${base}/w1`, { method: 'POST', body: '{"accent":"#30a46c"}' })).status).toBe(200)
+      expect((await fetch(`${base}/w1`, { method: 'POST', body: '{"muted":"yes"}' })).status).toBe(400)
+      expect((await fetch(`${base}/w1`, { method: 'POST', body: '{"muted":true}' })).status).toBe(200)
+      expect(((await (await fetch(base)).json()) as { items: { w1: { muted: boolean } } }).items.w1.muted).toBe(true)
+      expect((await fetch(`${base}/w1`, { method: 'POST', body: '{"muted":false}' })).status).toBe(200)
       expect((await fetch(`${base}/w1/image`, { method: 'PUT', body: 'not an image' })).status).toBe(415)
       expect((await fetch(`${base}/w1/image`, { method: 'PUT', body: Buffer.alloc(600 * 1024) })).status).toBe(413)
       expect((await fetch(`${base}/w1/image`, { method: 'PUT', body: SVG })).status).toBe(200)

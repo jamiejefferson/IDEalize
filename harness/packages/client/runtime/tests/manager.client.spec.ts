@@ -321,6 +321,26 @@ describe('host frame routing', () => {
     expect(manager.getListSnapshot().items[0]).toMatchObject({ running: false, blank: true, completed: true })
   })
 
+  it('reports a terminal chat whose agent waits for the person as a pending question until the wait ends', () => {
+    const api = new FakeApiClient()
+    const manager = new SessionManager(api, fakeRemote())
+    manager.handleHostEnvelope({ rpcId: 'w1' as never, payload: { type: 'host/session-added', blank: true, sessionId: S1 } })
+
+    manager.handleHostEnvelope({ rpcId: 'w2' as never, payload: { type: 'host/session-working', sessionId: S1, working: false, waiting: true } })
+    expect(manager.getListSnapshot().items[0]).toMatchObject({ running: false, pendingInteraction: 'question' })
+    // A frame without the flag ends the wait.
+    manager.handleHostEnvelope({ rpcId: 'w3' as never, payload: { type: 'host/session-working', sessionId: S1, working: true } })
+    expect(manager.getListSnapshot().items[0]?.pendingInteraction).toBeUndefined()
+
+    // A lost connection cannot say the wait ended, so the bell goes with it; the host says again on the next stream.
+    manager.handleHostEnvelope({ rpcId: 'w4' as never, payload: { type: 'host/session-working', sessionId: S1, working: false, waiting: true } })
+    // The chat's own pending approval keeps its name over the terminal's wait.
+    manager.handleMuxEnvelope({ rpcId: 'w5' as never, payload: { type: 'approval/requested', sessionId: S1, approvalId: 'ap1' as never, toolName: 'rm' } })
+    expect(manager.getListSnapshot().items[0]?.pendingInteraction).toBe('approval')
+    manager.handleDisconnected()
+    expect(manager.getListSnapshot().items[0]?.pendingInteraction).toBeUndefined()
+  })
+
   it('adds/removes/flips sessions from host frames and keeps removed instances resident', async () => {
     const api = new FakeApiClient()
     const manager = new SessionManager(api, fakeRemote())

@@ -40,12 +40,14 @@ export type CommCommand =
 
 /**
  * What a terminal agent's own hooks report about its turns: its session
- * opening, a prompt starting a turn, the turn ending, the session closing.
+ * opening, a prompt starting a turn, the turn ending, the session closing,
+ * and the agent stopping to wait for the person (a permission prompt or a
+ * question).
  */
-export type CommTurn = 'open' | 'start' | 'stop' | 'close'
+export type CommTurn = 'open' | 'start' | 'stop' | 'close' | 'wait'
 
 /** Every turn report the wire accepts. */
-export const COMM_TURNS: readonly CommTurn[] = ['open', 'start', 'stop', 'close']
+export const COMM_TURNS: readonly CommTurn[] = ['open', 'start', 'stop', 'close', 'wait']
 
 /** Every command the wire accepts; `parseRequest` refuses anything else. */
 export const COMM_COMMANDS: readonly CommCommand[] = [

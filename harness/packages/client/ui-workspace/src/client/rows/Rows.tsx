@@ -18,7 +18,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-client-runtime/client'
 import type { GroupActivity, GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import { POWELL_KEY, relativeTime } from '../tree.ts'
 import { SpaceGlyph } from './SpaceGlyph.tsx'
-import { ProjectSlot } from './ProjectLook.tsx'
+import { MuteGlyph, ProjectSlot, setProjectMuted, useProjectLook } from './ProjectLook.tsx'
 import css from './Rows.module.css'
 
 /** The glyph a folded project shows for each state: the same marks its chat rows use. */
@@ -132,12 +132,20 @@ export function ProjectRowItem({ group, onToggle, onCreate, actions, archiveAll,
   const label = row.workspaceId === undefined && row.key !== POWELL_KEY ? t('group.ungrouped') : row.label
   const active = group.expanded && group.containsCurrent
   const [menuOpen, setMenuOpen] = useState(false)
+  // The mute row shows once the host has answered for this project, so a
+  // build without the route offers nothing it cannot keep.
+  const look = useProjectLook(row.workspaceId)
+  const muted = look?.muted === true
+  const workspaceId = row.workspaceId
   // Neither row is destructive (the folder and chat logs remain; archive only
   // hides rows through the registry-global archive set): no danger styling.
   const workspaceMenuItems = archiveAll === undefined
     ? [
       { id: 'rename', label: t('rename'), icon: <IconEditOutline16 /> },
       ...actions?.look === undefined ? [] : [{ id: 'look', label: t('look.menu'), icon: <IconFolderClose16 /> }],
+      ...look === undefined || workspaceId === undefined
+        ? []
+        : [{ id: 'mute', label: t(muted ? 'mute.off' : 'mute.on'), icon: <MuteGlyph struck={!muted} /> }],
       { id: 'delete', label: t('delete.workspace'), icon: <IconArchiveOutline20 size={16} /> },
     ]
     : [{
@@ -147,6 +155,7 @@ export function ProjectRowItem({ group, onToggle, onCreate, actions, archiveAll,
     }]
   const workspaceMenuActions: Record<string, (() => void) | undefined> = {
     rename: actions?.rename, look: actions?.look, delete: actions?.delete, archiveAll: archiveAll?.run,
+    mute: workspaceId === undefined ? undefined : () => { void setProjectMuted(workspaceId, !muted) },
   }
   const ownRow = (
     <div

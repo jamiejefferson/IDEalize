@@ -97,6 +97,22 @@ describe('the bridge buffer', () => {
   })
 })
 
+describe('muted projects on the buffer', () => {
+  it('marks the events a mute test claims, by chat or by project, and leaves the rest bare', () => {
+    const buffer = new BridgeBuffer()
+    const off = buffer.muteWhen(subject => subject.sessionId === 's-muted' || subject.project === '/work/muted')
+    // A broken test neither silences nor blocks the feed.
+    buffer.muteWhen(() => { throw new Error('store unreadable') })
+    expect(buffer.push({ kind: 'agent-finished', title: 'Agent finished', body: '', sessionId: 's-muted' }).muted).toBe(true)
+    expect(buffer.push({ kind: 'attention', title: 'Ada needs you', body: '', project: '/work/muted' }).muted).toBe(true)
+    expect(buffer.push({ kind: 'agent-waiting', title: 'A chat is waiting for you', body: '', sessionId: 's-loud' })).not.toHaveProperty('muted')
+    expect(buffer.mutes({ project: '/work/muted' })).toBe(true)
+    expect(buffer.mutes({ project: '/work/loud' })).toBe(false)
+    off()
+    expect(buffer.push({ kind: 'agent-finished', title: 'Agent finished', body: '', sessionId: 's-muted' })).not.toHaveProperty('muted')
+  })
+})
+
 describe('the bridge’s sources', () => {
   it('forwards a schedule run with its duration and detail', async () => {
     const { ctx } = await mount()

@@ -28,7 +28,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // Type-only: the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { selectAnnouncement, type Announcement } from '../announcement.ts'
-import { createChimeGate, type GateEvent } from '../chime-gate.ts'
+import { createChimeGate, WAITING_KIND, type GateEvent } from '../chime-gate.ts'
 import { BUILT_IN_CHIME, BUILT_IN_CHIME_SOUND, CHIME_SOUNDS_PATH, type ChimeSound, decodeChimeSounds } from '../chime-sounds.ts'
 import { NOTIFY_SETTINGS_NAMESPACE, type NotifySettings } from '../settings.ts'
 import { AnnouncementBanner, type AnnouncementBannerInjected } from './AnnouncementBanner.tsx'
@@ -82,6 +82,8 @@ interface FeedEvent extends GateEvent {
    * finished inside its parent's turn, so no chime and no notification.
    */
   quiet?: boolean
+  /** The event belongs to a project the person muted: no alert, chime or notification. */
+  muted?: boolean
 }
 
 /**
@@ -253,6 +255,23 @@ export function apply(ctx: ClientContext): void {
       if (failed) void notify(t('chime.notification.failedTitle'), t('chime.notification.failedBody'))
       else void notify(t('chime.notification.title'), t('chime.notification.body'))
     }
+    /** The name the person gave a chat, or the one it took from its first prompt; undefined for a chat with neither. */
+    const chatName = (sessionId: string | undefined): string | undefined => {
+      // Probed: the session list is the runtime's, and a composition without it still chimes.
+      const sessions = (ctx as unknown as { get(name: string): unknown }).get('sessions') as {
+        list: { getSnapshot(): { byId: Record<string, { title?: string } | undefined> } }
+      } | undefined
+      const title = sessionId === undefined ? undefined : sessions?.list.getSnapshot().byId[sessionId]?.title
+      return title === undefined || title === '' ? undefined : title
+    }
+    // A terminal agent stopped on a permission prompt or a question. Nothing
+    // moves until the person answers, so it sounds and says which chat.
+    const onWaiting = (event: FeedEvent): void => {
+      playChosen()
+      const name = chatName(event.sessionId)
+      const title = name === undefined ? t('waiting.notification.titleUnnamed') : t('waiting.notification.title', { name })
+      void notify(title, t('waiting.notification.body'))
+    }
     const onAlert = (event: FeedEvent): void => {
       const studioEvent = event.studioEvent
       if (studioEvent === undefined || !alertsHere) return
@@ -269,8 +288,13 @@ export function apply(ctx: ClientContext): void {
       // tail seeds the gate so history replayed at attach stays quiet.
       const attachment = await followBridgeFeed((frame) => {
         const event = frame as unknown as FeedEvent
+        // The gate sees every event, so a muted one still moves its cursor.
+        const fresh = gate.consider(event)
+        if (event.muted === true) return
         if (event.kind === 'attention') onAlert(event)
-        if (gate.consider(event) && event.quiet !== true) onAttention(event.failed === true)
+        if (!fresh || event.quiet === true) return
+        if (event.kind === WAITING_KIND) onWaiting(event)
+        else onAttention(event.failed === true)
       })
       // the bridge is absent in this composition: nothing to chime for
       if (attachment === undefined) return

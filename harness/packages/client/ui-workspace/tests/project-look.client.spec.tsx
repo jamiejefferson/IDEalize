@@ -5,7 +5,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-client-runtime/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { ProjectRowItem } from '../src/client/rows/Rows.tsx'
-import { ProjectLookDialog, ProjectSlot, refreshProjectLooks } from '../src/client/rows/ProjectLook.tsx'
+import { PROJECT_MUTE_EVENT, ProjectLookDialog, ProjectSlot, refreshProjectLooks } from '../src/client/rows/ProjectLook.tsx'
 import type { ProjectLook } from '../src/client/rows/ProjectLook.tsx'
 import type { GroupNode } from '../src/client/tree.ts'
 import { en } from '../src/client/locales.ts'
@@ -75,6 +75,43 @@ describe('project look', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Project actions for Project' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Icon and colour…' }))
     expect(look).toHaveBeenCalledOnce()
+  })
+
+  it('mutes and unmutes a project from its menu, and says so to whoever counts notifications', async () => {
+    const changed = vi.fn()
+    window.addEventListener(PROJECT_MUTE_EVENT, changed)
+    const posted = (): unknown[] => (fetchMock.mock.calls as [string, RequestInit | undefined][])
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([url, init]) => [url, JSON.parse(init?.body as string) as unknown])
+    const open = (): void => { fireEvent.click(screen.getByRole('button', { name: 'Project actions for Project' })) }
+    const actions = { rename: vi.fn(), look: vi.fn(), delete: vi.fn() }
+    // A host that has not answered for this project offers no mute row.
+    items = {}
+    await act(() => refreshProjectLooks())
+    render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} actions={actions} t={t} />)
+    open()
+    expect(screen.queryByRole('menuitem', { name: 'Mute notifications' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
+
+    items = { p: { accent: null, logo: 'auto', iconUrl: null, muted: false } }
+    await act(() => refreshProjectLooks())
+    open()
+    expect(document.querySelector('[data-mute-glyph="mute"]')).not.toBeNull()
+    items = { p: { accent: null, logo: 'auto', iconUrl: null, muted: true } }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mute notifications' }))
+    await waitFor(() => { expect(changed).toHaveBeenCalledTimes(1) })
+    expect(posted()).toEqual([['/idealize/project-look/p', { muted: true }]])
+
+    open()
+    expect(document.querySelector('[data-mute-glyph="unmute"]')).not.toBeNull()
+    // A refused save leaves the row as it was and still re-reads the host.
+    fetchMock.mockResolvedValueOnce(new Response('{"error":"no such project"}', { status: 404 }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unmute notifications' }))
+    await waitFor(() => { expect(changed).toHaveBeenCalledTimes(2) })
+    expect(posted().at(-1)).toEqual(['/idealize/project-look/p', { muted: false }])
+    open()
+    expect(screen.getByRole('menuitem', { name: 'Unmute notifications' })).not.toBeNull()
+    window.removeEventListener(PROJECT_MUTE_EVENT, changed)
   })
 
   it('saves an accent, a chosen image and the logo mode from the dialog', async () => {

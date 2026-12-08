@@ -15,7 +15,7 @@ export interface TelegramSettings {
   forwardStudioReplies: boolean
   /** Send one line when a task on any timeline ends. */
   forwardTaskEndings: boolean
-  /** Send the Studio's attention alerts and agent errors. */
+  /** Send the Studio's attention alerts, agent errors, and Terminal chats waiting on a permission prompt or a question. */
   forwardAttention: boolean
   /** Send approval requests and questions with answer buttons. */
   forwardApprovals: boolean

@@ -811,8 +811,114 @@ describe('a terminal agent reporting its own turns', () => {
       }
       await vi.advanceTimersByTimeAsync(2_000)
     }
-    return { call, shell, turn, run, chimes, posts }
+    const activity: { sessionId?: string; working: boolean; waiting: boolean }[] = []
+    ;(ctx.on as (name: string, listener: (change: { sessionId?: string; working: boolean; waiting: boolean }) => void) => unknown)(
+      'idealize/terminal-activity',
+      ({ sessionId, working, waiting }) => { activity.push({ ...sessionId === undefined ? {} : { sessionId }, working, waiting }) },
+    )
+    const waiting = (): string[] => (terminalsService as unknown as { waiting(): string[] }).waiting()
+    return { call, shell, turn, run, chimes, posts, activity, waiting, terminalsService }
   }
+
+  const WAITING_NOTICE = {
+    kind: 'agent-waiting',
+    title: 'A chat is waiting for you',
+    body: 'Its agent needs your permission or an answer before it carries on.',
+    sessionId: 's1',
+  }
+
+  // Before this a Claude Code chat stuck on a permission prompt looked like one that was thinking.
+  it('marks a chat waiting on the agent\'s report, says so once, and clears it when the turn moves on', async () => {
+    const { turn, chimes, activity, waiting } = await chatShell()
+    turn('open')
+    turn('start')
+    expect(waiting()).toEqual([])
+    expect(turn('wait')).toBe(true)
+    expect(waiting()).toEqual(['s1'])
+    expect(activity).toEqual([{ sessionId: 's1', working: false, waiting: true }])
+    expect(chimes).toEqual([WAITING_NOTICE])
+    // The Notification hook reports the same prompt about six seconds later.
+    turn('wait')
+    expect(activity).toHaveLength(1)
+    expect(chimes).toHaveLength(1)
+    turn('stop')
+    expect(waiting()).toEqual([])
+    expect(activity.at(-1)).toEqual({ sessionId: 's1', working: false, waiting: false })
+    // The next prompt is a new wait, cleared by the next turn starting or the session closing.
+    turn('wait')
+    expect(chimes.filter(event => event.kind === 'agent-waiting')).toHaveLength(2)
+    turn('start')
+    expect(waiting()).toEqual([])
+    turn('wait')
+    turn('close')
+    expect(waiting()).toEqual([])
+    expect(activity.at(-1)).toEqual({ sessionId: 's1', working: false, waiting: false })
+  })
+
+  it('ends a wait when the person presses a key that answers, and keeps it through arrow keys', async () => {
+    const { call, shell, turn, activity, waiting } = await chatShell()
+    turn('open')
+    turn('start')
+    turn('wait')
+    await call('/idealize/terminal/input', { method: 'POST', body: { id: shell.id, data: '\u001b[B' } })
+    await call('/idealize/terminal/input', { method: 'POST', body: { id: shell.id, data: '\u001bOB' } })
+    expect(waiting()).toEqual(['s1'])
+    await call('/idealize/terminal/input', { method: 'POST', body: { id: shell.id, data: '\r' } })
+    expect(waiting()).toEqual([])
+    expect(activity).toEqual([
+      { sessionId: 's1', working: false, waiting: true },
+      { sessionId: 's1', working: false, waiting: false },
+    ])
+    // A key with no wait standing changes nothing.
+    await call('/idealize/terminal/input', { method: 'POST', body: { id: shell.id, data: '\r' } })
+    expect(activity).toHaveLength(2)
+  })
+
+  it('ends a wait on output after the prompt has settled, and reads output still arriving as the prompt being drawn', async () => {
+    const { shell, turn, run, activity, waiting } = await chatShell()
+    turn('open')
+    turn('start')
+    // The agent prints for 3.5 s, stops to ask, and its prompt is drawn after the report.
+    for (let elapsed = 0; elapsed < 3_500; elapsed += 500) {
+      shell.emit({ kind: 'data', data: '.' })
+      await vi.advanceTimersByTimeAsync(500)
+    }
+    turn('wait')
+    shell.emit({ kind: 'data', data: 'Allow this command?' })
+    await vi.advanceTimersByTimeAsync(500)
+    shell.emit({ kind: 'data', data: '1. Yes' })
+    expect(activity.at(-1)).toEqual({ sessionId: 's1', working: true, waiting: true })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(activity.at(-1)).toEqual({ sessionId: 's1', working: false, waiting: true })
+    expect(waiting()).toEqual(['s1'])
+    // Answered somewhere this host does not see; the agent's output says it carried on.
+    await run(6_000)
+    expect(waiting()).toEqual([])
+    expect(activity.filter(change => change.working).at(-1)).toEqual({ sessionId: 's1', working: true, waiting: false })
+  })
+
+  it('drops a wait when the host stops the agent or its shell closes', async () => {
+    const { shell, turn, activity, waiting, terminalsService } = await chatShell()
+    const service = terminalsService as unknown as { interrupt(sessionId: string): boolean }
+    turn('open')
+    turn('start')
+    turn('wait')
+    expect(service.interrupt('s1')).toBe(true)
+    expect(shell.written.at(-1)).toBe('\u001b')
+    expect(waiting()).toEqual([])
+    expect(activity.at(-1)).toEqual({ sessionId: 's1', working: false, waiting: false })
+    // An interrupt with no wait standing reports no change.
+    turn('start')
+    service.interrupt('s1')
+    expect(activity).toHaveLength(2)
+    turn('start')
+    turn('wait')
+    shell.emit({ kind: 'exit', exitCode: 0 })
+    expect(activity.at(-1)).toEqual({ sessionId: 's1', working: false, waiting: false })
+    expect(waiting()).toEqual([])
+    // A shell that closes with no wait standing says nothing more.
+    expect(activity).toHaveLength(4)
+  })
 
   it('chimes once on the reported stop, timed from the reported start, and posts the group-chat line', async () => {
     const { turn, run, chimes, posts } = await chatShell()
@@ -871,6 +977,12 @@ describe('a terminal agent reporting its own turns', () => {
     expect(shell.written[0]).toBe(`\u0015claude --dangerously-skip-permissions ${started('s1', 'claude')} --settings '${hooksFile(home)}'\r`)
     expect(JSON.parse(await readFile(hooksFile(home), 'utf8'))).toEqual(TURN_HOOKS)
     expect(TURN_HOOKS.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'idealize turn stop >/dev/null 2>&1 || true', timeout: 10 }] }])
+    // A wait is reported as the prompt opens, and again by the notification that covers the prompts those events miss.
+    const wait = { type: 'command', command: 'idealize turn wait >/dev/null 2>&1 || true', timeout: 10 }
+    expect(TURN_HOOKS.hooks.PermissionRequest).toEqual([{ hooks: [wait] }])
+    expect(TURN_HOOKS.hooks.Elicitation).toEqual([{ hooks: [wait] }])
+    expect(TURN_HOOKS.hooks.Notification).toEqual([{ matcher: 'permission_prompt|elicitation_dialog', hooks: [wait] }])
+    expect(TURN_HOOKS.hooks.PreToolUse).toEqual([{ matcher: 'AskUserQuestion|ExitPlanMode', hooks: [wait] }])
   })
 
   it('types a Claude Code launch without its hooks when the file cannot be written', async () => {

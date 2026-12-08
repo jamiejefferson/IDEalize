@@ -210,7 +210,7 @@ const electron = vi.hoisted(() => {
 
   return {
     app: {
-      dock: { setIcon: vi.fn() },
+      dock: { setIcon: vi.fn(), setBadge: vi.fn() },
       focus: vi.fn(),
       hide: vi.fn(),
       quit: vi.fn(),
@@ -254,6 +254,10 @@ const electron = vi.hoisted(() => {
     net: { fetch: vi.fn() },
     Notification,
     notifications,
+    powerSaveBlocker: {
+      start: vi.fn((_type: string) => 7),
+      stop: vi.fn((_id: number) => true),
+    },
     resetZoomLevel: () => { zoomLevel = 0 },
     screen,
     display,
@@ -279,6 +283,7 @@ vi.mock('electron', () => ({
   nativeTheme: electron.nativeTheme,
   net: electron.net,
   Notification: electron.Notification,
+  powerSaveBlocker: electron.powerSaveBlocker,
   screen: electron.screen,
   shell: electron.shell,
   Tray: electron.Tray,
@@ -555,6 +560,7 @@ describe('Electron compatibility runtime', () => {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
+        plugins: true,
       },
     }))
     expect(options).not.toHaveProperty('autoHideMenuBar')
@@ -597,6 +603,45 @@ describe('Electron compatibility runtime', () => {
     await release()
     expect(electron.browserWindowOff).toHaveBeenCalledWith('page-title-updated', titleListener)
     expect(electron.trays[0]?.off).toHaveBeenCalledWith('click', expect.any(Function))
+  })
+
+  it('shows the count of chats needing the person on the Dock icon, on a Mac only', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
+    const mac = new ElectronDesktopRuntime(async () => {})
+    mac.setDockBadge(4)
+    mac.setDockBadge(0)
+    expect(electron.app.dock.setBadge.mock.calls).toEqual([['4'], ['']])
+
+    electron.app.dock.setBadge.mockClear()
+    for (const platform of ['win32', 'linux'] as const) {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+      new ElectronDesktopRuntime(async () => {}).setDockBadge(4)
+    }
+    expect(electron.app.dock.setBadge).not.toHaveBeenCalled()
+  })
+
+  it('holds one power-save blocker for stay awake and releases it on request or at quit', async () => {
+    const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
+    const runtime = new ElectronDesktopRuntime(async () => {})
+
+    runtime.setStayAwake(false)
+    expect(electron.powerSaveBlocker.stop).not.toHaveBeenCalled()
+
+    runtime.setStayAwake(true)
+    runtime.setStayAwake(true)
+    expect(electron.powerSaveBlocker.start).toHaveBeenCalledOnce()
+    expect(electron.powerSaveBlocker.start).toHaveBeenCalledWith('prevent-app-suspension')
+
+    runtime.setStayAwake(false)
+    runtime.setStayAwake(false)
+    expect(electron.powerSaveBlocker.stop).toHaveBeenCalledOnce()
+    expect(electron.powerSaveBlocker.stop).toHaveBeenCalledWith(7)
+
+    runtime.setStayAwake(true)
+    runtime.prepareToQuit()
+    expect(electron.powerSaveBlocker.start).toHaveBeenCalledTimes(2)
+    expect(electron.powerSaveBlocker.stop).toHaveBeenCalledTimes(2)
   })
 
   it('uses the Windows caption, hidden menu bar, removed menu, and fixed blue tray image', async () => {

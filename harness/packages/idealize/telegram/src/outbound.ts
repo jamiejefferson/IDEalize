@@ -1,7 +1,10 @@
 /**
  * What the app tells the paired chat without being asked: the Studio
  * coordinator's posts, task endings on project timelines, the Studio's
- * attention alerts and agent errors. Each kind has its own settings toggle.
+ * attention alerts, agent errors and Terminal chats waiting on a permission
+ * prompt or a question. Each kind has its own settings toggle.
+ *
+ * Nothing is sent for a project whose notifications the person muted.
  *
  * Task endings on the Studio's own timeline are not sent separately: the
  * Studio already posts those as messages there, which arrive as coordinator
@@ -12,7 +15,7 @@
 
 import type { BridgeEvent } from '@idealize/host-bridge'
 import { ENDING_WORDS, STUDIO_PROJECT, type StudioEvent } from '@idealize/studio'
-import { alertText, errorText, studioPostText, taskEndingText } from './format.ts'
+import { alertText, errorText, studioPostText, taskEndingText, waitingText } from './format.ts'
 import { nameOf, type Messenger, type Services } from './ports.ts'
 import type { TelegramSettings } from './settings.ts'
 import type { Typing } from './typing.ts'
@@ -25,6 +28,11 @@ export interface OutboundOptions {
   typing: Pick<Typing, 'stop'>
   /** The settings in force, read per event. */
   settings(): TelegramSettings
+  /**
+   * Whether the person muted a project's notifications; absent where nothing keeps that record.
+   * @param project - the project's folder.
+   */
+  muted?(project: string): boolean
 }
 
 /** Forwards Studio events and bridge events to the paired chat. */
@@ -48,6 +56,7 @@ export class Outbound {
     }
     const words = event.kind === 'task-update' ? ENDING_WORDS[event.subtype ?? ''] : undefined
     if (!settings.forwardTaskEndings || words === undefined) return
+    if (this.options.muted?.(event.project) === true) return
     const state = await this.options.services.studio()?.state(event.project)
     const goal = state?.tasks.find(task => task.id === event.taskId)?.goal
     await this.options.messenger.send(taskEndingText(words, event.project, goal, body))
@@ -66,6 +75,8 @@ export class Outbound {
     }
     const settings = this.options.settings()
     if (settings.chatId === '' || !settings.forwardAttention) return
+    // A muted project's chats keep their marks in the app and send nothing here.
+    if (event.muted === true) return
     if (event.kind === 'attention') {
       await this.options.messenger.send(alertText(event.title, event.body))
       return
@@ -73,6 +84,11 @@ export class Outbound {
     if (event.kind === 'agent-error') {
       const name = event.sessionId === undefined ? undefined : await this.name(event.sessionId)
       await this.options.messenger.send(errorText(name, event.body))
+      return
+    }
+    if (event.kind === 'agent-waiting') {
+      const name = event.sessionId === undefined ? undefined : await this.name(event.sessionId)
+      await this.options.messenger.send(waitingText(name))
     }
   }
 

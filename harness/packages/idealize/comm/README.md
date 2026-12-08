@@ -29,7 +29,7 @@ The `idealize` command surface: one host route, `POST /idealize/comm`, plus the 
 | `handoff <taskId> --to <session> [reason]` / `accept <taskId>` / `reject <taskId>` | offer a task's ownership to a peer; only the named recipient can take or decline it |
 | `decide <text>` | record a project decision on the timeline (it wakes the coordinator and stales the synthesis) |
 | `synthesis <text>` | publish the project view; coordinator only, and `studio` prints it with its staleness |
-| `turn open\|start\|stop\|close` | not for agents, and left out of `idealize help`: the hooks `@idealize/ui-terminal` gives a Claude Code launch report its turns with it, and the command hands the report to `ctx.idealizeTerminals.turn` (a stop is the done chime). It answers an error when the sender is no chat or has no terminal open |
+| `turn open\|start\|stop\|close\|wait` | not for agents, and left out of `idealize help`: the hooks `@idealize/ui-terminal` gives a Claude Code launch report its turns with it, and the command hands the report to `ctx.idealizeTerminals.turn` (a stop is the done chime; a wait is the agent stopping on a permission prompt or a question). It answers an error when the sender is no chat or has no terminal open |
 
 A `<session>` is an id, an agent name, a task title, a project folder name, or the aliases `coordinator`/`project-agent` (your own project's) and `studio-agent` (the one Studio Coordinator). Several matches are an error listing the candidates.
 

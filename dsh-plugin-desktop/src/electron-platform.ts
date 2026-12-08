@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import type { BrowserWindow, NativeImage } from 'electron'
+import { dockBadgeLabel } from './dock-badge.ts'
 import type { DesktopPlatform } from './runtime.ts'
 import type { DesktopDownloadPlatform } from './update-download.ts'
 
@@ -12,6 +13,8 @@ export interface ElectronPlatformStrategy {
   configureApplication(icon: NativeImage): void
   configureWindow(window: BrowserWindow): void
   refreshThemeMaterial(window: BrowserWindow): void
+  /** Show the count of chats needing the person on the app's icon; zero clears it. */
+  setDockBadge(count: number): void
 }
 
 class WindowsPlatformStrategy implements ElectronPlatformStrategy {
@@ -29,6 +32,8 @@ class WindowsPlatformStrategy implements ElectronPlatformStrategy {
   refreshThemeMaterial(window: BrowserWindow): void {
     window.setBackgroundMaterial('mica')
   }
+
+  setDockBadge(_count: number): void {}
 }
 
 class MacPlatformStrategy implements ElectronPlatformStrategy {
@@ -44,6 +49,10 @@ class MacPlatformStrategy implements ElectronPlatformStrategy {
   configureWindow(_window: BrowserWindow): void {}
 
   refreshThemeMaterial(_window: BrowserWindow): void {}
+
+  setDockBadge(count: number): void {
+    app.dock?.setBadge(dockBadgeLabel(count))
+  }
 }
 
 class LinuxPlatformStrategy implements ElectronPlatformStrategy {
@@ -57,6 +66,8 @@ class LinuxPlatformStrategy implements ElectronPlatformStrategy {
   configureWindow(_window: BrowserWindow): void {}
 
   refreshThemeMaterial(_window: BrowserWindow): void {}
+
+  setDockBadge(_count: number): void {}
 }
 
 /** Select the only platform adapter used by one Electron runtime generation. */

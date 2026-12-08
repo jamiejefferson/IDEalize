@@ -13,6 +13,11 @@
  * the session closes. A Claude Code whose hooks never report (hooks switched
  * off, `idealize` off its path) leaves the watcher in charge, as before.
  *
+ * The same hooks say when the agent stops for the person: a permission prompt
+ * or a question runs `idealize turn wait`, and the chat's row shows the bell
+ * until the person answers. Before this a stuck chat looked like one that was
+ * thinking.
+ *
  * POSIX shells only: the hook line is POSIX, and on Windows Claude Code runs
  * hooks through a shell this has not been proved against.
  * @module @idealize/ui-terminal/turns
@@ -21,8 +26,12 @@
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-/** What a terminal agent's hooks report: its session opening, a turn starting and ending, the session closing. */
-export type TerminalTurn = 'open' | 'start' | 'stop' | 'close'
+/**
+ * What a terminal agent's hooks report: its session opening, a turn starting
+ * and ending, the session closing, and the agent stopping to wait for the
+ * person (a permission prompt or a question).
+ */
+export type TerminalTurn = 'open' | 'start' | 'stop' | 'close' | 'wait'
 
 /** The settings file's name under the harness home's `idealize/terminal-turns`. */
 export const TURN_HOOKS_FILE = 'claude-turns.json'
@@ -34,17 +43,53 @@ export const TURN_HOOKS_FILE = 'claude-turns.json'
  * @param turn - what the event reports.
  * @returns the hook group for one event.
  */
-function hook(turn: TerminalTurn): unknown[] {
-  return [{ hooks: [{ type: 'command', command: `idealize turn ${turn} >/dev/null 2>&1 || true`, timeout: 10 }] }]
+function hook(turn: TerminalTurn, matcher?: string): unknown[] {
+  return [{
+    ...matcher === undefined ? {} : { matcher },
+    hooks: [{ type: 'command', command: `idealize turn ${turn} >/dev/null 2>&1 || true`, timeout: 10 }],
+  }]
 }
 
-/** Claude Code settings carrying the four turn hooks; merged with the person's own hooks, never in place of them. */
+/**
+ * The Notification types that mean the agent waits for the person.
+ * `idle_prompt` stays out: it fires a minute after any reply, which is plain
+ * idleness.
+ */
+export const WAITING_NOTIFICATIONS = 'permission_prompt|elicitation_dialog'
+
+/**
+ * Claude Code's own dialogs that stop for the person: its multiple-choice
+ * question and its plan approval. They are tools, so no permission event
+ * reports them, and a launch that skips permission prompts still shows them.
+ */
+export const WAITING_TOOLS = 'AskUserQuestion|ExitPlanMode'
+
+/**
+ * Claude Code settings carrying the turn hooks; merged with the person's own
+ * hooks, never in place of them.
+ *
+ * Four events report a wait. PermissionRequest runs as the permission prompt
+ * opens and Elicitation as an MCP server's form opens; the Notification types
+ * arrive about six seconds into either and cover the prompts those two miss
+ * (a sandboxed command's network request). PreToolUse, matched to
+ * {@link WAITING_TOOLS}, runs as Claude Code's question or plan approval is
+ * about to show; the default launch skips permission prompts, so these two
+ * dialogs are the waits most chats meet. A wait hook prints nothing, so it
+ * decides nothing and the person's own prompt shows as usual. Event names
+ * checked against Claude Code's hooks reference and the 2.1.339 binary on
+ * 8 Dec 2026; a Claude Code that does not know an event ignores it with a
+ * warning.
+ */
 export const TURN_HOOKS = {
   hooks: {
     SessionStart: hook('open'),
     UserPromptSubmit: hook('start'),
     Stop: hook('stop'),
     SessionEnd: hook('close'),
+    PermissionRequest: hook('wait'),
+    Elicitation: hook('wait'),
+    Notification: hook('wait', WAITING_NOTIFICATIONS),
+    PreToolUse: hook('wait', WAITING_TOOLS),
   },
 } as const
 
@@ -97,6 +142,12 @@ export async function writeTurnHooks(dir: string): Promise<string> {
  */
 export class TerminalTurns {
   readonly #started = new Map<string, number | undefined>()
+  /**
+   * The terminals whose agent waits for the person, and whether each has
+   * fallen quiet since it said so: only output after that quiet is the agent
+   * at work again, because the prompt itself is drawn after the report.
+   */
+  readonly #waiting = new Map<string, boolean>()
 
   /**
    * Whether a terminal's agent reports its own turns, so the watcher's guess stays quiet.
@@ -120,17 +171,63 @@ export class TerminalTurns {
         this.#started.set(id, undefined)
         return undefined
       case 'start':
+        this.#waiting.delete(id)
         this.#started.set(id, now)
         return undefined
       case 'stop': {
+        this.#waiting.delete(id)
         const started = this.#started.get(id)
         this.#started.set(id, undefined)
         return started === undefined ? null : now - started
       }
       case 'close':
+        this.#waiting.delete(id)
         this.#started.delete(id)
         return undefined
+      case 'wait':
+        // A second report of one wait (the Notification after the prompt's
+        // own event) keeps what the first one recorded.
+        if (!this.#waiting.has(id)) this.#waiting.set(id, false)
+        return undefined
     }
+  }
+
+  /**
+   * Whether a terminal's agent waits for the person.
+   * @param id - the terminal's id.
+   * @returns true from a `wait` until the person answers, the agent works again, or the turn ends.
+   */
+  waiting(id: string): boolean {
+    return this.#waiting.has(id)
+  }
+
+  /**
+   * The terminal fell quiet. A waiting agent's prompt is now fully drawn, so
+   * the next run of output is the agent at work.
+   * @param id - the terminal's id.
+   */
+  quiet(id: string): void {
+    if (this.#waiting.has(id)) this.#waiting.set(id, true)
+  }
+
+  /**
+   * The terminal's output shows a run. It ends a wait only after a quiet
+   * spell: a run that was already printing when the agent stopped to ask is
+   * the prompt being drawn.
+   * @param id - the terminal's id.
+   * @returns true when this ended a wait.
+   */
+  working(id: string): boolean {
+    return this.#waiting.get(id) === true && this.#waiting.delete(id)
+  }
+
+  /**
+   * The person answered the agent, or the host stopped it.
+   * @param id - the terminal's id.
+   * @returns true when this ended a wait.
+   */
+  answered(id: string): boolean {
+    return this.#waiting.delete(id)
   }
 
   /**
@@ -139,6 +236,7 @@ export class TerminalTurns {
    */
   forget(id: string): void {
     this.#started.delete(id)
+    this.#waiting.delete(id)
   }
 
   /**

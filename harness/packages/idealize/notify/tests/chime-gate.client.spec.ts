@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTENTION_KIND, createChimeGate } from '../src/chime-gate.ts'
+import { ATTENTION_KIND, createChimeGate, WAITING_KIND } from '../src/chime-gate.ts'
 
 const finished = (seq: number) => ({ seq, kind: ATTENTION_KIND, sessionId: 's1' })
 
@@ -32,5 +32,12 @@ describe('chime gate', () => {
     expect(gate.consider(finished(3))).toBe(true)
     // A reconnect replays the stream from the attach cursor.
     expect(gate.consider(finished(3))).toBe(false)
+  })
+
+  it('answers a terminal agent that stops for the person, and stays silent for one that was already waiting at attach', () => {
+    const gate = createChimeGate()
+    gate.seed(4)
+    expect(gate.consider({ seq: 4, kind: WAITING_KIND, sessionId: 's1' })).toBe(false)
+    expect(gate.consider({ seq: 5, kind: WAITING_KIND, sessionId: 's1' })).toBe(true)
   })
 })

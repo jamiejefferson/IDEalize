@@ -1143,6 +1143,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the session ids of every terminal chat whose CLI is working.',
       },
       {
+        signature: 'waiting(): string[]',
+        description: 'Which terminal chats wait for the person.',
+        parameters: [],
+        returns: 'the session ids of every terminal chat whose agent stopped on a permission prompt or a question.',
+      },
+      {
         signature: 'nudge(sessionId: string, text: string, wanted?: () => boolean): boolean',
         description: 'Type a line into a Terminal chat\'s agent and press Enter, now if it is at its prompt, or when its terminal next falls quiet (see `nudge.ts`).',
         parameters: [{ name: 'sessionId', description: 'the chat.' }, { name: 'text', description: 'one line.' }, { name: 'wanted', description: 'asked before a held line is typed; false drops it.' }],
@@ -3008,10 +3014,10 @@ export const EVENT_API: readonly EventApiEntry[] = [
   {
     name: 'idealize/terminal-activity',
     mode: 'emit',
-    signature: '\'idealize/terminal-activity\': (change: { id: string; sessionId?: string; working: boolean }) => void',
-    summary: 'A terminal agent started or stopped working, from its shell\'s output.',
-    description: 'A terminal agent started or stopped working, from its shell\'s output.',
-    parameters: [{ name: 'change', description: 'the terminal\'s id, the chat it belongs to, and whether it is working now.' }],
+    signature: '\'idealize/terminal-activity\': (change: { id: string; sessionId?: string; working: boolean; waiting: boolean }) => void',
+    summary: 'A terminal agent started or stopped working, from its shell\'s output, or started or stopped waiting for the person, from its own report.',
+    description: 'A terminal agent started or stopped working, from its shell\'s output, or started or stopped waiting for the person, from its own report.',
+    parameters: [{ name: 'change', description: 'the terminal\'s id, the chat it belongs to, whether it is working now, and whether it waits for the person.' }],
   },
   {
     name: 'llm/adapters-updated',

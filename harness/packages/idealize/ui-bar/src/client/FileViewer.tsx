@@ -3,6 +3,8 @@
  * fenced /idealize/bar/file envelope — markdown through the client's own
  * renderer, code through the shared highlighter, images from the raw route.
  * V0's viewer had neither highlighting nor images; both are deliberate here.
+ * Video and sound play from the raw route, a PDF and an HTML page each show
+ * in a frame (the page with scripts off), and a CSV file reads as a table.
  * It lives in its own resizable column (shell.deck), beside the files
  * drawer, per V0's separate document panel.
  *
@@ -19,20 +21,25 @@
  * editor and saves as you type, so there is no Save or Cancel, only Preview
  * and New note (JJ, 6 Oct 2026: "editable by default").
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CodeBlock, IconPlusOutline16, MarkdownText, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { BarIconClose, BarIconOutline, BarIconReveal } from './BarIcons.tsx'
 import { activeHeading } from './outline-active.ts'
 import css from './FileViewer.module.css'
+import { CSV_ROW_CAP, parseCsv } from './csv.ts'
 import { fileManagerKey } from './host-path.ts'
 
 type BarTranslate = PropsLocale<'idealize-bar'>['t']
 
-/** The /idealize/bar/file envelope. */
+/**
+ * The /idealize/bar/file envelope. `page` is an HTML file, which carries its
+ * source as `text`; video, audio and pdf name the kind alone and their bytes
+ * come from the raw route (the host's `FileKind`, src/raw-file.ts).
+ */
 interface FileEnvelope {
   name: string
-  kind: 'text' | 'image' | 'binary'
+  kind: 'text' | 'image' | 'binary' | 'video' | 'audio' | 'pdf' | 'page'
   size: number
   text?: string
   truncated?: boolean
@@ -133,12 +140,28 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
   t: BarTranslate
 }) {
   const isNote = onNewNote !== undefined
-  const [envelope, setEnvelope] = useState<FileEnvelope | 'error' | undefined>(undefined)
+  // The envelope is kept with the path it answers. Between a click on another
+  // file and that file's answer, the stored envelope belongs to the previous
+  // file, and pairing its kind with the new path made the audio player ask
+  // for a page (proof run, 8 Dec 2026). A stored answer for another path reads as loading.
+  const [fetched, setFetched] = useState<{ path: string; envelope: FileEnvelope | 'error' } | undefined>(undefined)
+  const envelope = fetched?.path === path ? fetched.envelope : undefined
+  type EnvelopeUpdate = FileEnvelope | 'error' | undefined
+  const setEnvelope = useCallback((next: EnvelopeUpdate | ((previous: EnvelopeUpdate) => EnvelopeUpdate)): void => {
+    setFetched((stored) => {
+      const value = typeof next === 'function' ? next(stored?.path === path ? stored.envelope : undefined) : next
+      return value === undefined ? undefined : { path, envelope: value }
+    })
+  }, [path])
   const [revealFailed, setRevealFailed] = useState(false)
   /** The editor's text while editing; null while reading. */
   const [editing, setEditing] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ level: 'info' | 'error'; text: string } | null>(null)
+  /** A page or a table shown as its text instead. */
+  const [showSource, setShowSource] = useState(false)
+  /** The video or sound element reported it cannot play the file. */
+  const [mediaFailed, setMediaFailed] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const markdownRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -164,6 +187,8 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
     setRevealFailed(false)
     setEditing(null)
     setNotice(null)
+    setShowSource(false)
+    setMediaFailed(false)
     setNoteSave('idle')
     autoEdited.current = false
     diskText.current = null
@@ -314,6 +339,21 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
       .catch(() => { setRevealFailed(true) })
   }
 
+  /** Hand the file to its own application, for a film the viewer cannot play or a PDF it cannot show. */
+  const openInApp = (): void => {
+    void fetch('/idealize/bar/open', {
+      method: 'POST',
+      headers: { 'x-idealize-auth': '1', 'content-type': 'application/json' },
+      body: JSON.stringify({ path }),
+    })
+      .then((response) => {
+        setNotice(response.ok
+          ? { level: 'info', text: t('files.openedExternally') }
+          : { level: 'error', text: t('viewer.openInAppFailed') })
+      })
+      .catch(() => { setNotice({ level: 'error', text: t('viewer.openInAppFailed') }) })
+  }
+
   /** Confirmations fade; errors stay until the next action replaces them. */
   useEffect(() => {
     if (notice === null || notice.level === 'error') return
@@ -375,9 +415,20 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
   const isMarkdown = envelope !== undefined && envelope !== 'error'
     && envelope.kind === 'text' && extension !== undefined && MARKDOWN_EXT.has(extension)
 
-  // Editable while the envelope is complete text: a truncated read would
-  // save a truncated file.
-  const editable = envelope !== undefined && envelope !== 'error' && envelope.kind === 'text' && envelope.truncated !== true
+  const loaded = envelope !== undefined && envelope !== 'error' ? envelope : undefined
+  const isPage = loaded?.kind === 'page'
+  const isCsv = loaded?.kind === 'text' && extension === 'csv'
+  /** The kinds whose bytes another application may show better: the toolbar offers the way out. */
+  const playsFromRaw = loaded?.kind === 'video' || loaded?.kind === 'audio' || loaded?.kind === 'pdf'
+  const rawUrl = `/idealize/bar/raw?path=${encodeURIComponent(path)}`
+
+  // Editable while the envelope is complete text (a page's source included):
+  // a truncated read would save a truncated file.
+  const editable = (loaded?.kind === 'text' || isPage) && loaded.truncated !== true
+
+  // Parsed once per text, not on every render of the toolbar around it.
+  const csvText = isCsv && !showSource ? loaded.text ?? '' : null
+  const csv = useMemo(() => csvText === null ? null : parseCsv(csvText), [csvText])
 
   let body = null
   if (envelope === undefined) {
@@ -408,7 +459,64 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
     if (envelope.kind === 'image') {
       body = (
         <div className={css.imageStage}>
-          <img className={css.image} src={`/idealize/bar/raw?path=${encodeURIComponent(path)}`} alt={name} />
+          <img className={css.image} src={rawUrl} alt={name} />
+        </div>
+      )
+    } else if ((envelope.kind === 'video' || envelope.kind === 'audio') && mediaFailed) {
+      // Chromium ships without some codecs (a ProRes .mov, for one): say so and offer the file's own application.
+      body = (
+        <div className={css.notice} role="alert">
+          <div className={css.mediaFailed}>
+            <span>{t('viewer.cannotPlay')}</span>
+            <button type="button" className={css.textActionPrimary} data-viewer-open-app="" onClick={openInApp}>
+              {t('viewer.openInApp')}
+            </button>
+          </div>
+        </div>
+      )
+    } else if (envelope.kind === 'video') {
+      body = (
+        <div className={css.imageStage}>
+          <video className={css.video} controls src={rawUrl} aria-label={name} onError={() => { setMediaFailed(true) }} />
+        </div>
+      )
+    } else if (envelope.kind === 'audio') {
+      body = (
+        <div className={css.imageStage}>
+          <audio className={css.audio} controls src={rawUrl} aria-label={name} onError={() => { setMediaFailed(true) }} />
+        </div>
+      )
+    } else if (envelope.kind === 'pdf') {
+      // An iframe, never embed or object: the app's page policy sets object-src 'none'.
+      body = <iframe className={css.frame} src={rawUrl} title={name} />
+    } else if (isPage && !showSource) {
+      // An empty sandbox: no scripts, no forms, and an origin of its own, so
+      // the page cannot reach the app's routes. The response carries the same
+      // sandbox in its policy header.
+      body = <iframe className={css.frame} sandbox="" src={rawUrl} title={name} data-viewer-page="" />
+    } else if (csv !== null) {
+      const [head, ...rows] = csv.rows
+      body = (
+        <div className={css.tableStage}>
+          {(csv.capped || envelope.truncated === true) && (
+            <div className={css.tableNotice} role="status">
+              {csv.capped ? t('viewer.csvCapped', { count: CSV_ROW_CAP.toLocaleString('en-GB') }) : t('viewer.csvTruncated')}
+            </div>
+          )}
+          {head === undefined
+            ? <div className={css.notice}>{t('viewer.csvEmpty')}</div>
+            : (
+              <table className={css.table}>
+                <thead>
+                  <tr>{head.map((cell, column) => <th key={column} scope="col">{cell}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {rows.map((cells, line) => (
+                    <tr key={line}>{cells.map((cell, column) => <td key={column}>{cell}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
         </div>
       )
     } else if (envelope.kind === 'binary') {
@@ -427,7 +535,7 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
         <CodeBlock
           className={css.code}
           code={envelope.text ?? ''}
-          lang={extension}
+          lang={isPage ? 'html' : extension}
           copyLabel={t('viewer.copy')}
           copiedLabel={t('viewer.copied')}
         />
@@ -435,7 +543,8 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
     }
   }
 
-  const truncated = envelope !== undefined && envelope !== 'error' && envelope.truncated === true
+  // The table says so itself, in its own words, when its text was cut short.
+  const truncated = loaded?.truncated === true && csv === null
 
   const outlineBody = headings.length === 0
     ? <div className={css.noHeadings}>{t('viewer.noHeadings')}</div>
@@ -484,8 +593,24 @@ export function FileViewer({ path, canReveal, onClose, onAddToChat, onNewNote, t
               <button type="button" className={css.textActionPrimary} data-viewer-save="" disabled={saving} onClick={save}>{t('viewer.save')}</button>
             </>
           )}
+          {editing === null && (isPage || isCsv) && (
+            <button
+              type="button"
+              className={css.textAction}
+              data-viewer-source=""
+              aria-pressed={showSource}
+              onClick={() => { setShowSource(shown => !shown) }}
+            >
+              {t(!showSource ? 'viewer.viewSource' : isPage ? 'viewer.viewPage' : 'viewer.viewTable')}
+            </button>
+          )}
+          {playsFromRaw && !mediaFailed && (
+            <button type="button" className={css.textAction} data-viewer-open-app="" onClick={openInApp}>
+              {t('viewer.openInApp')}
+            </button>
+          )}
           {editing === null && editable && (
-            <button type="button" className={css.textAction} data-viewer-edit="" onClick={() => { setEditing(envelope.text ?? '') }}>
+            <button type="button" className={css.textAction} data-viewer-edit="" onClick={() => { setEditing(loaded.text ?? '') }}>
               {t('viewer.edit')}
             </button>
           )}

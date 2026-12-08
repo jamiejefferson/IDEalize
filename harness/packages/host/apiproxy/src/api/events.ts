@@ -139,9 +139,11 @@ export type HostFrame =
   /**
    * IDEalize fork: a chat's terminal agent started or stopped working. Unlike
    * session-status it says nothing about the chat's own agent, so a client
-   * marks the row and leaves the composer and the blank bit alone.
+   * marks the row and leaves the composer and the blank bit alone. `waiting`
+   * is present and true while that agent has stopped for the person (a
+   * permission prompt or a question); a frame without it ends the wait.
    */
-  | { type: 'host/session-working'; sessionId: SessionId; working: boolean }
+  | { type: 'host/session-working'; sessionId: SessionId; working: boolean; waiting?: boolean }
   | { type: 'host/agent-error'; sessionId: SessionId; message: string }
   | { type: 'host/workspace-changed'; workspace: WorkspaceView }
   | { type: 'host/workspace-removed'; workspaceId: WorkspaceView['workspaceId'] }

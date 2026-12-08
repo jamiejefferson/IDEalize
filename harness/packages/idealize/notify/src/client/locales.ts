@@ -14,6 +14,9 @@ export const zh = {
   'chime.notification.body': '有回复等待查看。',
   'chime.notification.failedTitle': '代理已停止',
   'chime.notification.failedBody': '本轮因错误结束，请打开对话查看。',
+  'waiting.notification.title': '{name} 在等你',
+  'waiting.notification.titleUnnamed': '有会话在等你',
+  'waiting.notification.body': '代理需要你的许可或回答才能继续。',
 } as const
 
 /** Translation key set. */
@@ -33,4 +36,7 @@ export const en: Record<NotifyKey, string> = {
   'chime.notification.body': 'A reply is ready for you.',
   'chime.notification.failedTitle': 'Agent stopped',
   'chime.notification.failedBody': 'The turn ended on an error. Open the chat to see it.',
+  'waiting.notification.title': '{name} is waiting for you',
+  'waiting.notification.titleUnnamed': 'A chat is waiting for you',
+  'waiting.notification.body': 'Its agent needs your permission or an answer before it carries on.',
 }

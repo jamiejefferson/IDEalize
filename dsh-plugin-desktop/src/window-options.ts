@@ -34,6 +34,8 @@ export function compatibilityWindowOptions(
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      // Chromium's own PDF viewer, which the Files viewer shows a PDF in.
+      plugins: true,
     },
   }
   if (platform === 'win32') options.autoHideMenuBar = true
@@ -70,6 +72,8 @@ export function advancedWindowOptions(
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      // Chromium's own PDF viewer, which the Files viewer shows a PDF in.
+      plugins: true,
     },
   }
   if (platform === 'darwin') {

@@ -12,6 +12,8 @@
     "tests/client-directory-picker.spec.ts",
     "tests/client-environment.spec.ts",
     "tests/client-session-restore.spec.ts",
-    "tests/client-workspace-folder-drop.spec.ts"
+    "tests/client-workspace-folder-drop.spec.ts",
+    "tests/client-stay-awake-setting.spec.ts",
+    "tests/client-dock-badge.spec.ts"
   ]
 }

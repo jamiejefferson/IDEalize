@@ -6,6 +6,7 @@ import {
   nativeTheme,
   net,
   Notification,
+  powerSaveBlocker,
   shell,
 } from 'electron'
 import { spawn } from 'node:child_process'
@@ -113,6 +114,8 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
   private scheduled: DesktopShellSpec | undefined
   private mountTask: Promise<void> | undefined
   private quitting = false
+  /** The stay-awake power-save blocker's id while it is held. */
+  private stayAwakeBlocker: number | undefined
   private readonly trayItems = new Map<symbol, DesktopTrayItem>()
   private terminalSpec: DesktopTerminalSpec | undefined
   private diagnosticExport: Promise<void> | undefined
@@ -592,8 +595,27 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
   }
 
   /** @inheritdoc */
+  setDockBadge(count: number): void {
+    this.platformStrategy.setDockBadge(count)
+  }
+
+  /** @inheritdoc */
+  setStayAwake(awake: boolean): void {
+    if (awake) {
+      // `prevent-app-suspension` keeps the computer running and lets the display sleep.
+      this.stayAwakeBlocker ??= powerSaveBlocker.start('prevent-app-suspension')
+      return
+    }
+    const blocker = this.stayAwakeBlocker
+    if (blocker === undefined) return
+    this.stayAwakeBlocker = undefined
+    powerSaveBlocker.stop(blocker)
+  }
+
+  /** @inheritdoc */
   prepareToQuit(): void {
     this.quitting = true
+    this.setStayAwake(false)
     this.stopRendererBootMonitoring()
   }
 

@@ -30,6 +30,10 @@ import { normalizeDesktopShellMode, type DesktopShellMode, type LegacyDesktopShe
 import type {} from './embedded-terminal.ts'
 import type { AskbarPosition, AskbarSide } from './dock-geometry.ts'
 import { DESKTOP_VIEW_STATE_PATH, handleDesktopViewStateRequest } from './view-state.ts'
+import { DESKTOP_DOCK_BADGE_PATH, handleDesktopDockBadgeRequest } from './dock-badge.ts'
+import { createStayAwake } from './stay-awake.ts'
+import { DESKTOP_SETTINGS_SECTION, KEEP_AWAKE_DEFAULT } from './stay-awake-contract.ts'
+import type { DesktopPauseService } from './quit-guard.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'desktop-shell'
@@ -39,7 +43,7 @@ export const name = 'desktop-shell'
 export const inject = ['webServer', 'webRuntime', 'appExit', 'settings']
 
 /** Standard settings namespace shared by tray and configuration surfaces. */
-export const DESKTOP_SETTINGS_NAMESPACE = settingsNamespace('dsh-desktop')
+export const DESKTOP_SETTINGS_NAMESPACE = settingsNamespace(DESKTOP_SETTINGS_SECTION)
 
 const UI_THEME_SETTINGS_NAMESPACE = settingsNamespace(THEME_SETTINGS_NAMESPACE)
 const UI_LOCALE_SETTINGS_NAMESPACE = settingsNamespace(LOCALE_SETTINGS_NAMESPACE)
@@ -56,6 +60,8 @@ export interface DesktopSettings {
   askbarSide: AskbarSide
   /** Where a drag last left the Askbar, per display; absent or null until the first drag, when the bar docks by `askbarSide`. */
   askbarPosition?: AskbarPosition | null
+  /** Keep the computer from sleeping while an agent works; applies at once, without a restart. */
+  keepAwake: boolean
 }
 
 /** Schema registered with the standard settings service. */
@@ -69,6 +75,7 @@ export const DesktopSettingsSchema: z<DesktopSettings> = z.object({
     z.const(null),
     z.object({ displayId: z.number().required(), x: z.number().required(), y: z.number().required() }),
   ]),
+  keepAwake: z.boolean().default(KEEP_AWAKE_DEFAULT),
 })
 
 /** Native window configuration. */
@@ -191,6 +198,21 @@ export function apply(ctx: Context, input: Config): void {
     }),
     'dsh-plugin-desktop: renderer view state route',
   )
+  if (runtime.platform === 'darwin') {
+    ctx.effect(
+      () => ctx.webServer.register({
+        kind: 'exact',
+        path: DESKTOP_DOCK_BADGE_PATH,
+        handler: (req, res) => handleDesktopDockBadgeRequest(
+          req,
+          res,
+          rendererOrigin,
+          (count) => { runtime.setDockBadge(count) },
+        ),
+      }),
+      'dsh-plugin-desktop: Dock badge route',
+    )
+  }
   if (runtime.platform === 'win32') {
     ctx.effect(
       () => ctx.webServer.register({
@@ -291,6 +313,42 @@ export function apply(ctx: Context, input: Config): void {
     if (namespace !== DESKTOP_SETTINGS_NAMESPACE) return
     runtime.refreshAskbar()
   })
+  // Stay awake: hold the computer awake while any agent works. The count is
+  // the pause service's, the one the quit guard asks about. Its own change
+  // event fires only on a pause, so the two working events prompt a fresh
+  // read, and the module's poll catches whatever neither reports.
+  ctx.effect(() => {
+    const stored = ctx.settings.get(DESKTOP_SETTINGS_NAMESPACE) as Partial<DesktopSettings> | undefined
+    let keepAwake = stored?.keepAwake ?? KEEP_AWAKE_DEFAULT
+    const stayAwake = createStayAwake({
+      working: async () => {
+        const pause = ctx.get('idealizePause') as Partial<DesktopPauseService> | undefined
+        if (typeof pause?.snapshot !== 'function') return 0
+        const snapshot = await pause.snapshot()
+        // An agent saving its notes for a pause is still at work.
+        return snapshot.working + snapshot.saving
+      },
+      enabled: () => keepAwake,
+      setAwake: (awake) => { runtime.setStayAwake(awake) },
+      warn: (message) => { ctx.logger.warn(`dsh-plugin-desktop: ${message}`) },
+    })
+    // Neither working event is declared in a package this one imports types from.
+    const listen = (event: string, listener: () => void): (() => void) =>
+      (ctx.on as (name: string, callback: () => void) => () => void)(event, listener)
+    const stops = [
+      listen('agent/status', () => { stayAwake.refresh() }),
+      listen('idealize/terminal-activity', () => { stayAwake.refresh() }),
+      ctx.on('settings/updated', (namespace, next) => {
+        if (namespace !== DESKTOP_SETTINGS_NAMESPACE) return
+        keepAwake = (next as Partial<DesktopSettings>).keepAwake ?? KEEP_AWAKE_DEFAULT
+        stayAwake.refresh()
+      }),
+    ]
+    return () => {
+      for (const stop of stops) stop()
+      stayAwake.dispose()
+    }
+  }, 'dsh-plugin-desktop: stay awake while agents work')
   ctx.effect(
     () => runtime.schedule({
       ...config,

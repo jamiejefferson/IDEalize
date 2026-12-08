@@ -396,6 +396,132 @@ describe('the listing fence', () => {
   }, 30_000)
 })
 
+describe('the viewer routes for video, sound, PDFs and pages', () => {
+  it('names the kind of each file the viewer shows, and sends a page with its source', async () => {
+    const { ctx, workspaces, projects, project, docs, skills, origin } = await boot()
+    await captureFirstRun(ctx, workspaces, { project, projects, docs, skills })
+    const envelope = async (name: string, content: string | Buffer = 'x') => {
+      await writeFile(join(project, name), content)
+      const response = await fetch(`${origin}/idealize/bar/file?path=${encodeURIComponent(join(project, name))}`)
+      expect([name, response.status]).toEqual([name, 200])
+      return await response.json() as Record<string, unknown>
+    }
+
+    for (const name of ['clip.mp4', 'take.MOV', 'loop.webm', 'cut.m4v']) {
+      expect(await envelope(name)).toEqual({ name, kind: 'video', size: 1 })
+    }
+    for (const name of ['song.mp3', 'take.wav', 'voice.m4a', 'tone.aac', 'bed.ogg', 'master.flac']) {
+      expect(await envelope(name)).toEqual({ name, kind: 'audio', size: 1 })
+    }
+    expect(await envelope('brief.pdf', '%PDF-1.7')).toEqual({ name: 'brief.pdf', kind: 'pdf', size: 8 })
+    // A page carries its text, for View source; so does a table, as plain text.
+    expect(await envelope('index.html', '<h1>Hi</h1>'))
+      .toEqual({ name: 'index.html', kind: 'page', size: 11, text: '<h1>Hi</h1>', truncated: false })
+    expect(await envelope('old.htm', '<p>')).toMatchObject({ kind: 'page', text: '<p>' })
+    expect(await envelope('sales.csv', 'a,b\n1,2\n')).toEqual({ name: 'sales.csv', kind: 'text', size: 8, text: 'a,b\n1,2\n', truncated: false })
+    // What the viewer cannot show stays binary, by extension or by its bytes.
+    expect(await envelope('bundle.zip')).toEqual({ name: 'bundle.zip', kind: 'binary', size: 1 })
+    expect(await envelope('broken.html', Buffer.from([60, 0, 62]))).toEqual({ name: 'broken.html', kind: 'binary', size: 3 })
+    expect(await envelope('shot.png')).toEqual({ name: 'shot.png', kind: 'image', size: 1 })
+    // A folder is no file, and text past the cap arrives cut short and says so.
+    expect((await fetch(`${origin}/idealize/bar/file?path=${encodeURIComponent(project)}`)).status).toBe(422)
+    const long = await envelope('long.csv', 'a,b\n'.repeat(80_000))
+    expect(long).toMatchObject({ kind: 'text', size: 320_000, truncated: true })
+    expect((long.text as string).length).toBe(256 * 1024)
+  }, 30_000)
+
+  it('streams a video from the raw route and answers Range requests, so it seeks', async () => {
+    const { ctx, workspaces, projects, project, docs, skills, outside, origin } = await boot()
+    await captureFirstRun(ctx, workspaces, { project, projects, docs, skills })
+    const clip = join(project, 'clip.mp4')
+    await writeFile(clip, '0123456789')
+    const raw = (path: string, range?: string) => fetch(
+      `${origin}/idealize/bar/raw?path=${encodeURIComponent(path)}`,
+      range === undefined ? {} : { headers: { range } },
+    )
+
+    const whole = await raw(clip)
+    expect(whole.status).toBe(200)
+    expect(whole.headers.get('content-type')).toBe('video/mp4')
+    expect(whole.headers.get('accept-ranges')).toBe('bytes')
+    expect(whole.headers.get('content-length')).toBe('10')
+    expect(whole.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(await whole.text()).toBe('0123456789')
+
+    const part = await raw(clip, 'bytes=3-6')
+    expect(part.status).toBe(206)
+    expect(part.headers.get('content-range')).toBe('bytes 3-6/10')
+    expect(part.headers.get('content-length')).toBe('4')
+    expect(await part.text()).toBe('3456')
+
+    const past = await raw(clip, 'bytes=50-')
+    expect(past.status).toBe(416)
+    expect(past.headers.get('content-range')).toBe('bytes */10')
+
+    // The fence still decides first, and a folder named like a film is no film.
+    await writeFile(join(outside, 'private.mp4'), 'secret')
+    expect((await raw(join(outside, 'private.mp4'))).status).toBe(403)
+    await mkdir(join(project, 'folder.mp4'))
+    expect((await raw(join(project, 'folder.mp4'))).status).toBe(422)
+    // A type the viewer does not show is refused whatever it holds.
+    await writeFile(join(project, 'bundle.zip'), 'PK')
+    expect((await raw(join(project, 'bundle.zip'))).status).toBe(415)
+    expect((await fetch(`${origin}/idealize/bar/raw`)).status).toBe(403)
+  }, 30_000)
+
+  it('sends each type under its own headers: a sandbox on a page, none on a PDF', async () => {
+    const { ctx, workspaces, projects, project, docs, skills, origin } = await boot()
+    await captureFirstRun(ctx, workspaces, { project, projects, docs, skills })
+    const raw = async (name: string, content: string) => {
+      await writeFile(join(project, name), content)
+      return fetch(`${origin}/idealize/bar/raw?path=${encodeURIComponent(join(project, name))}`)
+    }
+
+    const page = await raw('index.html', '<script>parent.fetch("/idealize/bar/files")</script>')
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    // No script runs and nothing is reached, whatever frames the page.
+    expect(page.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
+    expect(page.headers.get('x-content-type-options')).toBe('nosniff')
+
+    const pdf = await raw('brief.pdf', '%PDF-1.7')
+    expect(pdf.status).toBe(200)
+    expect(pdf.headers.get('content-type')).toBe('application/pdf')
+    expect(pdf.headers.get('accept-ranges')).toBe('bytes')
+    expect(pdf.headers.get('x-content-type-options')).toBe('nosniff')
+    const policy = pdf.headers.get('content-security-policy') ?? ''
+    expect(policy).toContain("default-src 'none'")
+    expect(policy).toContain("frame-ancestors 'self'")
+    expect(policy).not.toContain('sandbox')
+
+    const sound = await raw('song.mp3', 'ID3')
+    expect(sound.headers.get('content-type')).toBe('audio/mpeg')
+    expect(sound.headers.get('content-security-policy')).toContain('sandbox')
+
+    const image = await raw('mark.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    expect(image.headers.get('content-type')).toBe('image/svg+xml')
+    expect(image.headers.get('content-security-policy')).toContain('sandbox')
+  }, 30_000)
+
+  it('keeps the 20 MB cap on images and pages and lifts it for video, sound and PDFs', async () => {
+    const { ctx, workspaces, projects, project, docs, skills, origin } = await boot()
+    await captureFirstRun(ctx, workspaces, { project, projects, docs, skills })
+    const big = Buffer.alloc(20 * 1024 * 1024 + 1, 0x20)
+    const status = async (name: string) => {
+      await writeFile(join(project, name), big)
+      // One byte is asked for: the cap is on the file, not on the answer.
+      const response = await fetch(`${origin}/idealize/bar/raw?path=${encodeURIComponent(join(project, name))}`, { headers: { range: 'bytes=0-0' } })
+      await response.arrayBuffer()
+      return response.status
+    }
+    expect(await status('huge.png')).toBe(422)
+    expect(await status('huge.html')).toBe(422)
+    expect(await status('film.mov')).toBe(206)
+    expect(await status('album.flac')).toBe(206)
+    expect(await status('book.pdf')).toBe(206)
+  }, 30_000)
+})
+
 describe("a project's documentation folder", () => {
   it('reports each project, lists a chosen folder outside the vault, and adds it to All documentation', async () => {
     const { ctx, workspaces, projects, project, docs, skills, outside, origin } = await boot()

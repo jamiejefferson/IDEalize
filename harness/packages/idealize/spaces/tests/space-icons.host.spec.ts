@@ -7,7 +7,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
@@ -92,6 +92,54 @@ function get(
     req.end()
   })
 }
+
+describe('muted projects', () => {
+  it('tells the host bridge which chats and folders belong to a project muted through the route', async () => {
+    // The store's folder is read as the plugin loads, so the scratch home is named first.
+    const home = process.env.DSH_HOME
+    const scratch = await mkdtemp(join(tmpdir(), 'idealize-muted-home-'))
+    process.env.DSH_HOME = scratch
+    try {
+      const port = await loadComposition()
+      // With no project registry composed there is nothing to list, and nothing is muted.
+      expect(JSON.parse((await get(port, '/idealize/project-look')).body.toString('utf8'))).toEqual({ items: {} })
+      const tests: ((subject: { sessionId?: string; project?: string }) => boolean)[] = []
+      let removed = 0
+      const provide = (context as unknown as { provide(name: string, value: unknown): void }).provide.bind(context)
+      provide('workspaceRegistry', { list: () => [{ id: 'w1', path: '/work/demo', sessionIds: ['s1'] }] })
+      provide('idealizeBridge', {
+        buffer: {
+          muteWhen: (test: (subject: { sessionId?: string; project?: string }) => boolean) => {
+            tests.push(test)
+            return () => { removed += 1 }
+          },
+        },
+      })
+      await vi.waitFor(() => { expect(tests).toHaveLength(1) })
+      expect(tests[0]?.({ sessionId: 's1' })).toBe(false)
+      const muted = await new Promise<number>((resolve, reject) => {
+        const req = httpRequest({
+          host: '127.0.0.1', port, path: '/idealize/project-look/w1', method: 'POST',
+          headers: { host: '127.0.0.1', 'x-idealize-auth': '1', 'content-type': 'application/json' },
+        }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) })
+        req.on('error', reject)
+        req.end('{"muted":true}')
+      })
+      expect(muted).toBe(200)
+      expect(tests[0]?.({ sessionId: 's1' })).toBe(true)
+      expect(tests[0]?.({ project: '/work/demo' })).toBe(true)
+      expect(tests[0]?.({ sessionId: 's2' })).toBe(false)
+      await context?.fiber.dispose()
+      context = undefined
+      expect(removed).toBe(1)
+      expect(JSON.parse(await readFile(join(scratch, 'idealize', 'project-look.json'), 'utf8'))).toEqual({ version: 1, projects: { w1: { muted: true } } })
+    } finally {
+      if (home === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = home
+      await rm(scratch, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('space icon route', () => {
   it('serves every declared space its packaged SVG, byte for byte, as image/svg+xml', async () => {

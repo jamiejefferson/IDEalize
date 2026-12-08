@@ -182,7 +182,14 @@ export function apply(ctx: Context, config: Config): void {
     },
     staleAfterMs: config.staleAfterMinutes * 60_000,
   })
-  const outbound = new Outbound({ messenger, services, typing, settings: () => ({ ...current(), chatId: pairedChat() }) })
+  const outbound = new Outbound({
+    messenger,
+    services,
+    typing,
+    settings: () => ({ ...current(), chatId: pairedChat() }),
+    // The bridge is asked, because it is told which projects are muted; without it nothing is.
+    muted: project => ctx.get('idealizeBridge')?.buffer.mutes({ project }) === true,
+  })
   const poller = new Poller({
     holdSeconds: config.holdSeconds,
     retryDelaysMs: config.retryDelaysMs,

@@ -3610,11 +3610,18 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
           // IDEalize fork: a Terminal chat's agent is another program in a pty and
           // raises no agent/status, so its row showed neither working nor finished
           // (feedback e91e2bdd, 12 Nov 2026). The terminal plugin reads it from the shell.
-          (ctx.on as (name: string, listener: (change: { sessionId?: string; working: boolean }) => void) => () => void)(
+          // The same event says when the agent stops on a permission prompt or a
+          // question, so the row can show the bell (IDEalize 1.1, 8 Dec 2026).
+          (ctx.on as (name: string, listener: (change: { sessionId?: string; working: boolean; waiting?: boolean }) => void) => () => void)(
             'idealize/terminal-activity',
-            ({ sessionId, working }) => {
+            ({ sessionId, working, waiting }) => {
               if (sessionId === undefined) return
-              queue.push(frame({ type: 'host/session-working', sessionId: sessionId as SessionId, working }))
+              queue.push(frame({
+                type: 'host/session-working',
+                sessionId: sessionId as SessionId,
+                working,
+                ...waiting === true ? { waiting: true } : {},
+              }))
             },
           ),
           ctx.on('agent/error', ({ agent, error }: { agent: Agent; error: unknown }) => {
@@ -3689,6 +3696,22 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             }),
           )),
         ]
+        // IDEalize fork: a window that opens while a terminal agent already
+        // waits for the person is told so, or its row would show no bell
+        // until the next prompt. Probed, because the terminal plugin is optional.
+        const terminals = (ctx as unknown as { get(name: string): unknown }).get('idealizeTerminals') as {
+          working?(): string[]
+          waiting?(): string[]
+        } | undefined
+        const terminalsWorking = terminals?.working?.() ?? []
+        for (const sessionId of terminals?.waiting?.() ?? []) {
+          queue.push(frame({
+            type: 'host/session-working',
+            sessionId: sessionId as SessionId,
+            working: terminalsWorking.includes(sessionId),
+            waiting: true,
+          }))
+        }
         hostQueues.add(queue)
         return queue.iterate(signal, () => {
           hostQueues.delete(queue)

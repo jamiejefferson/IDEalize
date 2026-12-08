@@ -17,9 +17,11 @@
  *   the home root without a path, a directory's entries with one, FENCED to
  *   home plus the workspace roots plus the alias folders.
  * - `GET  /idealize/bar/file?path=` — file content for the viewer (text as a
- *   JSON envelope, size-capped), same home-plus-roots fence.
- * - `GET  /idealize/bar/raw?path=` — raw image bytes for the viewer's img
- *   tags, image extensions only, same fence.
+ *   JSON envelope, size-capped; video, sound and PDFs as a kind alone), same
+ *   home-plus-roots fence.
+ * - `GET  /idealize/bar/raw?path=` — raw bytes for the viewer's image, video
+ *   and audio tags and its PDF and page frames, those extensions only,
+ *   streamed with `Range` support, same fence.
  * - `POST /idealize/bar/terminal` — open the desktop shell's terminal when
  *   its action service is composed (desktop app only).
  * - `POST /idealize/bar/reveal` — reveal a fenced path in the macOS Finder.
@@ -54,6 +56,7 @@ import { SKILLS_PROVIDER_NAME, type IdealizeSkillsService } from '@idealize/skil
 import { settingsNamespace } from '@deepseek-ai/dsh-settings'
 import { currentNote, FALLBACK_NOTES_FOLDER, NOTES_FOLDER } from './notes.ts'
 import { isSecretPath } from './secret-paths.ts'
+import { IMAGE_MIME, rawType, streamRawFile, viewerKind } from './raw-file.ts'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 
 /** The desktop shell's settings section (restated; dsh-plugin-desktop owns the schema). */
@@ -131,29 +134,8 @@ interface FileEntry {
 /** Viewer text cap: past this the envelope truncates rather than balloons. */
 const TEXT_CAP_BYTES = 256 * 1024
 
-/**
- * Headers on every user file the app serves: as an image in the viewer they
- * change nothing, and a file opened as a page runs no script and reaches
- * nothing (security audit, 9 Oct 2026: a planted SVG could drive the app).
- */
-const USER_FILE_HEADERS = {
-  'content-security-policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-  'x-content-type-options': 'nosniff',
-} as const
-
-/** Raw image cap: refuse anything larger outright. */
+/** Raw cap for an image or a page: refuse anything larger outright. Video, sound and PDFs stream at any size. */
 const RAW_CAP_BYTES = 20 * 1024 * 1024
-
-/** Image extensions the raw route serves, with their MIME types. */
-const IMAGE_MIME: Readonly<Record<string, string>> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-}
 
 /**
  * The Files pane's tabs, in header order. The project tab reads the workspace
@@ -216,9 +198,9 @@ const RUNS_WHEN_OPENED = new Set([
   '.scr', '.pif', '.cpl', '.lnk', '.url', '.reg', '.jar', '.appref-ms', '.application', '.msc', '.inf',
 ])
 
-/** Extensions that are binary but not images: no text preview attempted. */
+/** Extensions that are binary and that the viewer cannot show: no preview attempted. */
 const BINARY_EXT = new Set([
-  '.zip', '.gz', '.tar', '.tgz', '.dmg', '.app', '.pdf', '.mp3', '.mp4', '.mov', '.wav', '.aac',
+  '.zip', '.gz', '.tar', '.tgz', '.dmg', '.app',
   '.woff', '.woff2', '.ttf', '.otf', '.eot', '.wasm', '.node', '.dylib', '.so', '.a', '.o',
   '.class', '.jar', '.exe', '.dll', '.bin', '.iso', '.sqlite', '.db', '.heic', '.psd', '.ai',
 ])
@@ -843,6 +825,12 @@ export function apply(ctx: Context): void {
         sendJson(res, 200, { name, kind: 'image', size: info.size })
         return
       }
+      // Video, sound and PDFs come from the raw route: the envelope only names the kind.
+      const viewer = viewerKind(ext)
+      if (viewer !== undefined && viewer !== 'page') {
+        sendJson(res, 200, { name, kind: viewer, size: info.size })
+        return
+      }
       if (BINARY_EXT.has(ext) || info.size > 8 * 1024 * 1024) {
         sendJson(res, 200, { name, kind: 'binary', size: info.size })
         return
@@ -856,7 +844,8 @@ export function apply(ctx: Context): void {
       }
       sendJson(res, 200, {
         name,
-        kind: 'text',
+        // A page carries its source too, for the viewer's View source.
+        kind: viewer ?? 'text',
         size: info.size,
         text: slice.toString('utf8'),
         truncated: buffer.length > TEXT_CAP_BYTES,
@@ -871,27 +860,19 @@ export function apply(ctx: Context): void {
         sendJson(res, 403, { error: 'path outside home and workspace roots' })
         return
       }
-      const mime = IMAGE_MIME[extname(target).toLowerCase()]
-      if (mime === undefined) {
-        sendJson(res, 415, { error: 'not an image' })
+      const type = rawType(extname(target).toLowerCase())
+      if (type === undefined) {
+        sendJson(res, 415, { error: 'not a file the viewer shows' })
         return
       }
       const info = await stat(target)
-      if (!info.isFile() || info.size > RAW_CAP_BYTES) {
+      if (!info.isFile() || (type.capped && info.size > RAW_CAP_BYTES)) {
         sendJson(res, 422, { error: 'not a servable file' })
         return
       }
-      const body = await readFile(target)
-      res.writeHead(200, {
-        'content-type': mime,
-        'content-length': body.length,
-        // The viewer is the only consumer; keep the response uncacheable so a
-        // rewritten file shows fresh on reopen.
-        'cache-control': 'no-store',
-        // An SVG opened as a page would run its scripts on the app's own
-        // address; as an image in the viewer these headers change nothing.
-        ...USER_FILE_HEADERS,
-      }).end(body)
+      // An SVG or an HTML file opened as a page would run its scripts on the
+      // app's own address; the type's headers shut that (raw-file.ts).
+      await streamRawFile(req, res, { path: target, size: info.size }, type)
     })
   })
 }

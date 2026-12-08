@@ -835,7 +835,7 @@ describe('parseRequest', () => {
     expect(parseRequest('{"command":"need","action":"yes"}')).toEqual({ error: 'action must be a boolean' })
     expect(parseRequest('{"command":"spawn","studio":true}')).toEqual({ command: 'spawn', studio: true })
     expect(parseRequest('{"command":"turn","turn":"stop"}')).toEqual({ command: 'turn', turn: 'stop' })
-    expect(parseRequest('{"command":"turn","turn":"done"}')).toEqual({ error: 'turn must be one of open|start|stop|close' })
+    expect(parseRequest('{"command":"turn","turn":"done"}')).toEqual({ error: 'turn must be one of open|start|stop|close|wait' })
   })
 })
 

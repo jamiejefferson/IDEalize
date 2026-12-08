@@ -175,6 +175,41 @@ describe('the Studio’s alerts in the window', () => {
     expect(JSON.stringify(posts[0])).not.toContain('reply is ready')
   })
 
+  it('says which chat is waiting when a terminal agent stops for the person', async () => {
+    const { ctx, push } = await bench()
+    const byId: Record<string, { title?: string }> = { s1: { title: 'Fix the login page' }, s2: { title: '' }, s3: {} }
+    ctx.provide('sessions', { list: { getSnapshot: () => ({ byId }) } } as never)
+    for (const [seq, sessionId] of [[21, 's1'], [22, 's2'], [23, 's3'], [24, 's4'], [25, undefined]] as const) {
+      push(JSON.stringify({ seq, kind: 'agent-waiting', title: '', body: '', sessionId }))
+    }
+    await vi.waitFor(() => { expect(posts).toHaveLength(5) })
+    expect(posts[0]).toEqual({
+      url: '/idealize/notify/native',
+      body: { title: 'Fix the login page is waiting for you', body: 'Its agent needs your permission or an answer before it carries on.' },
+    })
+    // A chat with no name of its own, one the list does not hold, and a frame naming no chat.
+    expect(posts.slice(1).map(post => (post.body as { title: string }).title)).toEqual(Array(4).fill('A chat is waiting for you'))
+  })
+
+  it('raises nothing for a project the person muted, and still answers the next event', async () => {
+    const { push } = await bench()
+    push(frame({ muted: true }))
+    push(JSON.stringify({ seq: 41, kind: 'agent-finished', title: '', body: '', muted: true }))
+    push(JSON.stringify({ seq: 42, kind: 'agent-waiting', title: '', body: '', sessionId: 's1', muted: true }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(FakeNotification.raised).toHaveLength(0)
+    expect(posts).toEqual([])
+    push(JSON.stringify({ seq: 43, kind: 'agent-finished', title: '', body: '' }))
+    await vi.waitFor(() => { expect(posts).toHaveLength(1) })
+  })
+
+  it('names no chat where the session list is not composed', async () => {
+    const { push } = await bench()
+    push(JSON.stringify({ seq: 31, kind: 'agent-waiting', title: '', body: '', sessionId: 's1' }))
+    await vi.waitFor(() => { expect(posts).toHaveLength(1) })
+    expect((posts[0]?.body as { title: string }).title).toBe('A chat is waiting for you')
+  })
+
   it('falls back to the host’s own notification when the browser refuses permission', async () => {
     FakeNotification.permission = 'denied'
     const { push } = await bench()

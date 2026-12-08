@@ -9,11 +9,17 @@
  * view stay as upstream shipped them; the sidebar fetches this route by its
  * literal path, as it does the space icons.
  *
+ * The same record holds whether the person muted the project's notifications
+ * (IDEalize 1.1, 8 Dec 2026). A muted project's chats still show their marks
+ * in the sidebar; {@link ProjectLooks.mutes} is what the host bridge asks so
+ * their events raise no notification, chime or Telegram message.
+ *
  * - `GET  /idealize/project-look` lists the look of every opened project.
  * - `GET  /idealize/project-look/icon/<id>` serves a project's logo: the image
  *   the person chose (a copy kept in app data, so moving the original breaks
  *   nothing), or else the first obvious logo file in the project's folder.
- * - `POST /idealize/project-look/<id>` sets the accent and the logo mode.
+ * - `POST /idealize/project-look/<id>` sets the accent, the logo mode and
+ *   whether the project's notifications are muted.
  * - `PUT  /idealize/project-look/<id>/image` stores a chosen image.
  *
  * Every request passes the app's launch gate first; the mutating ones also
@@ -62,6 +68,8 @@ export interface ProjectLookRecord {
   logo?: ProjectLogoMode
   /** The stored image's file name under the images folder, while `logo` is custom. */
   image?: string
+  /** True while the person has muted the project's notifications; absent otherwise. */
+  muted?: true
 }
 
 /** One project's look as the sidebar receives it. */
@@ -70,6 +78,8 @@ export interface ProjectLookView {
   logo: ProjectLogoMode
   /** The logo's URL with a version query, or null when the row keeps its folder. */
   iconUrl: string | null
+  /** Whether the person has muted the project's notifications. */
+  muted: boolean
 }
 
 /** The image types a logo may be, by the extension it is stored and served under. */
@@ -108,9 +118,12 @@ export function isAccent(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 }
 
-/** The registry facts the route needs: each opened project's id and folder. */
+/**
+ * The registry facts the route needs: each opened project's id and folder,
+ * and its chats where the caller can name them (muting reads those).
+ */
 export interface ProjectDirectory {
-  list(): readonly { id: string; path: string }[]
+  list(): readonly { id: string; path: string; sessionIds?: readonly string[] }[]
 }
 
 /**
@@ -158,6 +171,7 @@ export class ProjectLooks {
           record.logo = 'custom'
           record.image = value.image
         }
+        if (value.muted === true) record.muted = true
         records[id] = record
       }
     }
@@ -239,18 +253,34 @@ export class ProjectLooks {
           iconUrl = null
         }
       }
-      items[project.id] = { accent: record.accent ?? null, logo: record.logo ?? 'auto', iconUrl }
+      items[project.id] = { accent: record.accent ?? null, logo: record.logo ?? 'auto', iconUrl, muted: record.muted === true }
     }
     return items
   }
 
   /**
-   * Change a project's accent or logo mode.
+   * Whether a chat or a folder belongs to a project the person muted. Reads
+   * the records already loaded and never waits, because the host bridge asks
+   * as it records each event; before the first load nothing is muted.
+   * @param subject - the chat's session id, the project's folder, or both.
+   * @returns true when a muted project holds the chat or sits at the folder.
+   */
+  mutes(subject: { sessionId?: string; project?: string }): boolean {
+    const records = this.records
+    if (records === undefined) return false
+    const { sessionId, project } = subject
+    // The muted test comes first: a project's chat list is costly to read.
+    return this.projects.list().some(candidate => records[candidate.id]?.muted === true
+      && (candidate.path === project || (sessionId !== undefined && candidate.sessionIds?.includes(sessionId) === true)))
+  }
+
+  /**
+   * Change a project's accent, logo mode or muting.
    * @param id - the workspace id.
    * @param change - the fields to change; `accent: null` clears it.
    * @returns false when no opened project has that id.
    */
-  async update(id: string, change: { accent?: string | null; logo?: 'auto' | 'none' }): Promise<boolean> {
+  async update(id: string, change: { accent?: string | null; logo?: 'auto' | 'none'; muted?: boolean }): Promise<boolean> {
     if (!this.projects.list().some(p => p.id === id)) return false
     const records = await this.load()
     const record = { ...records[id] }
@@ -262,6 +292,8 @@ export class ProjectLooks {
       if (change.logo === 'auto') delete record.logo
       else record.logo = change.logo
     }
+    if (change.muted === true) record.muted = true
+    else if (change.muted === false) delete record.muted
     records[id] = record
     await this.save()
     return true
@@ -385,7 +417,7 @@ export async function handleProjectLook(
       sendJson(res, 400, { error: 'body is not a JSON object' })
       return
     }
-    const { accent, logo } = body as { accent?: unknown; logo?: unknown }
+    const { accent, logo, muted } = body as { accent?: unknown; logo?: unknown; muted?: unknown }
     if (accent !== undefined && accent !== null && !isAccent(accent)) {
       sendJson(res, 400, { error: 'accent must be #rrggbb or null' })
       return
@@ -394,9 +426,14 @@ export async function handleProjectLook(
       sendJson(res, 400, { error: 'logo must be "auto" or "none"' })
       return
     }
-    const change: { accent?: string | null; logo?: 'auto' | 'none' } = {}
+    if (muted !== undefined && typeof muted !== 'boolean') {
+      sendJson(res, 400, { error: 'muted must be true or false' })
+      return
+    }
+    const change: { accent?: string | null; logo?: 'auto' | 'none'; muted?: boolean } = {}
     if (accent !== undefined) change.accent = accent
     if (logo !== undefined) change.logo = logo
+    if (muted !== undefined) change.muted = muted
     if (!await looks.update(id, change)) {
       sendJson(res, 404, { error: 'no such project' })
       return

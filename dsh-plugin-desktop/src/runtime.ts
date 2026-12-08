@@ -254,6 +254,21 @@ export interface DesktopRuntime {
    */
   confirmDiscardTerminals(count: number): Promise<boolean>
 
+  /**
+   * Show how many chats need the person on the Dock icon. Does nothing on a
+   * platform without a Dock.
+   * @param count - a whole number of zero or more; zero clears the badge.
+   */
+  setDockBadge(count: number): void
+
+  /**
+   * Take or release the one hold that keeps the computer from sleeping. The
+   * display may still sleep. Taking it twice holds once; releasing with none
+   * held does nothing.
+   * @param awake - true while agents work, false once they are idle.
+   */
+  setStayAwake(awake: boolean): void
+
   /** Allow the final native quit after the Cordis tree has disposed. */
   prepareToQuit(): void
 }

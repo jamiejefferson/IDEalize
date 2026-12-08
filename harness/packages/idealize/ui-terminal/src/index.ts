@@ -177,7 +177,7 @@ export interface DesktopTerminalLike {
 
 /** What a terminal agent's run is reported to; probed, never injected. */
 interface BridgeLike {
-  buffer: { push: (event: { kind: 'agent-finished'; title: string; body: string; sessionId: string }) => unknown }
+  buffer: { push: (event: { kind: 'agent-finished' | 'agent-waiting'; title: string; body: string; sessionId: string }) => unknown }
 }
 
 /** The Studio slice the group-chat post uses; probed, never injected. */
@@ -192,6 +192,11 @@ export interface IdealizeTerminals {
    * @returns the session ids of every terminal chat whose CLI is working.
    */
   working(): string[]
+  /**
+   * Which terminal chats wait for the person.
+   * @returns the session ids of every terminal chat whose agent stopped on a permission prompt or a question.
+   */
+  waiting(): string[]
   /**
    * Type a line into a Terminal chat's agent and press Enter, now if it is at
    * its prompt, or when its terminal next falls quiet (see `nudge.ts`).
@@ -251,11 +256,12 @@ declare module '@deepseek-ai/cordis' {
   }
   interface Events {
     /**
-     * A terminal agent started or stopped working, from its shell's output.
+     * A terminal agent started or stopped working, from its shell's output,
+     * or started or stopped waiting for the person, from its own report.
      * @mode emit
-     * @param change - the terminal's id, the chat it belongs to, and whether it is working now.
+     * @param change - the terminal's id, the chat it belongs to, whether it is working now, and whether it waits for the person.
      */
-    'idealize/terminal-activity': (change: { id: string; sessionId?: string; working: boolean }) => void
+    'idealize/terminal-activity': (change: { id: string; sessionId?: string; working: boolean; waiting: boolean }) => void
   }
 }
 
@@ -530,6 +536,22 @@ export function apply(ctx: Context, config?: Config): void {
       ctx.logger.warn(`idealize-ui-terminal: the group-chat post failed: ${String(error)}`)
     })
   }
+  /**
+   * A terminal agent stopped for the person: one notice per wait, however
+   * many of its hooks report it.
+   * @param id - the terminal.
+   */
+  const waitingFor = (id: string): void => {
+    const chat = chats.get(id)
+    /* v8 ignore next -- a report only reaches here for a terminal the open route recorded. */
+    if (chat === undefined) return
+    ;(ctx.get('idealizeBridge') as BridgeLike | undefined)?.buffer.push({
+      kind: 'agent-waiting',
+      title: 'A chat is waiting for you',
+      body: 'Its agent needs your permission or an answer before it carries on.',
+      sessionId: chat.session,
+    })
+  }
   const deliveries = new TerminalDeliveries()
   /** The chat a terminal belongs to, for the left panel's working and finished marks. */
   const sessionOf = (id: string): { sessionId?: string } => {
@@ -538,13 +560,18 @@ export function apply(ctx: Context, config?: Config): void {
   }
   const openedListeners = new Set<(sessionId: string) => void>()
   const activity = new TerminalActivity({
-    onQuiet: (id) => { nudges.quiet(id) },
+    onQuiet: (id) => {
+      turns.quiet(id)
+      nudges.quiet(id)
+    },
     onWorking: (id) => {
       deliveries.working(id)
-      ctx.emit('idealize/terminal-activity', { id, ...sessionOf(id), working: true })
+      // Output after the prompt had settled: the agent got its answer.
+      turns.working(id)
+      ctx.emit('idealize/terminal-activity', { id, ...sessionOf(id), working: true, waiting: turns.waiting(id) })
     },
     onDone: (id, ranForMs, cut) => {
-      ctx.emit('idealize/terminal-activity', { id, ...sessionOf(id), working: false })
+      ctx.emit('idealize/terminal-activity', { id, ...sessionOf(id), working: false, waiting: turns.waiting(id) })
       // A run this host interrupted is not the agent finishing a piece of
       // work, so it neither chimes nor answers a delivered line.
       if (cut) return
@@ -557,6 +584,12 @@ export function apply(ctx: Context, config?: Config): void {
     },
   })
   ctx.effect(() => () => { activity.stop() }, 'idealize-ui-terminal: activity watcher')
+  /** Tell the surfaces a terminal's waiting state changed, with its working state as the watcher holds it. */
+  const waitingChanged = (id: string): void => {
+    ctx.emit('idealize/terminal-activity', {
+      id, ...sessionOf(id), working: activity.working().includes(id), waiting: turns.waiting(id),
+    })
+  }
   /** A chat's live terminal here, if it has one open. */
   const terminalOf = (sessionId: string): DesktopTerminalLike | undefined => {
     const id = [...chats.entries()].find(([, chat]) => chat.session === sessionId)?.[0]
@@ -578,6 +611,8 @@ export function apply(ctx: Context, config?: Config): void {
     terminal.write('\u001b')
     activity.interrupted(terminal.id)
     turns.interrupted(terminal.id)
+    // Escape also dismisses a prompt the agent was waiting on.
+    if (turns.answered(terminal.id)) waitingChanged(terminal.id)
     return true
   }
   ctx.effect(() => ctx.provide('idealizeTerminals', {
@@ -585,6 +620,7 @@ export function apply(ctx: Context, config?: Config): void {
       const chat = chats.get(id)
       return chat === undefined ? [] : [chat.session]
     }),
+    waiting: () => [...chats.entries()].flatMap(([id, chat]) => turns.waiting(id) ? [chat.session] : []),
     nudge: (sessionId: string, text: string, wanted?: () => boolean) => {
       const terminal = terminalOf(sessionId)
       if (terminal === undefined) return false
@@ -594,7 +630,12 @@ export function apply(ctx: Context, config?: Config): void {
     turn: (sessionId: string, turn: TerminalTurn) => {
       const terminal = terminalOf(sessionId)
       if (terminal === undefined) return false
+      const waited = turns.waiting(terminal.id)
       const ranForMs = turns.report(terminal.id, turn, Date.now())
+      // A wait starting or ending reaches the chat's row at once; only the
+      // first report of a wait raises a notice.
+      if (waited !== turns.waiting(terminal.id)) waitingChanged(terminal.id)
+      if (turn === 'wait' && !waited) waitingFor(terminal.id)
       // The agent's own report is exact: a delivered line's answer starts and
       // ends with its turn.
       if (turn === 'start') deliveries.working(terminal.id)
@@ -680,6 +721,8 @@ export function apply(ctx: Context, config?: Config): void {
     const off = terminal.subscribe((event) => {
       if (event.kind === 'exit') {
         activity.closed(terminal.id)
+        // A shell closed under a waiting agent takes the wait with it; the row must not keep its bell.
+        if (turns.answered(terminal.id)) waitingChanged(terminal.id)
         turns.forget(terminal.id)
         nudges.closed(terminal.id)
         deliveries.closed(terminal.id)
@@ -895,6 +938,9 @@ export function apply(ctx: Context, config?: Config): void {
         // Before the write, so the echo it brings back is known for the person's.
         activity.sawInput(terminal.id)
         terminal.write(body.data)
+        // A key that answers a prompt ends the wait. Arrow keys, mouse and
+        // focus reports all start with a control sequence and answer nothing.
+        if (!/^\u001b[[O]/.test(body.data) && turns.answered(terminal.id)) waitingChanged(terminal.id)
         // Read back as lines, so a nudge never lands on a line the person is still typing.
         let lines = drafts.get(terminal.id)
         if (lines === undefined) drafts.set(terminal.id, lines = new PromptLines())

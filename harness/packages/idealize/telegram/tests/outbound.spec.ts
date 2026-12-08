@@ -13,7 +13,7 @@ import { TELEGRAM_DEFAULTS, type TelegramSettings } from '../src/settings.ts'
 
 const roster: RosterRow[] = [{ id: 's-bo', name: 'Bo', label: 'Studio', role: 'studio-agent', running: true }]
 
-function bench(settings: Partial<TelegramSettings> = {}, options: { comm?: boolean; studio?: boolean } = {}) {
+function bench(settings: Partial<TelegramSettings> = {}, options: { comm?: boolean; studio?: boolean; muted?: string } = {}) {
   const sent: string[] = []
   const typed: number[] = []
   const typing = { stop: vi.fn() }
@@ -29,7 +29,13 @@ function bench(settings: Partial<TelegramSettings> = {}, options: { comm?: boole
     comm: () => (options.comm === false ? undefined : { roster: async () => roster }),
     agents: () => undefined,
   }
-  const outbound = new Outbound({ messenger, services, typing, settings: () => ({ ...TELEGRAM_DEFAULTS, chatId: '42', ...settings }) })
+  const outbound = new Outbound({
+    messenger,
+    services,
+    typing,
+    settings: () => ({ ...TELEGRAM_DEFAULTS, chatId: '42', ...settings }),
+    ...options.muted === undefined ? {} : { muted: project => project === options.muted },
+  })
   return { outbound, sent, typing }
 }
 
@@ -83,6 +89,14 @@ describe('Studio events', () => {
     expect(sent).toEqual(['Finished: Hero copy (site)\nShipped'])
   })
 
+  it('sends no ending for a project the person muted', async () => {
+    const { outbound, sent } = bench({}, { muted: '/work/site' })
+    await outbound.onStudioEvent(event({ project: '/work/site', kind: 'task-update', subtype: 'done', taskId: 't1', body: 'Shipped' }))
+    expect(sent).toEqual([])
+    await outbound.onStudioEvent(event({ project: '/work/other', kind: 'task-update', subtype: 'done', taskId: 't1', body: 'Shipped' }))
+    expect(sent).toEqual(['Finished: Hero copy (other)\nShipped'])
+  })
+
   it('sends the ending without a goal when the Studio is absent', async () => {
     const { outbound, sent } = bench({}, { studio: false })
     await outbound.onStudioEvent(event({ project: '/work/site', kind: 'task-update', subtype: 'failed' }))
@@ -110,6 +124,27 @@ describe('bridge events', () => {
     await outbound.onBridgeEvent(bridge({ kind: 'agent-error', title: 'Agent hit an error', body: 'the key expired', sessionId: 's-bo' }))
     await outbound.onBridgeEvent(bridge({ kind: 'agent-error', title: 'Agent hit an error', body: '' }))
     expect(sent).toEqual(['Ada needs your input\nWhich font?', 'Bo hit an error.\nthe key expired', 'An agent hit an error.'])
+  })
+
+  it('says which Terminal chat is waiting on a permission prompt or a question', async () => {
+    const { outbound, sent } = bench()
+    await outbound.onBridgeEvent(bridge({ kind: 'agent-waiting', title: 'A chat is waiting for you', body: '', sessionId: 's-bo' }))
+    await outbound.onBridgeEvent(bridge({ kind: 'agent-waiting', title: 'A chat is waiting for you', body: '' }))
+    expect(sent).toEqual([
+      'Bo is waiting for you. Its agent needs your permission or an answer, which you give in its terminal in IDEalize.',
+      'A chat is waiting for you. Its agent needs your permission or an answer, which you give in its terminal in IDEalize.',
+    ])
+    const off = bench({ forwardAttention: false })
+    await off.outbound.onBridgeEvent(bridge({ kind: 'agent-waiting', sessionId: 's-bo' }))
+    expect(off.sent).toEqual([])
+  })
+
+  it('sends nothing for a project the person muted', async () => {
+    const { outbound, sent } = bench()
+    await outbound.onBridgeEvent(bridge({ muted: true }))
+    await outbound.onBridgeEvent(bridge({ kind: 'agent-error', body: 'the key expired', sessionId: 's-bo', muted: true }))
+    await outbound.onBridgeEvent(bridge({ kind: 'agent-waiting', sessionId: 's-bo', muted: true }))
+    expect(sent).toEqual([])
   })
 
   it('ignores agent-finished and other kinds, and everything while off or unpaired', async () => {

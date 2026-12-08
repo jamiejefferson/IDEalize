@@ -137,6 +137,199 @@ describe('FileViewer', () => {
   })
 })
 
+/** Serve one envelope, and record every other call the viewer makes. */
+function stubEnvelope(
+  envelope: Record<string, unknown>,
+  open: () => Promise<Response> = () => Promise.resolve(jsonResponse({ ok: true })),
+) {
+  const calls: { url: string; body?: unknown }[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    calls.push({ url, body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : undefined })
+    if (url.startsWith('/idealize/bar/file?')) return Promise.resolve(jsonResponse(envelope))
+    if (url === '/idealize/bar/open') return open()
+    if (url === '/idealize/bar/write') return Promise.resolve(jsonResponse({ ok: true, size: 99 }))
+    throw new Error(`unrouted fetch: ${url}`)
+  }))
+  return calls
+}
+
+describe('FileViewer playing and laying out files', () => {
+  const raw = (path: string): string => `/idealize/bar/raw?path=${encodeURIComponent(path)}`
+
+  it('plays a video from the raw route with its controls', async () => {
+    stubEnvelope({ name: 'clip.mp4', kind: 'video', size: 5_000_000_000 })
+    const view = mount({ path: '/w/proj/clip.mp4' })
+    const video = await view.findByLabelText('clip.mp4') as HTMLVideoElement
+    expect(video.tagName).toBe('VIDEO')
+    expect(video.getAttribute('src')).toBe(raw('/w/proj/clip.mp4'))
+    expect(video.controls).toBe(true)
+    expect(view.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(view.queryByRole('button', { name: 'View source' })).toBeNull()
+  })
+
+  it('plays sound from the raw route with its controls', async () => {
+    stubEnvelope({ name: 'song.mp3', kind: 'audio', size: 10 })
+    const view = mount({ path: '/w/proj/song.mp3' })
+    const audio = await view.findByLabelText('song.mp3') as HTMLAudioElement
+    expect(audio.tagName).toBe('AUDIO')
+    expect(audio.getAttribute('src')).toBe(raw('/w/proj/song.mp3'))
+    expect(audio.controls).toBe(true)
+  })
+
+  it('says so when a video cannot play, and opens it in its own app', async () => {
+    const calls = stubEnvelope({ name: 'take.mov', kind: 'video', size: 10 })
+    const view = mount({ path: '/w/proj/take.mov' })
+    fireEvent.error(await view.findByLabelText('take.mov'))
+    expect(view.getByRole('alert').textContent).toContain('IDEalize cannot play this file.')
+    expect(view.queryByLabelText('take.mov')).toBeNull()
+    // One way out, in the notice: the toolbar's copy of the button steps aside.
+    const buttons = view.getAllByRole('button', { name: 'Open in its own app' })
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0]!)
+    await waitFor(() => { expect(calls.find(call => call.url === '/idealize/bar/open')?.body).toEqual({ path: '/w/proj/take.mov' }) })
+    expect(await view.findByText('Opened in its default app')).toBeTruthy()
+  })
+
+  it('says so when sound cannot play and no other app opens it either', async () => {
+    stubEnvelope({ name: 'odd.ogg', kind: 'audio', size: 10 }, () => Promise.resolve(jsonResponse({ error: 'no application' }, 422)))
+    const view = mount({ path: '/w/proj/odd.ogg' })
+    fireEvent.error(await view.findByLabelText('odd.ogg'))
+    fireEvent.click(view.getByRole('button', { name: 'Open in its own app' }))
+    expect(await view.findByText('No other app could open this file.')).toBeTruthy()
+  })
+
+  it('reports an unreachable host the same way', async () => {
+    stubEnvelope({ name: 'brief.pdf', kind: 'pdf', size: 10 }, () => Promise.reject(new Error('offline')))
+    const view = mount({ path: '/w/proj/brief.pdf' })
+    fireEvent.click(await view.findByRole('button', { name: 'Open in its own app' }))
+    expect(await view.findByText('No other app could open this file.')).toBeTruthy()
+  })
+
+  it('shows a PDF in a frame, never an embed, with its own app one press away', async () => {
+    const calls = stubEnvelope({ name: 'brief.pdf', kind: 'pdf', size: 90_000_000 })
+    const view = mount({ path: '/w/proj/brief.pdf' })
+    const frame = await view.findByTitle('brief.pdf') as HTMLIFrameElement
+    expect(frame.tagName).toBe('IFRAME')
+    expect(frame.getAttribute('src')).toBe(raw('/w/proj/brief.pdf'))
+    // A sandboxed frame would stop Chromium's PDF viewer.
+    expect(frame.hasAttribute('sandbox')).toBe(false)
+    expect(view.container.querySelector('embed, object')).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: 'Open in its own app' }))
+    await waitFor(() => { expect(calls.some(call => call.url === '/idealize/bar/open')).toBe(true) })
+  })
+
+  it('shows an HTML page in a frame with everything switched off, and its source on request', async () => {
+    stubEnvelope({ name: 'index.html', kind: 'page', size: 21, text: '<h1>Hello there</h1>' })
+    const view = mount({ path: '/w/proj/index.html' })
+    const frame = await view.findByTitle('index.html') as HTMLIFrameElement
+    expect(frame.getAttribute('src')).toBe(raw('/w/proj/index.html'))
+    // An empty sandbox: no allow-scripts and no allow-same-origin.
+    expect(frame.getAttribute('sandbox')).toBe('')
+    expect(view.queryByRole('button', { name: 'Open in its own app' })).toBeNull()
+
+    const toggle = view.getByRole('button', { name: 'View source' })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(toggle)
+    expect(view.queryByTitle('index.html')).toBeNull()
+    await waitFor(() => { expect(view.container.textContent).toContain('Hello there') })
+    const back = view.getByRole('button', { name: 'View page' })
+    expect(back.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(back)
+    expect(view.getByTitle('index.html')).toBeTruthy()
+  })
+
+  it('edits a page from its source and comes back to the page', async () => {
+    const calls = stubEnvelope({ name: 'index.html', kind: 'page', size: 21, text: '<h1>Hello there</h1>' })
+    const view = mount({ path: '/w/proj/index.html' })
+    fireEvent.click(await view.findByRole('button', { name: 'Edit' }))
+    // The toggle steps aside while the editor is up.
+    expect(view.queryByRole('button', { name: 'View source' })).toBeNull()
+    const editor = view.getByRole('textbox', { name: 'Edit' }) as HTMLTextAreaElement
+    expect(editor.value).toBe('<h1>Hello there</h1>')
+    fireEvent.change(editor, { target: { value: '<h1>Hi</h1>' } })
+    fireEvent.click(view.getByRole('button', { name: 'Save' }))
+    await waitFor(() => { expect(calls.find(call => call.url === '/idealize/bar/write')?.body).toEqual({ path: '/w/proj/index.html', text: '<h1>Hi</h1>', expectedSize: 21 }) })
+    expect(await view.findByTitle('index.html')).toBeTruthy()
+  })
+
+  it('offers no Edit on a page whose source was cut short', async () => {
+    stubEnvelope({ name: 'big.html', kind: 'page', size: 900_000, text: '<p>', truncated: true })
+    const view = mount({ path: '/w/proj/big.html' })
+    await view.findByTitle('big.html')
+    expect(view.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(view.getByText('Large file — showing the first part')).toBeTruthy()
+  })
+
+  it('lays a CSV file out as a table, quoted fields and all, and shows its text on request', async () => {
+    stubEnvelope({ name: 'people.csv', kind: 'text', size: 60, text: 'name,note\r\n"Lovelace, Ada","first\nprogrammer"\r\nGrace,\r\n' })
+    const view = mount({ path: '/w/proj/people.csv' })
+    const table = await view.findByRole('table')
+    expect([...table.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['name', 'note'])
+    expect([...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent)))
+      .toEqual([['Lovelace, Ada', 'first\nprogrammer'], ['Grace', '']])
+    expect(view.queryByRole('status')).toBeNull()
+
+    fireEvent.click(view.getByRole('button', { name: 'View source' }))
+    expect(view.queryByRole('table')).toBeNull()
+    await waitFor(() => { expect(view.container.textContent).toContain('"Lovelace, Ada"') })
+    fireEvent.click(view.getByRole('button', { name: 'View table' }))
+    expect(view.getByRole('table')).toBeTruthy()
+    // A table is still text: it can be edited.
+    expect(view.getByRole('button', { name: 'Edit' })).toBeTruthy()
+  })
+
+  it('stops a long table at 1,000 rows and says so', async () => {
+    const text = Array.from({ length: 1200 }, (_, line) => `row ${String(line)},x`).join('\n')
+    stubEnvelope({ name: 'long.csv', kind: 'text', size: text.length, text })
+    const view = mount({ path: '/w/proj/long.csv' })
+    const table = await view.findByRole('table')
+    expect(table.querySelectorAll('tr')).toHaveLength(1000)
+    expect(view.getByRole('status').textContent).toBe('The table shows the first 1,000 rows.')
+  })
+
+  it('says a table was cut short when the file was too large to read whole', async () => {
+    stubEnvelope({ name: 'huge.csv', kind: 'text', size: 900_000, text: 'a,b\n1,2\n3,', truncated: true })
+    const view = mount({ path: '/w/proj/huge.csv' })
+    await view.findByRole('table')
+    expect(view.getByRole('status').textContent).toBe('This file is large, so the table shows only the first part.')
+    // One notice, not two: the table's own replaces the general one.
+    expect(view.queryByText('Large file — showing the first part')).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: 'View source' }))
+    expect(view.getByText('Large file — showing the first part')).toBeTruthy()
+  })
+
+  it('says an empty CSV file has no rows', async () => {
+    stubEnvelope({ name: 'empty.csv', kind: 'text', size: 0, text: '' })
+    const view = mount({ path: '/w/proj/empty.csv' })
+    expect(await view.findByText('This file has no rows.')).toBeTruthy()
+    expect(view.queryByRole('table')).toBeNull()
+  })
+
+  it('never draws the next file with the previous file\'s player', async () => {
+    stubEnvelope({ name: 'tune.mp3', kind: 'audio', size: 10 })
+    const view = mount({ path: '/w/proj/tune.mp3' })
+    const player = await view.findByLabelText('tune.mp3')
+    expect(player.getAttribute('src')).toContain('tune.mp3')
+    // The next file's answer never arrives, so the viewer stays between the two.
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)))
+    const props: Props = { path: '/w/proj/page.html', canReveal: true, onClose: vi.fn(), onAddToChat: vi.fn(() => true), t }
+    view.rerender(<FileViewer {...props} />)
+    expect(view.container.querySelector('audio')).toBeNull()
+    expect(view.container.querySelector('[src*="page.html"]')).toBeNull()
+  })
+
+  it('forgets a failed video and a source view when another file opens', async () => {
+    stubEnvelope({ name: 'clip.mp4', kind: 'video', size: 10 })
+    const view = mount({ path: '/w/proj/clip.mp4' })
+    fireEvent.error(await view.findByLabelText('clip.mp4'))
+    expect(view.getByRole('alert')).toBeTruthy()
+    const props: Props = { path: '/w/proj/other.mp4', canReveal: true, onClose: vi.fn(), onAddToChat: vi.fn(() => true), t }
+    view.rerender(<FileViewer {...props} />)
+    await waitFor(() => { expect(view.queryByRole('alert')).toBeNull() })
+    expect(await view.findByLabelText('clip.mp4')).toBeTruthy()
+  })
+})
+
 describe('FileViewer as the Notes scratchpad', () => {
   it('opens in the editor, saves as you type, and previews after the last write', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })

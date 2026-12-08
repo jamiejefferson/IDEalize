@@ -21,6 +21,7 @@ import {
   DESKTOP_DIRECTORY_VALIDATOR_PATH,
 } from '../src/directory-picker-contract.ts'
 import type { DesktopRuntime, DesktopShellSpec } from '../src/runtime.ts'
+import type { StayAwakeOptions } from '../src/stay-awake.ts'
 import { RENDERER_BOOT_REPORT_PATH, type RendererBootReport } from '../src/renderer-boot-contract.ts'
 
 const config: DesktopConfig = {
@@ -32,7 +33,23 @@ const config: DesktopConfig = {
   minHeight: 640,
 }
 
-afterEach(() => { vi.useRealTimers() })
+// The stay-awake decision has its own spec; here it is a recorder, so these
+// tests see what the plugin hands it and no poll runs under their fake timers.
+const stayAwake = vi.hoisted(() => ({
+  created: [] as { options: StayAwakeOptions; refresh: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }[],
+}))
+vi.mock('../src/stay-awake.ts', () => ({
+  createStayAwake: (options: StayAwakeOptions) => {
+    const handle = { options, refresh: vi.fn(), dispose: vi.fn() }
+    stayAwake.created.push(handle)
+    return handle
+  },
+}))
+
+afterEach(() => {
+  vi.useRealTimers()
+  stayAwake.created.length = 0
+})
 
 interface PluginHarness {
   ctx: Context
@@ -48,6 +65,11 @@ interface PluginHarness {
   confirmDiscardTerminals: ReturnType<typeof vi.fn<(count: number) => Promise<boolean>>>
   writeViewState: ReturnType<typeof vi.fn<(state: { sessionId: string }) => void>>
   setViewState(state: { sessionId: string } | undefined): void
+  setStayAwake: ReturnType<typeof vi.fn<(awake: boolean) => void>>
+  setDockBadge: ReturnType<typeof vi.fn<(count: number) => void>>
+  setPause(service: object | undefined): void
+  setDesktopSettings(section: Partial<DesktopSettings> | undefined): void
+  emit(event: string, ...args: unknown[]): void
   setLiveTerminals(count: number): void
   route(path: string): WebRoute | undefined
   notify(next: DesktopSettings, prev: DesktopSettings): Promise<void>
@@ -68,6 +90,11 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
   const confirmDiscardTerminals = vi.fn(async (_count: number) => true)
   let viewState: { sessionId: string } | undefined
   const writeViewState = vi.fn((state: { sessionId: string }) => { viewState = state })
+  const setStayAwake = vi.fn<(awake: boolean) => void>()
+  const setDockBadge = vi.fn<(count: number) => void>()
+  let pause: object | undefined
+  let desktopSettings: Partial<DesktopSettings> | undefined
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   let liveTerminals = 0
   const routes = new Map<string, WebRoute>()
   const settingsUpdated = new Set<(namespace: unknown, next: unknown) => void>()
@@ -106,12 +133,15 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
     readViewState: () => viewState,
     writeViewState,
     confirmDiscardTerminals,
+    setStayAwake,
+    setDockBadge,
     prepareToQuit: () => {},
   }
   const settings = {
     get: vi.fn((namespace: unknown) => {
       if (String(namespace) === 'ui-theme') return { preference: themePreference }
       if (String(namespace) === 'locale') return { preference: localePreference }
+      if (String(namespace) === 'dsh-desktop') return desktopSettings
       return undefined
     }),
     register: vi.fn(() => ({
@@ -138,6 +168,7 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
     logger: { warn: vi.fn(), error: vi.fn() },
     get: vi.fn((key: unknown) => {
       if (String(key) === 'desktopRuntime') return runtime
+      if (String(key) === 'idealizePause') return pause
       if (String(key) === 'desktopTerminals') {
         return {
           list: () => Array.from({ length: liveTerminals }, () => ({ exit: undefined })),
@@ -148,7 +179,13 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
     effect: vi.fn((register: () => unknown) => register()),
     on: vi.fn((event: string, listener: (namespace: unknown, next: unknown) => void) => {
       if (event === 'settings/updated') settingsUpdated.add(listener)
-      return () => { settingsUpdated.delete(listener) }
+      const heard = listeners.get(event) ?? new Set()
+      listeners.set(event, heard)
+      heard.add(listener as (...args: unknown[]) => void)
+      return () => {
+        settingsUpdated.delete(listener)
+        heard.delete(listener as (...args: unknown[]) => void)
+      }
     }),
   } as unknown as Context
   return {
@@ -165,6 +202,11 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
     confirmDiscardTerminals,
     writeViewState,
     setViewState: (state) => { viewState = state },
+    setStayAwake,
+    setDockBadge,
+    setPause: (service) => { pause = service },
+    setDesktopSettings: (section) => { desktopSettings = section },
+    emit: (event, ...args) => { for (const listener of [...listeners.get(event) ?? []]) listener(...args) },
     setLiveTerminals: (count) => { liveTerminals = count },
     route: path => routes.get(path),
     notify: async (next, prev) => { await watcher?.(next, prev) },
@@ -183,7 +225,8 @@ describe('desktop Host plugin', () => {
   it('defaults to compatibility mode and validates both schemas', () => {
     expect(Config({} as DesktopConfig)).toEqual(config)
     expect(Config({ mode: 'advanced' } as DesktopConfig)).toEqual({ ...config, mode: 'advanced' })
-    expect(DesktopSettingsSchema({} as DesktopSettings)).toEqual({ mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' })
+    expect(DesktopSettingsSchema({} as DesktopSettings)).toEqual({ mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true })
+    expect(DesktopSettingsSchema({ keepAwake: false } as DesktopSettings).keepAwake).toBe(false)
     // The pre-Askbar mini shell's stored value still validates; apply() runs it as compatibility.
     expect(DesktopSettingsSchema({ mode: 'mini' } as DesktopSettings).mode).toBe('mini')
     expect(Config({ mode: 'mini' } as DesktopConfig).mode).toBe('mini')
@@ -379,6 +422,41 @@ describe('desktop Host plugin', () => {
     expect(JSON.parse(body)).toEqual({ sessionId: 'session-7' })
   })
 
+  it('puts the count of chats needing the person on the Dock through a same-origin route', async () => {
+    const harness = createHarness('darwin')
+    apply(harness.ctx, config)
+    const route = harness.route('/_dsh/desktop/badge')
+    expect(route).toEqual(expect.objectContaining({ kind: 'exact', path: '/_dsh/desktop/badge' }))
+
+    const post = (count: unknown, origin = 'http://127.0.0.1:43120'): IncomingMessage => ({
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      async * [Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ count })) },
+    }) as unknown as IncomingMessage
+    const res = (): ServerResponse => ({ statusCode: 200, setHeader: vi.fn(), end: vi.fn() }) as unknown as ServerResponse
+
+    const accepted = res()
+    await route?.handler(post(3), accepted)
+    expect(accepted.statusCode).toBe(204)
+    expect(harness.setDockBadge).toHaveBeenCalledWith(3)
+
+    const foreign = res()
+    await route?.handler(post(9, 'http://127.0.0.1:9'), foreign)
+    expect(foreign.statusCode).toBe(403)
+    const negative = res()
+    await route?.handler(post(-2), negative)
+    expect(negative.statusCode).toBe(400)
+    expect(harness.setDockBadge).toHaveBeenCalledOnce()
+  })
+
+  it('offers no Dock badge route off the Mac', () => {
+    for (const platform of ['win32', 'linux'] as const) {
+      const harness = createHarness(platform)
+      apply(harness.ctx, config)
+      expect(harness.route('/_dsh/desktop/badge')).toBeUndefined()
+    }
+  })
+
   it('asks before a mode switch ends live terminals and reverts on decline', async () => {
     vi.useFakeTimers()
     const harness = createHarness()
@@ -387,8 +465,8 @@ describe('desktop Host plugin', () => {
     harness.confirmDiscardTerminals.mockResolvedValue(false)
 
     await harness.notify(
-      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     await vi.runAllTimersAsync()
 
@@ -405,8 +483,8 @@ describe('desktop Host plugin', () => {
     harness.confirmDiscardTerminals.mockResolvedValue(true)
 
     await harness.notify(
-      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     await vi.runAllTimersAsync()
 
@@ -421,8 +499,8 @@ describe('desktop Host plugin', () => {
     apply(harness.ctx, config)
 
     await harness.notify(
-      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     await vi.runAllTimersAsync()
 
@@ -436,15 +514,15 @@ describe('desktop Host plugin', () => {
     apply(harness.ctx, config)
 
     await harness.notify(
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     expect(harness.restart).not.toHaveBeenCalled()
 
     harness.restart.mockImplementation(() => new Promise<void>(() => {}))
     await harness.notify(
-      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'advanced', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     await vi.runAllTimersAsync()
     expect(harness.restart).toHaveBeenCalledOnce()
@@ -464,8 +542,8 @@ describe('desktop Host plugin', () => {
 
     // The settings watcher sees the same stored value again: no restart.
     await harness.notify(
-      { mode: 'mini', port: 0, logLevel: 'info', askbarSide: 'left' },
-      { mode: 'mini', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'mini', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+      { mode: 'mini', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     await vi.runAllTimersAsync()
     expect(harness.restart).not.toHaveBeenCalled()
@@ -480,6 +558,70 @@ describe('desktop Host plugin', () => {
       .map(([, listener]) => listener as (namespace: unknown, next: unknown) => void)
     for (const listener of settingsUpdated) listener(settingsNamespace('dsh-desktop'), { askbarSide: 'right' })
     expect(harness.runtime.refreshAskbar).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the computer awake by the count of agents working or saving their notes', async () => {
+    const harness = createHarness()
+    apply(harness.ctx, config)
+    expect(stayAwake.created).toHaveLength(1)
+    const options = stayAwake.created[0]!.options
+
+    // No pause service in this composition: nobody is counted as working.
+    await expect(options.working()).resolves.toBe(0)
+    harness.setPause({ snapshot: async () => ({ phase: 'running', working: 2, saving: 0 }) })
+    await expect(options.working()).resolves.toBe(2)
+    harness.setPause({ snapshot: async () => ({ phase: 'saving', working: 0, saving: 3 }) })
+    await expect(options.working()).resolves.toBe(3)
+
+    options.setAwake(true)
+    options.setAwake(false)
+    expect(harness.setStayAwake.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('reads the working count again when an agent or a terminal starts or stops', () => {
+    const harness = createHarness()
+    apply(harness.ctx, config)
+    const { refresh } = stayAwake.created[0]!
+
+    harness.emit('agent/status', { status: 'running' })
+    harness.emit('idealize/terminal-activity', { id: 'terminal-1', working: false })
+
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies the stay-awake setting at once, without a restart', async () => {
+    vi.useFakeTimers()
+    const harness = createHarness()
+    apply(harness.ctx, config)
+    const { options, refresh } = stayAwake.created[0]!
+    expect(options.enabled()).toBe(true)
+
+    harness.emit('settings/updated', settingsNamespace('dsh-desktop'), { mode: 'compatibility', port: 0, keepAwake: false })
+    expect(options.enabled()).toBe(false)
+    expect(refresh).toHaveBeenCalledOnce()
+
+    harness.emit('settings/updated', settingsNamespace('locale'), { preference: 'en' })
+    expect(refresh).toHaveBeenCalledOnce()
+
+    await harness.notify(
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: false },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
+    )
+    await vi.runAllTimersAsync()
+    expect(harness.restart).not.toHaveBeenCalled()
+  })
+
+  it('starts with the stored stay-awake choice and releases the hold when the Host stops', () => {
+    const harness = createHarness()
+    harness.setDesktopSettings({ keepAwake: false })
+    apply(harness.ctx, config)
+    const { options, dispose } = stayAwake.created[0]!
+    expect(options.enabled()).toBe(false)
+
+    const effect = vi.mocked(harness.ctx.effect)
+    const index = effect.mock.calls.findIndex(([, label]) => label === 'dsh-plugin-desktop: stay awake while agents work')
+    ;(effect.mock.results[index]?.value as () => void)()
+    expect(dispose).toHaveBeenCalledOnce()
   })
 
   it('reads and persists the remembered Askbar position through the desktop settings', async () => {
@@ -507,15 +649,15 @@ describe('desktop Host plugin', () => {
     apply(harness.ctx, config)
 
     await harness.notify(
-      { mode: 'compatibility', port: 0, logLevel: 'debug', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left' },
+      { mode: 'compatibility', port: 0, logLevel: 'debug', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'info', askbarSide: 'left', keepAwake: true },
     )
     expect(harness.restart).not.toHaveBeenCalled()
 
     harness.restart.mockImplementation(() => new Promise<void>(() => {}))
     await harness.notify(
-      { mode: 'compatibility', port: 43_189, logLevel: 'debug', askbarSide: 'left' },
-      { mode: 'compatibility', port: 0, logLevel: 'debug', askbarSide: 'left' },
+      { mode: 'compatibility', port: 43_189, logLevel: 'debug', askbarSide: 'left', keepAwake: true },
+      { mode: 'compatibility', port: 0, logLevel: 'debug', askbarSide: 'left', keepAwake: true },
     )
     await vi.runAllTimersAsync()
     expect(harness.restart).toHaveBeenCalledOnce()

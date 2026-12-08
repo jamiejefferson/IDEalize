@@ -46,10 +46,12 @@ Each kind has a toggle in the settings section, all on by default:
 |---|---|
 | `forwardStudioReplies` | Studio coordinator posts: `message` events on the Studio timeline not authored by the person and not addressed to another participant |
 | `forwardTaskEndings` | One line per `task-update` whose subtype is in the Studio's `ENDING_WORDS`, on project timelines. The Studio already posts endings on its own timeline as messages, which arrive as coordinator posts. |
-| `forwardAttention` | The bridge feed's `attention` events (the Studio alerts `@idealize/notify` raises) and `agent-error` events |
+| `forwardAttention` | The bridge feed's `attention` events (the Studio alerts `@idealize/notify` raises), `agent-error` events and `agent-waiting` events (a Terminal chat's agent stopped on a permission prompt or a question; the line names the chat and says the answer is given in its terminal) |
 | `forwardApprovals` | Approvals and questions, described above |
 
 The bridge's `agent-finished` is not sent, because it fires each time an agent goes idle, which is every turn.
+
+A project whose notifications the person muted sends nothing: a bridge event carrying `muted: true` is dropped, and a task ending is dropped when the bridge's `mutes({project})` says its folder is muted.
 
 While the Studio coordinator works on a note from the phone, the chat shows "typing…" (JJ, 15 Sep 2026): a note that reaches the coordinator starts a repeated `sendChatAction`, every 4 seconds since Telegram clears one after about five, and it stops when the coordinator's reply is forwarded, when the bridge reports the coordinator's turn finished or failed, or after 120 seconds if neither arrives. Nothing shows for a note that reached nobody.
 

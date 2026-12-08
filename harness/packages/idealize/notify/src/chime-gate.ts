@@ -1,6 +1,7 @@
 /**
  * The done-chime gate, ported from V0's `chimeSeeded` rule: the chime fires
- * on the working→attention transition (the bridge's `agent-finished` event)
+ * on the working→attention transition (the bridge's `agent-finished` event,
+ * and `agent-waiting` when a terminal agent stops for the person)
  * and never for work that already finished before this page attached —
  * restoring the app, or reloading the tab while the host kept running, must
  * stay silent. Pure state over bridge event sequence numbers.
@@ -24,13 +25,16 @@ export interface ChimeGate {
   readonly seeded: boolean
   /**
    * Consider one event; true when it is a fresh working→attention transition
-   * the chime should answer. Before seeding nothing fires.
+   * or a fresh wait the chime should answer. Before seeding nothing fires.
    */
   consider(event: GateEvent): boolean
 }
 
 /** The bridge event kind that marks an agent's working→attention transition. */
 export const ATTENTION_KIND = 'agent-finished'
+
+/** The bridge event kind that marks a terminal agent stopping on a permission prompt or a question. */
+export const WAITING_KIND = 'agent-waiting'
 
 /**
  * Create a gate; it fires nothing until `seed()` is called.
@@ -50,7 +54,7 @@ export function createChimeGate(): ChimeGate {
       if (seedSeq === undefined) return false
       if (event.seq <= lastSeq) return false
       lastSeq = event.seq
-      return event.kind === ATTENTION_KIND
+      return event.kind === ATTENTION_KIND || event.kind === WAITING_KIND
     },
   }
 }

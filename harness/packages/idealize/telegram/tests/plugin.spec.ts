@@ -192,6 +192,7 @@ async function mount(options: MountOptions = {}) {
           bridgeListener = listener
           return () => { bridgeListener = undefined }
         },
+        mutes: (subject: { project?: string }) => subject.project === '/work/muted',
       },
     } as never)
   }
@@ -434,5 +435,21 @@ describe('a full composition', () => {
     run.bridge({ seq: 2, at: '', kind: 'attention', title: 'Ada is blocked', body: '' })
     await settle()
     expect(telegram.sent.map(sent => sent.text)).toEqual(['Ada needs your input'])
+  })
+
+  it('sends a task ending for every project but one the bridge says is muted', async () => {
+    const telegram = stubTelegram()
+    const ending = { id: 'e1', seq: 1, at: '', visibility: 'studio', author: 's-ada', kind: 'task-update', subtype: 'done' }
+    const run = await mount({ credentials: { token: TOKEN }, settings: { chatId: '42' }, bridge: true, studio: {} })
+    run.ctx.emit('idealize/studio-event', { ...ending, project: '/work/muted' } as never)
+    run.ctx.emit('idealize/studio-event', { ...ending, project: '/work/site' } as never)
+    await until(() => telegram.sent.length > 0)
+    await settle()
+    expect(telegram.sent.map(sent => sent.text)).toEqual(['Finished (site)'])
+    // With no bridge composed nothing is muted.
+    const bare = await mount({ credentials: { token: TOKEN }, settings: { chatId: '42' }, studio: {} })
+    bare.ctx.emit('idealize/studio-event', { ...ending, project: '/work/muted' } as never)
+    await until(() => telegram.sent.length > 1)
+    expect(telegram.sent.at(-1)?.text).toBe('Finished (muted)')
   })
 })

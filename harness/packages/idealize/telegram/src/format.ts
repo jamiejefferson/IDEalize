@@ -237,3 +237,13 @@ export function errorText(name: string | undefined, detail: string): string {
   const head = `${name ?? 'An agent'} hit an error.`
   return detail === '' ? head : `${head}\n${detail}`
 }
+
+/**
+ * A Terminal chat's agent stopped on a permission prompt or a question. The
+ * prompt lives in the chat's terminal, so the line says where to answer it.
+ * @param name - the chat, when the roster knows it.
+ * @returns the message text.
+ */
+export function waitingText(name: string | undefined): string {
+  return `${name ?? 'A chat'} is waiting for you. Its agent needs your permission or an answer, which you give in its terminal in IDEalize.`
+}

@@ -16,6 +16,7 @@ import {
   currentProjectDocs, currentProjectRoots, DEFAULT_FILE_SORT, FILES_POLL_MS, FilesPanel, isValidEntryName, opensInApp, projectDocsRoots,
   readFileSort, revealAncestors, sortEntries, viewOf,
 } from '../src/client/FilesPanel.tsx'
+import { viewsInBar } from '../src/client/chat-viewer.ts'
 // Type-only: the locale-namespace merge the props type reads.
 import type {} from '../src/client/index.ts'
 
@@ -576,13 +577,25 @@ describe('viewOf, opensInApp and the documentation roots', () => {
     expect(viewOf('skills', 'docs')).toBe('skills')
   })
 
-  it('keeps Markdown and images in the viewer and nothing else', () => {
+  it('keeps what the viewer renders in the viewer and nothing else', () => {
     for (const name of ['notes.md', '/w/proj/README.MD', 'a.markdown', 'shot.png', 'photo.JPEG', 'mark.svg', 'anim.gif']) {
       expect(opensInApp(name), name).toBe(true)
     }
-    for (const name of ['brief.pdf', 'deck.pptx', 'sheet.xlsx', 'index.ts', 'data.json', 'LICENSE', '.gitignore', '/w/my.md/file', 'clip.mp4']) {
-      expect(opensInApp(name), name).toBe(false)
+    // Video, sound, PDFs, HTML pages and CSV tables open in the viewer too.
+    for (const name of [
+      'clip.mp4', 'take.MOV', 'loop.webm', 'cut.m4v', 'song.mp3', 'take.wav', 'voice.m4a', 'tone.aac', 'bed.ogg', 'master.flac',
+      'brief.pdf', '/w/proj/index.html', 'old.HTM', 'sales.csv',
+    ]) {
+      expect(opensInApp(name), name).toBe(true)
+      expect(viewsInBar(name), name).toBe(true)
     }
+    for (const name of ['deck.pptx', 'sheet.xlsx', 'index.ts', 'data.json', 'LICENSE', '.gitignore', '/w/my.md/file', 'film.mkv', 'html']) {
+      expect(opensInApp(name), name).toBe(false)
+      expect(viewsInBar(name), name).toBe(false)
+    }
+    // A chat still opens Markdown in the viewer, and leaves an image to its own application.
+    expect(viewsInBar('~/vault/Plan.md')).toBe(true)
+    expect(viewsInBar('shot.png')).toBe(false)
   })
 
   it('narrows the documentation folders to the current project and names several by project', () => {
@@ -685,38 +698,46 @@ describe("a project's documentation folder", () => {
 describe('opening a file', () => {
   const listing = (path: string): Response => jsonResponse({
     path,
-    entries: [{ name: 'brief.pdf', kind: 'file' }, { name: 'notes.md', kind: 'file' }, { name: 'shot.png', kind: 'file' }],
+    entries: [
+      { name: 'brief.docx', kind: 'file' }, { name: 'notes.md', kind: 'file' }, { name: 'shot.png', kind: 'file' },
+      { name: 'clip.mp4', kind: 'file' }, { name: 'deck.pdf', kind: 'file' }, { name: 'index.html', kind: 'file' }, { name: 'sales.csv', kind: 'file' },
+    ],
   })
 
-  it('keeps Markdown and images in the viewer and hands the rest to the default application', async () => {
+  it('keeps what the viewer renders in the viewer and hands the rest to the default application', async () => {
     const { view, props } = mount({ canOpenExternal: true }, { listing })
     fireEvent.click(await view.findByText('notes.md'))
     fireEvent.click(view.getByText('shot.png'))
     expect(props.onOpenFile).toHaveBeenCalledTimes(2)
+    // A video, a PDF, a page and a table open in the viewer, where each used to leave for another application.
+    for (const name of ['clip.mp4', 'deck.pdf', 'index.html', 'sales.csv']) {
+      fireEvent.click(view.getByText(name))
+      expect(props.onOpenFile).toHaveBeenLastCalledWith(`/w/proj/${name}`)
+    }
     expect(fetchCalls.some(call => call.url === '/idealize/bar/open')).toBe(false)
 
-    fireEvent.click(view.getByText('brief.pdf'))
+    fireEvent.click(view.getByText('brief.docx'))
     expect(await view.findByText('Opened in its default app')).toBeTruthy()
-    expect(fetchCalls.find(call => call.url === '/idealize/bar/open')?.body).toEqual({ path: '/w/proj/brief.pdf' })
-    expect(props.onOpenFile).toHaveBeenCalledTimes(2)
+    expect(fetchCalls.find(call => call.url === '/idealize/bar/open')?.body).toEqual({ path: '/w/proj/brief.docx' })
+    expect(props.onOpenFile).toHaveBeenCalledTimes(6)
   })
 
   it('opens every file in the viewer where the host has no default-application launch', async () => {
     const { view, props } = mount({ canOpenExternal: false }, { listing })
-    fireEvent.click(await view.findByText('brief.pdf'))
-    expect(props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.pdf')
+    fireEvent.click(await view.findByText('brief.docx'))
+    expect(props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.docx')
     expect(fetchCalls.some(call => call.url === '/idealize/bar/open')).toBe(false)
   })
 
   it('falls back to the viewer when the host refuses the file or cannot be reached', async () => {
     const refused = mount({ canOpenExternal: true }, { listing, open: () => jsonResponse({ error: 'no application opens this file' }, 422) })
-    fireEvent.click(await refused.view.findByText('brief.pdf'))
-    await waitFor(() => { expect(refused.props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.pdf') })
+    fireEvent.click(await refused.view.findByText('brief.docx'))
+    await waitFor(() => { expect(refused.props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.docx') })
     cleanup()
 
     const unreachable = mount({ canOpenExternal: true }, { listing, open: () => Promise.reject(new Error('offline')) })
-    fireEvent.click(await unreachable.view.findByText('brief.pdf'))
-    await waitFor(() => { expect(unreachable.props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.pdf') })
+    fireEvent.click(await unreachable.view.findByText('brief.docx'))
+    await waitFor(() => { expect(unreachable.props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.docx') })
   })
 
   it('offers Open in IDEalize on the menu of a file that would leave', async () => {
@@ -724,9 +745,9 @@ describe('opening a file', () => {
     fireEvent.contextMenu(await view.findByText('notes.md'))
     expect(view.queryByRole('menuitem', { name: 'Open in IDEalize' })).toBeNull()
     fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.contextMenu(view.getByText('brief.pdf'))
+    fireEvent.contextMenu(view.getByText('brief.docx'))
     fireEvent.click(view.getByRole('menuitem', { name: 'Open in IDEalize' }))
-    expect(props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.pdf')
+    expect(props.onOpenFile).toHaveBeenCalledWith('/w/proj/brief.docx')
     expect(fetchCalls.some(call => call.url === '/idealize/bar/open')).toBe(false)
   })
 })

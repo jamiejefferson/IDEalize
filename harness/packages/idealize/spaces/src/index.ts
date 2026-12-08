@@ -353,10 +353,22 @@ export function apply(ctx: Context): void {
     const looks = new ProjectLooks(join(resolveDshHome(), 'idealize'), {
       list: () => {
         const registry = (lookCtx as unknown as { get(name: string): unknown }).get('workspaceRegistry') as {
-          list(): readonly { id: string; path: string }[]
+          list(): readonly { id: string; path: string; sessionIds: readonly string[] }[]
         } | undefined
-        return registry?.list().map(w => ({ id: w.id, path: w.path })) ?? []
+        // The chat list is read only when asked for: the registry validates every chat's header to build it.
+        return registry?.list().map(w => ({ id: w.id, path: w.path, get sessionIds() { return w.sessionIds } })) ?? []
       },
+    })
+    // Muting is read as the bridge records each event, so the records are
+    // loaded before the first one; a failed read means nothing is muted.
+    void looks.load()
+    // The bridge is not a declared dependency: with it composed, every event
+    // of a muted project's chats is marked, and the surfaces stay quiet.
+    ;(lookCtx as unknown as { inject(deps: string[], callback: (scoped: Context) => void): void }).inject(['idealizeBridge'], (bridgeCtx) => {
+      const bridge = (bridgeCtx as unknown as { get(name: string): unknown }).get('idealizeBridge') as {
+        buffer: { muteWhen(test: (subject: { sessionId?: string; project?: string }) => boolean): () => void }
+      }
+      bridgeCtx.effect(() => bridge.buffer.muteWhen(subject => looks.mutes(subject)), 'idealize-spaces: muted projects on the bridge')
     })
     lookCtx.effect(
       () => lookCtx.webServer.register({

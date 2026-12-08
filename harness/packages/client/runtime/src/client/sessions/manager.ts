@@ -128,6 +128,12 @@ export class SessionManager {
    * would otherwise clear the row's working mark and raise a false finished one.
    */
   private readonly terminalWorking = new Set<SessionId>()
+  /**
+   * IDEalize fork: chats whose terminal agent has stopped for the person, on
+   * a permission prompt or a question (`host/session-working` with `waiting`).
+   * The list reports each as a pending `question`, so its row shows the bell.
+   */
+  private readonly terminalWaiting = new Set<SessionId>()
   /** Last-observed running bits per session; the true→false edge here arms {@link completedNotifications}. */
   private readonly prevRunning = new Map<SessionId, boolean>()
   /** Per-session projection value stores, retained independently of instance arrival (the
@@ -887,6 +893,8 @@ export class SessionManager {
         // blank bit stay as they are.
         if (frame.working) this.terminalWorking.add(frame.sessionId)
         else this.terminalWorking.delete(frame.sessionId)
+        if (frame.waiting === true) this.terminalWaiting.add(frame.sessionId)
+        else this.terminalWaiting.delete(frame.sessionId)
         this.recordMutation({ kind: 'working', sessionId: frame.sessionId, running: frame.working })
         return
       }
@@ -911,6 +919,11 @@ export class SessionManager {
   handleDisconnected(): void {
     // A terminal's finish may be lost with the connection; the next list pull is the truth.
     this.terminalWorking.clear()
+    // The host says again which terminal agents wait when the next stream opens.
+    if (this.terminalWaiting.size > 0) {
+      this.terminalWaiting.clear()
+      this.notifier.markDirty()
+    }
     if (this.pendingInteractions.size > 0) {
       this.pendingInteractions.clear()
       this.notifier.markDirty()
@@ -1063,6 +1076,10 @@ export class SessionManager {
       // answer order so the sidebar names the interaction the user can act on.
       const status = statuses.find(candidate => candidate !== 'approval') ?? statuses[0]
       if (status !== undefined) pendingInteractions.set(sessionId, status)
+    }
+    // A waiting terminal agent reads as a question; the chat's own pending interaction, if any, keeps its name.
+    for (const sessionId of this.terminalWaiting) {
+      if (!pendingInteractions.has(sessionId)) pendingInteractions.set(sessionId, 'question')
     }
     const fresh = flattenLineage(merged, pendingInteractions, this.completedNotifications)
     const items = fresh.map((entry) => {

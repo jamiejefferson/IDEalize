@@ -251,6 +251,71 @@
   border-radius: 8px;
 }
 
+/* A film fits the pane the way an image does; its own controls sit on it. */
+.video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+}
+
+.audio {
+  width: min(100%, 420px);
+}
+
+/* A PDF or an HTML page fills the document body edge to edge. */
+.frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--dsw-alias-bg-layer-1, #fff);
+}
+
+/* The sentence over the button when a film or a recording will not play. */
+.mediaFailed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.tableStage {
+  min-height: 100%;
+}
+
+.tableNotice {
+  padding: 4px 10px;
+  font-size: var(--idealize-type-small, 11.5px);
+  color: var(--dsw-alias-label-secondary, #66696d);
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+}
+
+/* A CSV file as a table: the heading row stays in sight while the rows scroll. */
+.table {
+  border-collapse: collapse;
+  font-size: var(--idealize-type-body, 12.5px);
+  color: var(--dsw-alias-label-primary, #24292f);
+}
+
+.table :is(th, td) {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+  border-inline-end: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  font-weight: 600;
+  box-shadow: inset 0 -1px 0 var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+}
+
 .revealError {
   padding: 4px 10px;
   font-size: var(--idealize-type-small, 11.5px);

@@ -54,7 +54,7 @@ describe.skipIf(!built)('the idealize CLI', () => {
     expect((await cli(['people', 'send', 'Zed'])).stderr).toContain('usage: idealize people | idealize people send <name> <text>')
     expect((await cli(['task', 'ship it'])).stderr).toContain('usage: idealize task <goal> --to <session>')
     expect((await cli(['rung', 'askbar'])).stderr).toContain(Wire.rungs.join('|'))
-    expect((await cli(['turn', 'done'])).stderr).toContain('turn needs one of open|start|stop|close')
+    expect((await cli(['turn', 'done'])).stderr).toContain('turn needs one of open|start|stop|close|wait')
   })
 
   it('reports a turn as the chat whose shell it runs in, and prints nothing', async () => {

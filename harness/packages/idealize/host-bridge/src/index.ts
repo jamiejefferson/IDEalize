@@ -48,7 +48,7 @@ function speaksForItself(agent: Agent): boolean {
 import type { BridgeEvent } from './buffer.ts'
 
 export { BridgeBuffer } from './buffer.ts'
-export type { BridgeEvent, BridgeEventKind } from './buffer.ts'
+export type { BridgeEvent, BridgeEventKind, MuteSubject } from './buffer.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
