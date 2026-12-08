@@ -10,7 +10,8 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  chatRoutesFor, gatewayAddress, gatewayDecisionsUrl, GATEWAY_STATE_FILE, installGateway, mediaRowsFor, readMe, statusOf,
+  chatRoutesFor, currentGatewayAddress, gatewayAddress, gatewayDecisionsUrl, GATEWAY_STATE_FILE,
+  installGateway, mediaRowsFor, readMe, statusOf,
 } from '../src/gateway.ts'
 import type { GatewayMe } from '../src/gateway.ts'
 
@@ -44,6 +45,16 @@ describe('the gateway address', () => {
 })
 
 describe('reading the gateway', () => {
+  it('reads a retired KeyBus address as Equip\'s, and leaves every other address alone', () => {
+    expect(currentGatewayAddress('https://keybus.projject.ai')).toBe('https://equip.projject.ai')
+    expect(currentGatewayAddress('https://KeyBus-eqtr.fly.dev/')).toBe('https://equip.projject.ai')
+    expect(currentGatewayAddress('https://equip.projject.ai')).toBe('https://equip.projject.ai')
+    expect(currentGatewayAddress('https://gateway.test')).toBe('https://gateway.test')
+    expect(currentGatewayAddress('https://keybus.projject.ai/other')).toBe('https://keybus.projject.ai/other')
+    // A typed or linked address goes the same way.
+    expect(gatewayAddress('https://KEYBUS.projject.ai/')).toEqual({ address: 'https://equip.projject.ai' })
+  })
+
   it('sends the key as a bearer token and returns the answer', async () => {
     const fetchImpl = vi.fn(() => Promise.resolve(json(200, ME)))
     expect(await readMe(ADDRESS, 'kb-x', fetchImpl as never)).toEqual({ ok: true, me: ME })
@@ -188,6 +199,20 @@ describe('the gateway in the app', () => {
     expect(await app.face.decisions()).toEqual({ url: `${ADDRESS}/openrouter/alpha/decisions`, key: 'kb-secret' })
     const saved = await readFile(join(app.home, GATEWAY_STATE_FILE), 'utf8')
     expect(saved).not.toContain('kb-secret')
+  })
+
+  it('moves a stored KeyBus address to Equip\'s and saves it, with an eq- key', async () => {
+    const app = await mount(() => json(200, ME), { GATEWAY_URL: 'https://keybus-eqtr.fly.dev/', GATEWAY_API_KEY: 'eq-secret' })
+    expect(app.credentials.get('GATEWAY_URL')).toBe('https://equip.projject.ai')
+    expect(app.credentials.get('GATEWAY_API_KEY')).toBe('eq-secret')
+    const res = await app.call('POST', { address: 'https://keybus.projject.ai', key: 'eq-secret' })
+    expect(res.status).toBe(200)
+    expect(app.credentials.get('GATEWAY_URL')).toBe('https://equip.projject.ai')
+  })
+
+  it('leaves a stored address that is not KeyBus\'s as it is', async () => {
+    const app = await mount(() => json(200, ME), { GATEWAY_URL: ADDRESS, GATEWAY_API_KEY: 'kb-secret' })
+    expect(app.credentials.get('GATEWAY_URL')).toBe(ADDRESS)
   })
 
   it('stores nothing when the gateway refuses the key, and shows its words', async () => {

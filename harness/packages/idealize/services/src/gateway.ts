@@ -46,6 +46,23 @@ export const GATEWAY_REFRESH_MS = 30 * 60_000
 
 const LLM_NS = settingsNamespace('llm-pi-ai')
 
+/** Equip's address. Equip was called KeyBus until 8 Dec 2026. */
+export const EQUIP_ADDRESS = 'https://equip.projject.ai'
+
+/** KeyBus's two addresses. The first no longer resolves and the second goes when the new Equip deploys. */
+const RETIRED_ADDRESSES = new Set(['https://keybus.projject.ai', 'https://keybus-eqtr.fly.dev'])
+
+/**
+ * The address to use for a stored or typed gateway address: one of KeyBus's
+ * retired addresses (any case, with or without a trailing slash) reads as
+ * Equip's, and every other address stays as it is.
+ * @param address - the stored or typed address.
+ * @returns the address the app should call.
+ */
+export function currentGatewayAddress(address: string): string {
+  return RETIRED_ADDRESSES.has(address.trim().toLowerCase().replace(/\/+$/u, '')) ? EQUIP_ADDRESS : address
+}
+
 /** One service the gateway lists. */
 export interface GatewayService {
   id: string
@@ -99,7 +116,7 @@ export function gatewayAddress(raw: string): { address: string } | { error: stri
     return { error: 'The gateway address must start with https.' }
   }
   if (url.search !== '' || url.hash !== '') return { error: 'The gateway address takes no query or fragment.' }
-  return { address: `${url.origin}${url.pathname}`.replace(/\/+$/u, '') }
+  return { address: currentGatewayAddress(`${url.origin}${url.pathname}`.replace(/\/+$/u, '')) }
 }
 
 /** What reading the gateway came back with. */
@@ -268,6 +285,15 @@ export function installGateway(ctx: Context, options: GatewayOptions): GatewayFa
     return value === undefined || value.trim() === '' ? undefined : value.trim()
   }
 
+  /** The stored gateway address. A retired KeyBus address is read as Equip's and saved that way. */
+  const resolveAddress = async (): Promise<string | undefined> => {
+    const stored = await resolve(GATEWAY_URL_ENV)
+    if (stored === undefined) return undefined
+    const current = currentGatewayAddress(stored)
+    if (current !== stored) await ctx.credentials.set(credentialRef(GATEWAY_URL_ENV), current).catch(() => undefined)
+    return current
+  }
+
   /** Make the app's routes match one answer, or remove them all with none. */
   const apply = async (answer: GatewayMe | undefined): Promise<void> => {
     const chat = address === undefined || answer === undefined ? {} : chatRoutesFor(address, answer)
@@ -297,7 +323,7 @@ export function installGateway(ctx: Context, options: GatewayOptions): GatewayFa
 
   /** Read the gateway again and follow its answer. A gateway that does not answer keeps the last good routes. */
   const refresh = async (): Promise<MeReading | undefined> => {
-    address = await resolve(GATEWAY_URL_ENV)
+    address = await resolveAddress()
     const key = await resolve(GATEWAY_KEY_ENV)
     if (address === undefined || key === undefined) {
       me = undefined
@@ -325,7 +351,7 @@ export function installGateway(ctx: Context, options: GatewayOptions): GatewayFa
   }
 
   const restore = async (): Promise<void> => {
-    address = await resolve(GATEWAY_URL_ENV)
+    address = await resolveAddress()
     if (address === undefined || await resolve(GATEWAY_KEY_ENV) === undefined) return
     const saved = await readFile(stateFile, 'utf8').then(text => JSON.parse(text) as { address?: string; me?: GatewayMe; checkedAt?: string }, () => undefined)
     if (saved?.address !== address || saved.me === undefined) return

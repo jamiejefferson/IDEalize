@@ -121,6 +121,8 @@ try {
       host.provide('webRuntime', {})
       host.provide('appExit', () => {})
       host.provide('settings', {
+        // Stay awake reads the stored desktop settings as the plugin applies; nothing is stored here.
+        get() { return undefined },
         register() {
           return {
             get: () => ({ mode: 'compatibility' }),
