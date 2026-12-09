@@ -481,12 +481,25 @@ describe('currentProjectRoots', () => {
 })
 
 describe('the two rows of tabs', () => {
+  it('opens Cloud Sync in place of the folder tree, and brings the tree back from any other tab', async () => {
+    const { view } = mount()
+    const cloud = await view.findByRole('tab', { name: 'Cloud Sync' })
+    fireEvent.click(cloud)
+    expect(cloud.getAttribute('aria-selected')).toBe('true')
+    expect(view.getByRole('tab', { name: 'This project' }).getAttribute('aria-selected')).toBe('false')
+    expect(view.queryByRole('tab', { name: 'Project files' })).toBeNull()
+    expect(view.container.querySelector('[data-cloud-sync]')).not.toBeNull()
+    fireEvent.click(view.getByRole('tab', { name: 'Skills' }))
+    expect(view.container.querySelector('[data-cloud-sync]')).toBeNull()
+    expect(cloud.isConnected ? view.getByRole('tab', { name: 'Cloud Sync' }).getAttribute('aria-selected') : 'false').toBe('false')
+  })
+
   it('opens on the project with its contents listed, and lists each view on entry', async () => {
     const { view } = mount()
     const tabs = await view.findAllByRole('tab')
-    expect(tabs.map(tab => tab.textContent)).toEqual(['This project', 'All projects', 'Skills', 'Project files', 'Documentation'])
+    expect(tabs.map(tab => tab.textContent)).toEqual(['This project', 'All projects', 'Skills', 'Cloud Sync', 'Project files', 'Documentation'])
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
-    expect(tabs[3]!.getAttribute('aria-selected')).toBe('true')
+    expect(tabs[4]!.getAttribute('aria-selected')).toBe('true')
     // The selected folder's contents show with no click; the toolbar names the
     // folder, so no root row repeats it.
     await view.findByText('notes.md')
@@ -499,7 +512,7 @@ describe('the two rows of tabs', () => {
       expect(fetchCalls.some(call => call.url === `/idealize/bar/files?path=${encodeURIComponent('/w')}`)).toBe(true)
     })
     expect(view.queryByRole('button', { name: /Projects/ })).toBeNull()
-    expect(view.getAllByRole('tab').slice(3).map(tab => tab.textContent)).toEqual(['All project files', 'All documentation'])
+    expect(view.getAllByRole('tab').slice(4).map(tab => tab.textContent)).toEqual(['All project files', 'All documentation'])
 
     fireEvent.click(view.getByRole('tab', { name: 'All documentation' }))
     await waitFor(() => {
@@ -516,7 +529,7 @@ describe('the two rows of tabs', () => {
 
     // The skills folder has one view, so the second row goes.
     fireEvent.click(tabs[2]!)
-    expect(view.getAllByRole('tab')).toHaveLength(3)
+    expect(view.getAllByRole('tab')).toHaveLength(4)
   })
 
   it('shows only the current project on the project tab', async () => {
@@ -759,7 +772,7 @@ describe('a dead alias (FIL-07 / AC-27)', () => {
     const { view } = mount({ pickDirectory }, { aliases: () => jsonResponse(served) })
 
     const tabs = await view.findAllByRole('tab')
-    expect(tabs).toHaveLength(5)
+    expect(tabs).toHaveLength(6)
     // The dot rides the scope that holds the dead folder.
     expect(view.getByRole('tab', { name: /^All projects/ }).querySelector('[role="img"]')).not.toBeNull()
     await openAllDocumentation(view)

@@ -26,7 +26,7 @@ const noWindow = () => Promise.resolve(undefined)
 
 describe('which failures the router steps in for', () => {
   it('answers a model that cannot serve the account, and leaves a dropped connection alone', () => {
-    for (const code of ['MISSING_CREDENTIAL', 'NO_ADAPTER', 'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'RATE_LIMIT', 'SERVER']) expect(canStepIn(code)).toBe(true)
+    for (const code of ['MISSING_CREDENTIAL', 'NO_ADAPTER', 'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'RATE_LIMIT', 'SERVER', 'MODEL_UNAVAILABLE']) expect(canStepIn(code)).toBe(true)
     for (const code of ['TRANSPORT', 'TIMEOUT', 'ABORTED', 'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED', 'PI_AI_ERROR']) expect(canStepIn(code)).toBe(false)
   })
 })
@@ -376,6 +376,23 @@ describe('the router in a failing turn', () => {
     expect(await chat.fail('PI_AI_ERROR')).toEqual({ kind: 'retry' })
     const refused = JSON.parse(await readFile(join(home, 'router-refused.json'), 'utf8')) as Record<string, number>
     expect(Object.keys(refused)).toEqual([`${first.provider}/${first.model}`])
+  })
+
+  // 9 Dec 2026: a ChatGPT sign-in lists Codex models OpenAI no longer serves to ChatGPT accounts. Three of them refused
+  // at once, used up every stand-in, and the turn failed while GPT-5.5 on the same sign-in stood ready.
+  it('walks past models the account is not offered without spending a stand-in on each', async () => {
+    const chat = await mount({}, [], [{ id: 'openai', models: ['gpt-5.3-codex-spark', 'gpt-5.4-mini', 'gpt-5.4', 'gpt-5.5'] }])
+    await chat.request()
+    expect(await chat.fail('MISSING_CREDENTIAL')).toEqual({ kind: 'retry' })
+    const seen = [await chat.request() as { model: string }]
+    for (let refusal = 0; refusal < 3; refusal += 1) {
+      expect(await chat.fail('MODEL_UNAVAILABLE')).toEqual({ kind: 'retry' })
+      seen.push(await chat.request() as { model: string })
+    }
+    expect(new Set(seen.map(one => one.model)).size).toBe(4)
+    const refused = JSON.parse(await readFile(join(home, 'router-refused.json'), 'utf8')) as Record<string, number>
+    expect(Object.keys(refused)).toHaveLength(3)
+    expect(chat.log.at(-1)?.data).toMatchObject({ rationale: expect.stringMatching(/isn't offered on this account/u) })
   })
 
   it('lets the turn fail when a stand-in fails and nothing else is connected', async () => {

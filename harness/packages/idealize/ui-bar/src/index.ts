@@ -58,6 +58,7 @@ import { currentNote, FALLBACK_NOTES_FOLDER, NOTES_FOLDER } from './notes.ts'
 import { isSecretPath } from './secret-paths.ts'
 import { IMAGE_MIME, rawType, streamRawFile, viewerKind } from './raw-file.ts'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { cloudHoldingFolder, createCloudSync, DEFAULT_DRIVE_FOLDER, driveFolderName } from './cloud-sync.ts'
 
 /** The desktop shell's settings section (restated; dsh-plugin-desktop owns the schema). */
 const DESKTOP_NS = settingsNamespace('dsh-desktop')
@@ -293,6 +294,8 @@ export function apply(ctx: Context): void {
         homedir(),
         ...webCtx.workspaceRegistry.list().map(workspace => workspace.path),
         ...await aliasRoots(),
+        // Files pulled by Cloud Sync open in the viewer wherever the app's data folder sits.
+        ...await realpath(cloudHoldingFolder(dshHome)).then(folder => [folder], () => []),
       ]
       return insideRoots(resolved, roots) ? resolved : undefined
     }
@@ -717,6 +720,57 @@ export function apply(ctx: Context): void {
         skills: group.skills.map(skill => ({ name: skill.name, description: skill.description, invocable: invocable.has(skill.name) })),
       }))
       sendJson(res, 200, { groups })
+    })
+
+    // Cloud Sync: files pulled from a cloud source wait in a holding folder until the person adds them to a project.
+    const cloudSync = createCloudSync(dshHome)
+    webCtx.effect(() => () => { cloudSync.dispose() }, 'idealize-bar: cloud sync')
+
+    register('/idealize/bar/cloudsync', false, async (_req, res) => {
+      sendJson(res, 200, { sources: [await cloudSync.state()] })
+    })
+
+    register('/idealize/bar/cloudsync/pull', true, async (req, res) => {
+      const body = JSON.parse(await readBody(req)) as { folder?: unknown }
+      const folder = driveFolderName(body.folder ?? DEFAULT_DRIVE_FOLDER)
+      if (folder === undefined) {
+        sendJson(res, 400, { error: 'Type the name of one Google Drive folder.' })
+        return
+      }
+      if ((await cloudSync.state()).running) {
+        sendJson(res, 409, { error: 'A pull is already running.' })
+        return
+      }
+      // A pull takes longer than a request should wait: the pane reads the state until `running` clears.
+      void cloudSync.pull(folder).catch(() => undefined)
+      sendJson(res, 202, { sources: [await cloudSync.state()] })
+    })
+
+    register('/idealize/bar/cloudsync/add', true, async (req, res) => {
+      const body = JSON.parse(await readBody(req)) as { name?: unknown; project?: unknown }
+      const project = webCtx.workspaceRegistry.list().find(workspace => workspace.path === body.project)
+      if (typeof body.name !== 'string' || project === undefined) {
+        sendJson(res, 400, { error: 'Pick a file and one of your projects.' })
+        return
+      }
+      // A project's documentation folder takes the file when it has one that answers; the project folder otherwise.
+      const docs = await webCtx.get('workspaceAliases')?.projectDocumentation(project.path)
+      const folder = docs?.accessState === 'ok' ? docs.path : project.path
+      const added = await cloudSync.add(body.name, project.path, folder)
+      if (added === undefined) {
+        sendJson(res, 404, { error: 'That file is no longer in Cloud Sync. Pull again.' })
+        return
+      }
+      sendJson(res, 200, { path: added.path, documentation: docs?.accessState === 'ok', sources: [await cloudSync.state()] })
+    })
+
+    register('/idealize/bar/cloudsync/remove', true, async (req, res) => {
+      const body = JSON.parse(await readBody(req)) as { name?: unknown }
+      if (typeof body.name !== 'string' || !await cloudSync.remove(body.name)) {
+        sendJson(res, 404, { error: 'That file is no longer in Cloud Sync.' })
+        return
+      }
+      sendJson(res, 200, { sources: [await cloudSync.state()] })
     })
 
     register('/idealize/bar/aliases', false, async (_req, res) => {

@@ -817,6 +817,15 @@ describe('mapStopReason / mapUsage', () => {
       stopReason: 'error',
       errorMessage: 'HTTP 400: invalid input: temperature exceeds maximum allowed value',
     }))).toMatchObject({ kind: 'error', failure: { code: 'INVALID_REQUEST' } })
+    // The account is not offered the model: another model on the same route can still answer.
+    expect(mapStopReason(assistant({
+      stopReason: 'error',
+      errorMessage: "Codex error: The 'gpt-5.4' model is not supported when using Codex with a ChatGPT account.",
+    }))).toMatchObject({ kind: 'error', failure: { code: 'MODEL_UNAVAILABLE' } })
+    expect(mapStopReason(assistant({
+      stopReason: 'error',
+      errorMessage: '404 The model `gpt-9` does not exist or you do not have access to it.',
+    }))).toMatchObject({ kind: 'error', failure: { code: 'MODEL_UNAVAILABLE' } })
   })
 
   it.each([

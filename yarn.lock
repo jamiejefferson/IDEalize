@@ -1008,7 +1008,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-connection@file:./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-client-connection@file:./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz::hash=c145a4&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-connection@file:./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-client-connection-0.1.0-rc.7.tgz::hash=ef3530&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-attachment": "npm:^0.1.0-rc.7"
     "@deepseek-ai/dsh-commands": "npm:^0.1.0-rc.7"
@@ -1022,7 +1022,7 @@ __metadata:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-host-webserver": ^0.1.0-rc.7
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/b8ac54912b9fdc36b988275a7bf0ab4f7ad0e426859cccc951b3c1eef5692312ac9976b42d8939a69c87b7235ba973de7c42c90964198a1dd1b4b4065112ffd6
+  checksum: 10c0/e78985bb79811dd7befdd5ebedf45fd46e3589f8f8d6c4713c4fc841e27ed626430735971f22e16a65f281d501b7c17483b2b2802f43bfcb5ed7b40c632a936f
   languageName: node
   linkType: hard
 
@@ -2377,7 +2377,7 @@ __metadata:
 
 "@deepseek-ai/dsh-llm-pi-ai@file:./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0-rc.7
-  resolution: "@deepseek-ai/dsh-llm-pi-ai@file:./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz::hash=3d2dd3&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-llm-pi-ai@file:./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz#./vendor/idealize/deepseek-ai-dsh-llm-pi-ai-0.1.0-rc.7.tgz::hash=2d0373&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
     "@earendil-works/pi-ai": "npm:^0.85.1"
@@ -2390,7 +2390,7 @@ __metadata:
     "@deepseek-ai/dsh-llm": ^0.1.0-rc.7
     "@deepseek-ai/dsh-settings": ^0.1.0-rc.7
     "@deepseek-ai/dsh-timeout": ^0.1.0-rc.7
-  checksum: 10c0/75f97587c3e74fc4f1ea9b9957fe70215c73021bdb1c775f1f08939194d9496856a4dd8716a9ccd00f8a7836cdfe058e92775bc8707fb0f6a0a41586f8b46e8c
+  checksum: 10c0/d1cd4a2fb80c7e1961ab5bc601cde2053deb70129f6fa3f65f55beba4bff995aeda74c1a35a754a46a613907b7c749d8a5bfbc9750a57c3f4cf2fb0020b6c838
   languageName: node
   linkType: hard
 
@@ -4691,7 +4691,7 @@ __metadata:
 
 "@idealize/freetokens@file:./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/freetokens@file:./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz#./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz::hash=1ea8ff&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/freetokens@file:./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz#./vendor/idealize/idealize-freetokens-1.0.0-dev.0.tgz::hash=23de5c&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-credentials": "npm:^0.1.0-rc.7"
@@ -4702,7 +4702,7 @@ __metadata:
     "@deepseek-ai/schemastery": "npm:^3.18.1"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/44fdce7872862dd844de7ce2a14b4ec25c0a4c21bc785412ace511e330374d54bc6b7fbc671207d40035708ba1769dfe95fc56cf18e617482a0c1d77fe39f571
+  checksum: 10c0/9f51695f8cbe449da3e73153fd5ae82db2a7c6f9baecc0956e62d5cacafc1f5bfed3ee952c91a7c15b52ad42d1a077ee85847eb8480f91f0306b9f42b86dc5ba
   languageName: node
   linkType: hard
 
@@ -4909,7 +4909,7 @@ __metadata:
 
 "@idealize/router@file:./vendor/idealize/idealize-router-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/router@file:./vendor/idealize/idealize-router-1.0.0-dev.0.tgz#./vendor/idealize/idealize-router-1.0.0-dev.0.tgz::hash=b0ef25&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/router@file:./vendor/idealize/idealize-router-1.0.0-dev.0.tgz#./vendor/idealize/idealize-router-1.0.0-dev.0.tgz::hash=5ab216&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:^4.0.1"
     "@deepseek-ai/dsh-agent": "npm:^0.1.0-rc.7"
@@ -4930,7 +4930,7 @@ __metadata:
     zod: "npm:^4.4.3"
   peerDependencies:
     "@deepseek-ai/dsh-invariants": ^0.1.0-rc.7
-  checksum: 10c0/3bdc0de5428adb8a04af1e48aba3f8aa57c411e4e874601ac5ab934e9dc4de8a47de16fe89d87095681b942f2fc7b416e03bc1d93a4f73da3ad68569a8e4d4bb
+  checksum: 10c0/aeaa18f72ba0d04c491d797d5b5dac9ac8e27b43afb4dfa31d303d16f4f9978abdd0a5ad84bb22c5113297d6438716ae8c917aa73cafbda9ca61845b338abbd3
   languageName: node
   linkType: hard
 
@@ -5079,7 +5079,7 @@ __metadata:
 
 "@idealize/ui-bar@file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.0.0-dev.0
-  resolution: "@idealize/ui-bar@file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz::hash=b4ff9a&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@idealize/ui-bar@file:./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz#./vendor/idealize/idealize-ui-bar-1.0.0-dev.0.tgz::hash=0910da&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-api-remotes": ^0.1.0-rc.7
@@ -5115,7 +5115,7 @@ __metadata:
     "@idealize/ui-schedule": ^1.0.0-dev.0
     "@idealize/ui-studio": ^1.0.0-dev.0
     react: ^18.2.0
-  checksum: 10c0/f186748b09aa354806e2878e39559c7a1d75966739dadc63de6cecfdfbf078f89132604db4335538212cbe9a657b0c5727f17a3d34225432ddb64fd7f42e38e4
+  checksum: 10c0/61eaaa05528a731ac4d87bd21664ed3b01687a0ad7fb8395490d269de7726045d86c040c7cb212a670c394c0a2c5a963b5c7c65ed0506ffc2eeab4ab9204e8c7
   languageName: node
   linkType: hard
 

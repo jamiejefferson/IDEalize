@@ -26,6 +26,11 @@ export const FREE_LABEL = 'Free tokens'
 
 /** No turn tries more than this many stand-ins, so a broken network is not walked through the whole catalogue. */
 export const MAX_STAND_INS = 3
+/**
+ * A model the account is not offered answers at once, which proves the network works, so it spends no stand-in. This
+ * bounds the walk anyway, because a sign-in can list many models its plan does not serve.
+ */
+export const MAX_UNAVAILABLE = 10
 
 /** How each failure the router answers reads in the chat. A code not listed here is not the model's fault to route around. */
 const CANNOT_ANSWER: Readonly<Record<string, string>> = {
@@ -37,6 +42,7 @@ const CANNOT_ANSWER: Readonly<Record<string, string>> = {
   RATE_LIMIT: 'stayed busy through its retries',
   SERVER: 'kept returning server errors',
   UNSUPPORTED_CONTENT: "can't see the pictures in this chat",
+  MODEL_UNAVAILABLE: "isn't offered on this account",
 }
 
 /**

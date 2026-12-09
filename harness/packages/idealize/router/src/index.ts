@@ -113,7 +113,7 @@ import type { RatingKind, RatingsFile } from './ratings.ts'
 import { forgetGatewayRefusals, noteRefusal, readRefusals, REFUSAL_SPAN, refusalCause, routeKey, sitsOut } from './refused.ts'
 import type { Refusals } from './refused.ts'
 import { routeTurn } from './route.ts'
-import { canStepIn, chooseStandIn, FREE_LABEL, MAX_STAND_INS, stepInRationale } from './step-in.ts'
+import { canStepIn, chooseStandIn, FREE_LABEL, MAX_STAND_INS, MAX_UNAVAILABLE, stepInRationale } from './step-in.ts'
 import { SHIPPED_SCORES } from './score-table.ts'
 import type { ScoreRow } from './score-table.ts'
 import { readLocally } from './tasks.ts'
@@ -234,6 +234,8 @@ interface RoutedTurn {
   tried?: ReadonlyArray<{ provider: string; model: string }>
   /** How many models have stood in for the chat's own this turn. */
   standIns?: number
+  /** How many of those refused because the account is not offered them; these spend no stand-in. */
+  unavailable?: number
 }
 
 function refuse(req: IncomingMessage, res: ServerResponse, mutating: boolean): boolean {
@@ -523,7 +525,8 @@ export function apply(ctx: Context, config: RouterConfig = {}): void {
         refusals ??= await readRefusals(home)
         await noteRefusal(home, refusals, failed, refusalCause(failure.code))
       }
-      if (standIns >= MAX_STAND_INS) return false
+      const unavailable = (routed.unavailable ?? 0) + (standIns > 0 && failure.code === 'MODEL_UNAVAILABLE' ? 1 : 0)
+      if (standIns - unavailable >= MAX_STAND_INS || unavailable >= MAX_UNAVAILABLE) return false
       // A sign-in or key that went is a change the cached route list has not seen.
       cached = undefined
       const settings = current()
@@ -573,7 +576,9 @@ export function apply(ctx: Context, config: RouterConfig = {}): void {
       })
       routeCtx.logger.warn(`idealize-router: ${routeKey(failed)} failed (${failure.code}: ${failure.message}); ${choice.kind === 'use' ? `${routeKey(choice.to)} takes the turn` : `${routeKey(choice.to)} is offered (${choice.reason})`}`)
       if (choice.kind !== 'use') return false
-      routedTurns.set(agent, { ...routed, use: { provider: to.provider, model: to.model }, fellBack: true, tried, standIns: standIns + 1 })
+      routedTurns.set(agent, {
+        ...routed, use: { provider: to.provider, model: to.model }, fellBack: true, tried, standIns: standIns + 1, unavailable,
+      })
       return true
     }
 

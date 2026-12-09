@@ -16,7 +16,8 @@
  * Fable 5.2 and Haiku 5.5 (17 Nov 2026) take their figures from Anthropic's
  * published model table; OpenRouter's directory states the same prices, window
  * and output ceiling. The OpenRouter route needs no entry for them: its live
- * directory supplies both.
+ * directory supplies both, and `LIVE_SHAPE` gives every Claude row the same
+ * no-Off map these entries carry.
  *
  * @module dsh-llm-pi-ai/catalog-addendum
  */
@@ -105,6 +106,10 @@ const LIVE_SHAPE: Readonly<Record<string, (row: LiveCatalogModel) => Model<Api>>
     id: row.id, name: row.name, api: 'openai-completions', provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1',
     reasoning: row.reasoning, input: row.vision ? ['text', 'image'] : ['text'], cost: row.cost,
     contextWindow: row.contextWindow, maxTokens: row.maxTokens,
+    // Without a map, pi-ai sends `reasoning: { effort: "none" }` on every turn that names no effort. Current Claude
+    // models refuse that with a 400 ("Reasoning is mandatory for this endpoint", Fable 5.2 on 9 Dec 2026), so a
+    // Claude row offers no Off and a turn with no effort sends nothing, leaving the model on its own default.
+    ...row.reasoning && makerOf(row.id) === 'anthropic' ? { thinkingLevelMap: ADAPTIVE_ONLY } : {},
     compat: { supportsDeveloperRole: false, thinkingFormat: 'openrouter' },
   }),
 }

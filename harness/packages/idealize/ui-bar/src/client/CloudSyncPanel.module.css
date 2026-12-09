@@ -1,0 +1,142 @@
+/* The Files pane's Cloud Sync view: one section per cloud source, its pulled files beneath. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 12px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.heading {
+  padding: 4px 12px 0;
+  font-size: var(--idealize-type-body, 12.5px);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #24292f);
+}
+
+.hint,
+.empty,
+.pulled {
+  padding: 4px 12px;
+  font-size: var(--idealize-type-body, 12.5px);
+  line-height: 1.45;
+  color: var(--dsw-alias-label-secondary, #66696d);
+}
+
+.pulled {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary, #8b8f94);
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+}
+
+.folder {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.14));
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--idealize-type-body, 12.5px);
+  color: var(--dsw-alias-label-primary, #24292f);
+}
+
+.pull,
+.action,
+.project {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.14));
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-primary, #24292f);
+  cursor: pointer;
+}
+
+.project {
+  max-width: 170px;
+}
+
+.pull:hover:not(:disabled),
+.action:hover:not(:disabled) {
+  background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.06));
+}
+
+.pull:disabled,
+.action:disabled,
+.project:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.folder:focus-visible,
+.pull:focus-visible,
+.action:focus-visible,
+.project:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.24));
+}
+
+.error {
+  margin: 2px 12px 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: var(--idealize-type-body, 12.5px);
+  line-height: 1.45;
+  color: var(--dsw-alias-state-error-primary, #c0392b);
+  background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.06));
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 6px;
+  padding: 6px 12px;
+  min-width: 0;
+}
+
+.row:hover {
+  background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.04));
+}
+
+.text {
+  /* The name takes its own line, so a long Drive title stays readable in a narrow pane. */
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--idealize-type-body, 12.5px);
+  color: var(--dsw-alias-label-primary, #24292f);
+}
+
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary, #8b8f94);
+}

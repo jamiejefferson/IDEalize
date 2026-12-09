@@ -24,7 +24,7 @@
  * (WorkPanel.tsx, BudgetSection.tsx).
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { ModelsSettingsSectionHost, ModelsSectionInjected } from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import type { BrainsRequest } from './bar-store.ts'
 import { notifyBrainsChanged } from './brains-changed.ts'
@@ -315,6 +315,8 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
   const [chatDetails, setChatDetails] = useState<ChatDetailsProvider[] | null>(null)
   const [status, setStatus] = useState('')
 
+  /** Set while the key page is open from Turn on, so the turn-on can finish when the person returns. */
+  const freeWaiting = useRef(false)
   const refreshState = useCallback(async () => {
     setState(await getJson<ModelsState>('/idealize/models/state'))
   }, [])
@@ -591,12 +593,42 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
 
   // ── Free models ────────────────────────────────────────────────────────
   const freeIsDefault = free !== undefined && chatDefault?.provider === free.provider
-  /** The free route becomes the default once it can answer; its page, which the link opens, is where it gets its keys. */
-  const turnOnFree = (): void => {
-    if (free === undefined || !free.connected || freeIsDefault) return
-    const model = free.models.includes('auto') ? 'auto' : free.models[0]
-    if (model !== undefined) void saveDefault({ provider: free.provider, model }, t('models.free.on'))
+  const freeModel = free === undefined ? undefined : free.models.includes('auto') ? 'auto' : free.models[0]
+  /**
+   * Turn on makes the free route the default. A free engine with no key of its own first borrows the OpenRouter
+   * key Brains keeps; only when there is none to lend does the key page open, and the turn-on then finishes when
+   * the person comes back to this window with a key added there.
+   */
+  const turnOnFree = (event: MouseEvent<HTMLAnchorElement>): void => {
+    if (free === undefined || freeIsDefault) return
+    event.preventDefault()
+    const provider = free.provider
+    void (async () => {
+      let usable = free.connected
+      if (!usable) {
+        const response = await fetch('/idealize/freetokens/share-key', { method: 'POST', headers: HEADERS, body: '{}' }).catch(() => undefined)
+        const answer = response?.ok === true ? await response.json().catch(() => ({})) as { usable?: unknown } : {}
+        usable = answer.usable === true
+      }
+      if (usable && freeModel !== undefined) {
+        await saveDefault({ provider, model: freeModel }, t('models.free.on'))
+        return
+      }
+      freeWaiting.current = true
+      window.open('/idealize/freetokens', '_blank', 'noopener')
+    })()
   }
+  // Back from the key page: read the routes again, and finish the turn-on once the free route can answer.
+  useEffect(() => {
+    const back = (): void => { if (freeWaiting.current) void refreshState() }
+    window.addEventListener('focus', back)
+    return () => { window.removeEventListener('focus', back) }
+  }, [refreshState])
+  useEffect(() => {
+    if (!freeWaiting.current || free?.connected !== true || freeModel === undefined) return
+    freeWaiting.current = false
+    if (!freeIsDefault) void saveDefault({ provider: free.provider, model: freeModel }, t('models.free.on'))
+  })
 
   // ── Studio ─────────────────────────────────────────────────────────────
   /** Whether Studio can reach one service: by the person's own key, or through the organisation's gateway. */

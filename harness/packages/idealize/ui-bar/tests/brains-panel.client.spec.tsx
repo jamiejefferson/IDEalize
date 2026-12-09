@@ -75,6 +75,8 @@ let approvedPayload: typeof APPROVED | 404
 /** The status POST /idealize/generate/approved answers with. */
 let approvedPostStatus: number
 let gatewayPayload: { configured: boolean; connected: boolean; services: string[] }
+/** What POST /idealize/freetokens/share-key answers. */
+let shareKeyPayload: { shared: boolean; usable: boolean }
 
 type Call = { url: string; init?: RequestInit | undefined }
 let calls: Call[]
@@ -96,6 +98,8 @@ function install(): void {
   approvedPayload = APPROVED
   approvedPostStatus = 200
   gatewayPayload = { configured: false, connected: false, services: [] }
+  shareKeyPayload = { shared: false, usable: false }
+  vi.stubGlobal('open', vi.fn())
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     calls.push({ url, ...init === undefined ? {} : { init } })
     const posting = init?.method === 'POST'
@@ -116,6 +120,7 @@ function install(): void {
       }))
     }
     if (url === '/idealize/brains/gateway') return Promise.resolve(json(gatewayPayload))
+    if (url === '/idealize/freetokens/share-key') return Promise.resolve(json(shareKeyPayload))
     if (url === '/idealize/brains/services' && !posting) return Promise.resolve(json({ services: servicesList }))
     if (url === '/idealize/brains/services/import') {
       const body = JSON.parse(init?.body as string) as { credentials?: Record<string, string> }
@@ -442,6 +447,35 @@ describe('the Models pane', () => {
       const view = await mount()
       fireEvent.click(view.container.querySelector('[data-models-add-action="free"]')!)
       expect(posts('/idealize/models/default')).toHaveLength(0)
+    })
+
+    it('turns Free models on in one click with the OpenRouter key Brains keeps', async () => {
+      statePayload = { ...STATE, providers: STATE.providers.map(row => row.auth === 'free' ? { ...row, connected: false } : row) }
+      shareKeyPayload = { shared: true, usable: true }
+      const opened = vi.fn()
+      vi.stubGlobal('open', opened)
+      const view = await mount()
+      fireEvent.click(view.container.querySelector('[data-models-add-action="free"]')!)
+      await waitFor(() => { expect(view.container.querySelector('[data-models-add-action="free"]')?.textContent).toBe('Manage') })
+      expect(posts('/idealize/freetokens/share-key')).toHaveLength(1)
+      expect(sent(posts('/idealize/models/default')[0]!)).toEqual({ provider: 'freetokens', model: 'auto' })
+      expect(opened).not.toHaveBeenCalled()
+    })
+
+    it('opens the key page when Brains has no key to lend, and finishes turning on once a key lands there', async () => {
+      statePayload = { ...STATE, providers: STATE.providers.map(row => row.auth === 'free' ? { ...row, connected: false } : row) }
+      shareKeyPayload = { shared: false, usable: false }
+      const opened = vi.fn()
+      vi.stubGlobal('open', opened)
+      const view = await mount()
+      fireEvent.click(view.container.querySelector('[data-models-add-action="free"]')!)
+      await waitFor(() => { expect(opened).toHaveBeenCalledWith('/idealize/freetokens', '_blank', 'noopener') })
+      expect(posts('/idealize/models/default')).toHaveLength(0)
+      // The person adds a key on the page and comes back to the app window.
+      statePayload = { ...statePayload, providers: statePayload.providers.map(row => row.auth === 'free' ? { ...row, connected: true } : row) }
+      fireEvent.focus(window)
+      await waitFor(() => { expect(view.container.querySelector('[data-models-add-action="free"]')?.textContent).toBe('Manage') })
+      expect(sent(posts('/idealize/models/default')[0]!)).toEqual({ provider: 'freetokens', model: 'auto' })
     })
 
     it('carries the key gateway\'s own editor, set or not', async () => {

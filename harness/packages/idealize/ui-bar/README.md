@@ -71,6 +71,14 @@ The envelope's `kind` picks the view:
 
 A page's frame has an empty `sandbox` and its response carries the `sandbox` policy header, so the page runs no script, submits no form and cannot reach the app's routes or its launch cookie. Relative images and stylesheets do not load. The CSV table comes from a small reader (`src/client/csv.ts`: quoted fields, commas and line breaks inside them, CRLF) that stops at 1,000 rows and says so; View source shows the file's text. When a video or sound element reports an error (Chromium ships without some codecs), the viewer says it cannot play the file and offers Open in its own app, which posts to `POST /idealize/bar/open`; the same button sits in the toolbar for video, sound and PDFs. A chat opens these same types in the viewer (`viewsInBar`, `src/client/chat-viewer.ts`).
 
+## Cloud Sync
+
+The Files pane's fourth tab holds files pulled from a cloud source until the person adds them to a project. Google Drive is the first source. `Pull from Google Drive` starts one background Claude Code run (`claude -p`, the small model, only the Drive connector's search and download tools allowed) that lists one Drive folder and downloads up to 25 files. Claude Code saves each download to disk itself and a `PostToolUse` hook passed with the run records where, so `src/cloud-sync.ts` copies the bytes as Drive served them and no file content passes through the model. Google Docs arrive as Markdown, Sheets as CSV and Slides as PDF.
+
+Pulled files wait in `<DSH_HOME>/idealize/cloudsync/google-drive/files` and the next pull replaces them. `Add to project` copies a file into the chosen project's documentation folder, or the project folder when it has none; the held copy stays. Routes: `GET /idealize/bar/cloudsync`, and `POST` `…/pull`, `…/add`, `…/remove`.
+
+Limits: the pull needs Claude Code installed and signed in to an account with the Google Drive connector switched on, and it runs on macOS and Linux only. One folder is read per pull, by exact name, without its subfolders. `proof/cloud-sync-proof.mts` proves the tab on the app's real layout with files already held; a pull against a real Drive account was proven by hand on 9 Dec 2026.
+
 ## Host routes (loopback only; mutations need `x-idealize-auth: 1`)
 
 - `GET /idealize/bar/capabilities`: which optional destinations exist here (the desktop shell's terminal, macOS reveal, macOS default-application launch as `openExternal`).

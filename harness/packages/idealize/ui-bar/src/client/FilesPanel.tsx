@@ -39,6 +39,7 @@ import type { BarKey } from './locales.ts'
 import type { RevealRequest } from './bar-store.ts'
 import { BarIconBrowse, BarIconFilePlus, BarIconFolderPlus, BarIconRefresh, BarIconReveal, BarIconSort } from './BarIcons.tsx'
 import { SessionFilesToggle } from './SessionFilesToggle.tsx'
+import { CloudSyncPanel } from './CloudSyncPanel.tsx'
 import { fileManagerKey, isAtOrBeneath, isBeneath, joinHostPath } from './host-path.ts'
 import css from './FilesPanel.module.css'
 
@@ -745,6 +746,14 @@ export function FilesPanel({
   const [kind, setKind] = useState<Kind>('files')
   /** Archived chats stand in for the folder tree while this is set. */
   const [archivedShown, setArchivedShown] = useState(false)
+  /** Cloud Sync stands in for the folder tree while this is set. */
+  const [cloudShown, setCloudShown] = useState(false)
+  const cloudTab = useRef<HTMLButtonElement>(null)
+  // The last tab can sit past the edge of a narrow pane, and a reload redraws the strip from its start:
+  // after every draw of the view, bring the tab's whole name back into sight.
+  useEffect(() => {
+    if (cloudShown) cloudTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
   const [reconnecting, setReconnecting] = useState(false)
   const [browseRoot, setBrowseRoot] = useState<RootEntry | undefined>(undefined)
   const [browseOpen, setBrowseOpen] = useState(false)
@@ -1157,6 +1166,7 @@ export function FilesPanel({
   const docsEntry = activeView === 'projectDocs' && docsEntries.length === 1 ? docsEntries[0] : undefined
   const selectView = (nextScope: Scope, nextKind: Kind, keepArchived = false): void => {
     if (!keepArchived) setArchivedShown(false)
+    setCloudShown(false)
     setScope(nextScope)
     setKind(nextKind)
     setTarget(rootsOfView(viewOf(nextScope, nextKind))[0])
@@ -1238,7 +1248,7 @@ export function FilesPanel({
             role="tab"
             className={css.tab}
             data-tab={entry.tab}
-            aria-selected={entry.scope === scope}
+            aria-selected={!cloudShown && entry.scope === scope}
             onClick={() => { selectView(entry.scope, kind, entry.scope !== 'skills') }}
           >
             {t(entry.label)}
@@ -1247,8 +1257,19 @@ export function FilesPanel({
             )}
           </button>
         ))}
+        <button
+          type="button"
+          role="tab"
+          className={css.tab}
+          data-tab="cloudSync"
+          aria-selected={cloudShown}
+          ref={cloudTab}
+          onClick={() => { setCloudShown(true) }}
+        >
+          {t('files.tab.cloudSync')}
+        </button>
       </div>
-      {scope !== 'skills' && (
+      {scope !== 'skills' && !cloudShown && (
         <div className={css.kinds} role="tablist" aria-label={t('files.kinds')}>
           {(['files', 'docs'] as const).map(option => (
             <button
@@ -1282,6 +1303,19 @@ export function FilesPanel({
       )}
     </>
   )
+  if (cloudShown) {
+    return (
+      <div className={css.split}>
+        {header}
+        <CloudSyncPanel
+          projects={projectDocs.map(entry => entry.project)}
+          onOpenFile={openEntry}
+          onAdded={() => { setReloadNonce(nonce => nonce + 1) }}
+          t={t}
+        />
+      </div>
+    )
+  }
   if (archivedShown && archived !== undefined && scope !== 'skills') {
     return (
       <div className={css.split}>

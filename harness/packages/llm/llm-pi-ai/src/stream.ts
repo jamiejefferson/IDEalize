@@ -59,6 +59,11 @@ function classifyPiAiError(message: string): string {
   // some routes lacked a capability, yet waiting cures nothing unless a route reports a cooldown as well.
   if (/\bno_providers_configured\b/.test(message)) return 'MISSING_CREDENTIAL'
   if (engineHoldsNoKey(message)) return 'MISSING_CREDENTIAL'
+  // The account is not offered this model, while the route still answers for others: a ChatGPT sign-in refuses the
+  // Codex models OpenAI retired for ChatGPT accounts (9 Dec 2026), and OpenAI says a model "does not exist or you do
+  // not have access". Read before the status codes, because these answers arrive as a 400 or a 404.
+  if (/model is not supported when using Codex with a ChatGPT account/i.test(message)) return 'MODEL_UNAVAILABLE'
+  if (/\bmodel_not_found\b|does not exist or you do not have access/i.test(message)) return 'MODEL_UNAVAILABLE'
   if (/\b(?:401|403)\b/.test(message)) return 'AUTH'
   if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
   if (/\b429\b|rate.?limit/i.test(message)) return 'RATE_LIMIT'

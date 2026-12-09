@@ -22,6 +22,9 @@
  * HTTP surface (loopback-fenced; adopt demands the header):
  * - GET  /idealize/freetokens — status page (sidecar detected, route state).
  * - POST /idealize/freetokens/adopt — {apiKey} verify + register.
+ * - POST /idealize/freetokens/share-key — lend the engine the OpenRouter key
+ *   Brains keeps, when the engine holds no usable key and no OpenRouter key;
+ *   answers {shared, usable}.
  * - GET  /idealize/freetokens/status — the same facts as JSON.
  * - GET  /idealize/freetokens/routing — the engine's routing strategy, its
  *   active weight vector (null in priority mode), the saved custom vector
@@ -52,6 +55,8 @@ export { IdealizeAttribution, PROJECT_HEADER } from './attribution.ts'
 
 const KEY_ENV = 'FREETOKENS_API_KEY'
 const ADMIN_PASSWORD_ENV = 'FREETOKENS_ADMIN_PASSWORD'
+/** Where Brains keeps the person's own OpenRouter key. */
+const OPENROUTER_KEY_ENV = 'OPENROUTER_API_KEY'
 const LLM_NS = settingsNamespace('llm-pi-ai')
 /** The engine's routing strategies: the manual chain, four scored presets, or the saved custom vector. */
 const ROUTING_STRATEGIES = ['priority', 'balanced', 'smartest', 'fastest', 'reliable', 'custom'] as const
@@ -366,6 +371,44 @@ export function apply(ctx: Context, config: Config): void {
         }
       }
       sendJson(res, 200, result)
+    })
+
+    // Brains keeps the person's own OpenRouter key under OPENROUTER_API_KEY, and the engine keeps a pool of its own.
+    // Turning Free models on lends the engine that key, so a person who connected OpenRouter once is not asked for it
+    // again. The engine sends OpenRouter only its free models, so the key is never billed through it.
+    register('/idealize/freetokens/share-key', true, async (_req, res) => {
+      const token = await adminToken()
+      const listed = await fetch(`${baseURL}/api/keys`, {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!listed.ok) {
+        sendJson(res, 502, { error: `the engine did not list its keys (HTTP ${listed.status})` })
+        return
+      }
+      const keys = await listed.json() as { platform?: string; enabled?: boolean; status?: string }[]
+      // The engine's own usability rule: enabled, and healthy or not yet checked.
+      const usable = (rows: typeof keys): boolean =>
+        rows.some(key => key.enabled === true && (key.status === 'healthy' || key.status === 'unknown'))
+      const brainsKey = await webCtx.credentials.resolve(credentialRef(OPENROUTER_KEY_ENV))
+      if (usable(keys) || keys.some(key => key.platform === 'openrouter') || brainsKey === undefined || brainsKey.value === '') {
+        sendJson(res, 200, { shared: false, usable: usable(keys) })
+        return
+      }
+      const added = await fetch(`${baseURL}/api/keys`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ platform: 'openrouter', key: brainsKey.value, label: 'From Brains' }),
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (!added.ok) {
+        sendJson(res, 502, { error: `the engine refused the key (HTTP ${added.status})` })
+        return
+      }
+      // A new key can grow the usable catalogue; refresh the route as the key page does.
+      const stored = await webCtx.credentials.resolve(credentialRef(KEY_ENV))
+      if (stored !== undefined) await registerRoute(stored.value).catch(() => undefined)
+      sendJson(res, 200, { shared: true, usable: true })
     })
 
     register('/idealize/spend', false, (_req, res) => {
