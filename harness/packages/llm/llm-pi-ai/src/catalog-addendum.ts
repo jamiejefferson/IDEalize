@@ -22,6 +22,8 @@
  * @module dsh-llm-pi-ai/catalog-addendum
  */
 
+import { getBuiltinModels, getBuiltinProviders } from '@earendil-works/pi-ai/providers/all'
+import type { BuiltinProvider } from '@earendil-works/pi-ai/providers/all'
 import type { Api, Model, ThinkingLevelMap } from '@earendil-works/pi-ai'
 
 const ADAPTIVE_ONLY: ThinkingLevelMap = {
@@ -93,6 +95,8 @@ export interface LiveCatalogModel {
   reasoning: boolean
   /** Whether the directory says a reasoning model will answer with reasoning off; absent reads as no. */
   reasoningOff?: boolean
+  /** Reasoning levels advertised by the signed-in account. */
+  efforts?: readonly string[]
   contextWindow: number
   maxTokens: number
   /** USD per million tokens. */
@@ -100,8 +104,7 @@ export interface LiveCatalogModel {
 }
 
 /**
- * How a live row becomes a catalog entry, per route. OpenRouter serves every
- * model over chat completions, and its directory is the only one read so far.
+ * OpenRouter uses chat completions for new entries across model families.
  */
 const LIVE_SHAPE: Readonly<Record<string, (row: LiveCatalogModel) => Model<Api>>> = {
   openrouter: row => ({
@@ -116,6 +119,55 @@ const LIVE_SHAPE: Readonly<Record<string, (row: LiveCatalogModel) => Model<Api>>
       : row.reasoning && row.reasoningOff !== true ? { thinkingLevelMap: { off: null } } : {},
     compat: { supportsDeveloperRole: false, thinkingFormat: 'openrouter' },
   }),
+}
+
+/**
+ * The transport belongs to the installed provider. A directory can supply model
+ * metadata only. Routes spanning protocols need an explicit mapping.
+ * @param provider - the registered catalogue id.
+ * @returns the trusted listing address and protocol for a single-transport provider.
+ */
+export function nativeDirectory(provider: string): { url: string; api: Api } | undefined {
+  if (!(getBuiltinProviders() as readonly string[]).includes(provider)) return undefined
+  const models = getBuiltinModels(provider as BuiltinProvider)
+  const first = models[0]
+  if (!first || !first.baseUrl.startsWith('https://') || first.baseUrl.includes('{')
+    || models.some(m => m.api !== first.api || m.baseUrl !== first.baseUrl)) return undefined
+  const { api, baseUrl } = first
+  switch (api) {
+    case 'openai-codex-responses': return { api, url: baseUrl + '/codex/models' }
+    case 'anthropic-messages':
+    case 'mistral-conversations': return { api, url: baseUrl + '/v1/models' }
+    case 'openai-completions':
+    case 'openai-responses':
+    case 'google-generative-ai': return { api, url: baseUrl + '/models' }
+    default: return undefined
+  }
+}
+
+/** An explicit list prevents the adapter offering efforts a new subscription model refuses. */
+function subscriptionLevels(efforts: readonly string[]): ThinkingLevelMap {
+  const level = (id: string): string | null => efforts.includes(id) ? id : null
+  return {
+    off: efforts.includes('none') ? 'none' : null, minimal: level('minimal'), low: level('low'),
+    medium: level('medium'), high: level('high'), xhigh: level('xhigh'), max: level('max'),
+  }
+}
+
+function nativeShape(provider: string): ((row: LiveCatalogModel) => Model<Api>) | undefined {
+  const directory = nativeDirectory(provider)
+  if (directory === undefined) return undefined
+  const installed = getBuiltinModels(provider as BuiltinProvider)
+  const first = installed[0]
+  if (!first) return undefined
+  return row => ({
+    provider, api: directory.api, baseUrl: first.baseUrl, id: row.id, name: row.name,
+    input: row.vision ? ['text', 'image'] : ['text'], cost: row.cost, reasoning: row.reasoning,
+    contextWindow: row.contextWindow, maxTokens: row.maxTokens,
+    ...row.reasoning && row.efforts !== undefined ? { thinkingLevelMap: subscriptionLevels(row.efforts) }
+      : row.reasoning && provider === 'anthropic' ? { thinkingLevelMap: ADAPTIVE_ONLY, compat: ANTHROPIC_COMPAT }
+        : row.reasoning && row.reasoningOff !== true ? { thinkingLevelMap: { off: null } } : {},
+  })
 }
 
 const live = new Map<string, readonly Model<Api>[]>()
@@ -140,7 +192,7 @@ function serviceable(row: LiveCatalogModel): boolean {
  * @returns whether the recorded list changed.
  */
 export function setLiveCatalog(provider: string, rows: readonly LiveCatalogModel[], listedIds?: readonly string[]): boolean {
-  const shape = LIVE_SHAPE[provider]
+  const shape = Object.hasOwn(LIVE_SHAPE, provider) ? LIVE_SHAPE[provider] : nativeShape(provider)
   if (shape === undefined) return false
   const next = rows.filter(serviceable).map(shape)
   const nextListed = [...new Set(listedIds ?? [])].sort()

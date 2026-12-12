@@ -16,8 +16,15 @@ The row's config is also a settings section, so the panel's edits persist in the
 | `currency` | `USD` | ISO 4217 code the Budget tab's costs are shown in; token prices and plan costs are entered in this currency. |
 | `tokenPrices` | `{}` | Token prices per provider then model, in currency units per million tokens, all four kinds explicit (`input`, `output`, `cacheRead`, `cacheWrite`). |
 | `subscriptionCosts` | `{}` | Monthly plan cost per subscription provider (`monthly`, optional `since` as `YYYY-MM` starting the year-to-date count part-way through the year). |
+| `chatRefreshMinutes` | `15` | Refresh connected chat catalogues after this many minutes. Set to `0` to disable background discovery. |
 | `openRouterPriceRefreshMinutes` | `1440` | How long a cached OpenRouter price list is trusted before the usage route re-reads OpenRouter's model directory; `0` never fetches. |
 | `falUsageRefreshMinutes` | `1440` | How long a cached fal usage report is trusted before the usage route re-reads fal's `/v1/models/usage`; `0` never fetches. |
+
+## Model discovery
+
+The marketplace and chat picker share a catalogue. The host checks connected providers on startup and when a picker opens. A background check refreshes expired lists. Failed requests retain the previous list and retry after a minute. Each account has a separate cache of model metadata.
+
+ChatGPT lists models visible to the active sign-in. Google and Anthropic supply paginated directories. Other supported providers use their installed protocol's model endpoint. Explicit model lists and custom addresses keep their configured models. OpenRouter discovery also works with a gateway or a non-USD budget. Missing prices remain unknown.
 
 ## Cost
 

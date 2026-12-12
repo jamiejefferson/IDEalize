@@ -1,7 +1,6 @@
 /**
  * Proof run (not a vitest spec): boot the REAL assembled IDEalize app on a
- * blank scratch home holding two chat connections (Anthropic and OpenRouter,
- * with placeholder keys that are never sent a turn) and prove in a headless
+ * blank scratch home with placeholder connections and prove in a headless
  * browser that the chat model list can be narrowed to one provider.
  *
  * 1. The Provider chips name every connection with its model count, and the
@@ -11,8 +10,7 @@
  * 3. No batch-only version is offered, because none of them answers a chat.
  * 4. The chips, the list and the footer fit the window in light and dark.
  *
- * Isolation is the same as model-browser-proof.mts. OpenRouter's public
- * directory is read once; it takes no key.
+ * A local fixture supplies provider responses for a repeatable catalogue check.
  *
  * Usage: OUT=<dir> pnpm exec tsx packages/idealize/ui-bar/proof/model-provider-proof.mts
  */
@@ -47,9 +45,39 @@ delete env.IDEALIZE_FREETOKENS_SERVER
 await writeFile(join(dshHome, 'settings.yaml'), [
   'idealize-tour:', '  hasSeenTour: true',
   'llm-pi-ai:', '  providers:',
+  '    openai-codex:', '      apiKeyEnv: OPENAI_CODEX_API_KEY',
   '    anthropic:', '      apiKeyEnv: ANTHROPIC_API_KEY',
   '    openrouter:', '      apiKeyEnv: OPENROUTER_API_KEY', '',
 ].join('\n'))
+
+await writeFile(join(dshHome, '.idealize-oauth.json'), JSON.stringify({
+  'openai-codex': { type: 'oauth', accountId: 'test', access: 'local-test', refresh: '', expires: Date.now() + 3600000 },
+}))
+const directories = join(root, 'directories.mjs')
+await writeFile(directories, `
+const real = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+  const url = String(input)
+  if (url.startsWith('https://chatgpt.com/backend-api/codex/models?')) {
+    if (init?.headers?.authorization !== 'Bearer local-test') return new Response(null, { status: 401 })
+    return Response.json({ models: [
+      { slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', visibility: 'list', supported_in_api: true,
+        context_window: 272000, input_modalities: ['text', 'image'], supported_reasoning_levels: [{ effort: 'medium' }] },
+      { slug: 'hidden-test', visibility: 'hide', context_window: 272000 },
+    ] })
+  }
+  if (url.startsWith('https://api.anthropic.com/v1/models')) return Response.json({
+    data: [{ id: 'claude-test-release', display_name: 'Claude Test Release' }],
+  })
+  if (url === 'https://openrouter.ai/api/v1/models') return Response.json({ data:
+    ['openai/gpt-6.3-astra', 'anthropic/claude-opus-5.5', 'example/model:batch'].map(id => ({
+      id, name: id, context_length: 272000, architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+      supported_parameters: ['tools'], pricing: { prompt: '0.000001', completion: '0.000002' },
+    }))
+  })
+  return real(input, init)
+}
+`)
 
 const port = await new Promise<number>((resolve, reject) => {
   const server = createServer()
@@ -71,7 +99,7 @@ function check(claim: string, pass: boolean, detail: unknown): void {
 
 const app = spawn(
   'node',
-  ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', 'idealize', '--host', '127.0.0.1', '--port', String(port)],
+  ['--import', directories, '--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', 'idealize', '--host', '127.0.0.1', '--port', String(port)],
   { cwd: repoRoot, env, stdio: ['ignore', 'ignore', 'pipe'] },
 )
 app.stderr.on('data', (chunk: Buffer) => { process.stderr.write(`  host! ${chunk.toString()}`) })
@@ -87,6 +115,10 @@ try {
   }
   const offered = state.providers.filter(row => row.models.length > 0 && (row.connected || row.auth === 'free'))
   console.log(`connections: ${JSON.stringify(offered.map(row => [row.provider, row.displayName, row.models.length]))}`)
+  check('the signed-in catalogue lists only the visible test model',
+    JSON.stringify(offered.find(row => row.provider === 'openai-codex')?.models) === '["gpt-6.3-astra"]', 'ChatGPT')
+  check('a new Anthropic id joins the shipped models',
+    offered.some(row => row.provider === 'anthropic' && row.models.includes('claude-test-release')), 'Anthropic')
   const batch = offered.flatMap(row => row.models).filter(id => id.endsWith(':batch'))
   check('no batch-only version is offered', batch.length === 0, { batch: batch.length })
 
@@ -131,7 +163,7 @@ try {
     const counts = chips.map(chip => Number(/(\d+)$/.exec(chip.text)?.[1] ?? 0))
     check(`${shade}: a chip per connection, counting the whole list`,
       chips.length === offered.length && counts.reduce((sum, count) => sum + count, 0) === all, { chips, all })
-    for (const id of ['anthropic', 'openrouter']) {
+    for (const id of ['openai-codex', 'anthropic', 'openrouter']) {
       const chip = list.locator(`[data-browser-provider="${id}"]`)
       if (await chip.count() === 0) {
         check(`${shade}: ${id} can be chosen`, false, 'no chip')
@@ -145,7 +177,7 @@ try {
       check(`${shade}: ${id} alone, from its first row`,
         seen.length > 0 && seen.every(value => value.startsWith(`${id} `)) && shown === offered.find(row => row.provider === id)?.models.length,
         { shown, first: seen.slice(0, 3) })
-      await list.locator('[data-browser-search]').fill('opus 5.5')
+      await list.locator('[data-browser-search]').fill(id === 'anthropic' ? 'test release' : '6.3 astra')
       await page.waitForTimeout(300)
       const found = await rows()
       check(`${shade}: a search stays inside ${id}`, found.length > 0 && found.every(value => value.startsWith(`${id} `)), found)

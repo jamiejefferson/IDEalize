@@ -27,6 +27,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import type {} from '@deepseek-ai/dsh-host-webserver'
+import { createModels } from '@earendil-works/pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import { startOAuthLogin } from './oauth-login.ts'
 import { pendingFields } from './pending.ts'
@@ -72,6 +73,23 @@ export class IdealizeOAuth extends Service {
   constructor(ctx: Context) {
     super(ctx, 'idealizeOAuth')
     this.store = new FileCredentialStore(oauthStorePath(resolveDshHome()))
+  }
+
+  /**
+   * Authenticate a directory read through the same locked refresh as a turn.
+   * @param signal - deadline for this read.
+   * @returns the current Codex session, only while this home is signed in.
+   */
+  async codexSession(signal: AbortSignal): Promise<{ access: string; accountId: string } | undefined> {
+    const provider = builtinProviders().find(entry => entry.id === 'openai-codex')
+    if (provider === undefined) return undefined
+    const models = createModels({ credentials: this.store })
+    models.setProvider(provider)
+    const result = await models.getAuth(provider.id, { signal })
+    const stored = await this.store.read(provider.id)
+    if (stored?.type !== 'oauth' || typeof stored.accountId !== 'string' || !stored.access
+      || stored.access !== result?.auth.apiKey) return undefined
+    return { access: stored.access, accountId: stored.accountId }
   }
 
   /**

@@ -240,7 +240,7 @@ describe('the directory read an app start asks for', () => {
     expect(openRouterLiveModels(readOpenRouterPriceCache(dir))).toEqual(openRouterLiveModels(read))
   })
 
-  it('lists chat models only: tools, text out, a stated window and price', async () => {
+  it('keeps chat models with tools and a context window even before pricing arrives', async () => {
     const dir = home()
     const fetchImpl = vi.fn(() => Promise.resolve(ok({
       data: [
@@ -250,6 +250,7 @@ describe('the directory read an app start asks for', () => {
         row('chat/no-tools', { supported_parameters: ['temperature'] }),
         row('chat/no-window', { context_length: undefined }),
         { ...row('chat/no-price'), pricing: undefined },
+        row('chat/other:batch'),
       ],
     })))
     const read = await refreshOpenRouterPrices({ home: dir, fetchImpl, maxAgeMs: 60_000, now: NOW })
@@ -262,7 +263,12 @@ describe('the directory read an app start asks for', () => {
         id: 'chat/no-ceiling', name: 'Name of chat/no-ceiling', vision: false, reasoning: true, reasoningOff: false, contextWindow: 16_000, maxTokens: 16_000,
         cost: { input: 1, output: 4, cacheRead: 1, cacheWrite: 1 },
       },
+      {
+        id: 'chat/no-price', name: 'Name of chat/no-price', vision: true, reasoning: true, reasoningOff: false, contextWindow: 200_000, maxTokens: 64_000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
     ])
+    expect(read?.prices['chat/no-price']).toBeUndefined()
     expect(openRouterLiveModels(undefined)).toEqual([])
   })
 

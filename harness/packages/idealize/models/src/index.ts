@@ -59,7 +59,9 @@ import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { installSettingsSection, settingsNamespace } from '@deepseek-ai/dsh-settings'
-import { chatFacts, GATEWAY_PREFIX, serviceName, setLiveCatalog, SHIPPED_PRICE_CURRENCY, shippedTokenPrices } from '@idealize/services'
+import { ChatDirectories } from './chat-directory.ts'
+import type { DirectoryAuth, DirectoryProfile } from './chat-directory.ts'
+import { chatFacts, nativeDirectory, GATEWAY_PREFIX, serviceName, setLiveCatalog, SHIPPED_PRICE_CURRENCY, shippedTokenPrices } from '@idealize/services'
 
 import { createEngineKeyReader } from './engine-keys.ts'
 import { emptyGenerationPeriods, FAL_PROVIDER, foldGenerations, generationRows, refreshFalUsage } from './generations.ts'
@@ -136,7 +138,7 @@ export function createFreetokensProbe(ctx: Pick<Context, 'settings' | 'credentia
 const NS = settingsNamespace('idealize-models')
 const LLM_NS = settingsNamespace('llm-pi-ai')
 
-/** How long after the app starts OpenRouter's directory is read, and how long until the one retry. */
+/** Startup delay and interval for checking which provider directories are due. */
 const LIVE_LIST_AFTER_MS = 5_000
 const LIVE_LIST_RETRY_MS = 60_000
 /** Written by @idealize/freetokens when it provisions the embedded engine. */
@@ -166,6 +168,8 @@ export interface ModelsConfig {
   subscriptionCosts?: Record<string, SubscriptionPlan>
   /** Minutes a cached OpenRouter price list is trusted before the usage route re-reads the directory; 0 never fetches. */
   openRouterPriceRefreshMinutes?: number
+  /** Minutes between chat directory reads. Zero disables live discovery. */
+  chatRefreshMinutes?: number
   /** Minutes a cached fal usage report is trusted before the usage route re-reads it; 0 never fetches. */
   falUsageRefreshMinutes?: number
 }
@@ -193,12 +197,14 @@ export const Config: z<ModelsConfig> = z.object({
   currency: z.string().pattern(/^[A-Z]{3}$/).default('USD'),
   tokenPrices: z.dict(z.dict(TokenPriceSchema)).default({}),
   subscriptionCosts: z.dict(SubscriptionPlanSchema).default({}),
+  chatRefreshMinutes: z.natural().default(15),
   openRouterPriceRefreshMinutes: z.natural().default(1440),
   falUsageRefreshMinutes: z.natural().default(1440),
 })
 
 /** The subscription sign-in service's faces, as far as this plugin reads them. */
 interface OAuthFace {
+  codexSession?(signal: AbortSignal): Promise<DirectoryAuth | undefined>
   store?: { list(): Promise<{ providerId: string }[]> }
   status?(): Promise<{ id: string; stored: boolean; keyless?: boolean }[]>
 }
@@ -381,12 +387,17 @@ export function apply(ctx: Context, config: ModelsConfig): void {
       if (typeof apiKeyEnv === 'string') return 'apiKey'
       return subs.offered.includes(provider) ? 'oauth' : 'apiKey'
     }
-    const llmProfiles = (): Record<string, { apiKeyEnv?: unknown }> => {
-      const section = webCtx.settings.get(LLM_NS) as { providers?: Record<string, { apiKeyEnv?: unknown }> } | undefined
+    const llmProfiles = (): Record<string, DirectoryProfile> => {
+      const section = webCtx.settings.get(LLM_NS) as { providers?: Record<string, DirectoryProfile> } | undefined
       return section?.providers ?? {}
     }
 
+    const selectable = (provider: string, id: string): boolean =>
+      !((provider === OPENROUTER_PROVIDER || provider === GATEWAY_PREFIX + OPENROUTER_PROVIDER) && id.endsWith(':batch'))
+      && directories.visible(provider, id)
+
     register('/idealize/models/state', false, async (_req, res) => {
+      await refreshChats()
       const subs = await subscriptions()
       const profiles = llmProfiles()
       const providers = await Promise.all(
@@ -413,7 +424,7 @@ export function apply(ctx: Context, config: ModelsConfig): void {
           }
           try {
             const models = await webCtx.llm.listModels(entry.provider)
-            return { ...base, models: models.map(model => model.id) }
+            return { ...base, models: models.filter(model => selectable(entry.provider, model.id)).map(model => model.id) }
           } catch {
             // A route without usable credentials still belongs in the picker
             // header; it just lists nothing selectable yet.
@@ -437,6 +448,7 @@ export function apply(ctx: Context, config: ModelsConfig): void {
     })
 
     register('/idealize/models/details', false, async (_req, res) => {
+      await refreshChats()
       const now = Date.now()
       const { prices, openRouter } = await pricingFacts(now)
       const details = openRouter?.details ?? readOpenRouterPriceCache(resolveDshHome())?.details ?? {}
@@ -445,7 +457,7 @@ export function apply(ctx: Context, config: ModelsConfig): void {
         // OpenRouter's directory describes its own models; every other route
         // states what its adapter resolves (context window, reasoning).
         const fromDirectory = entry.provider === OPENROUTER_PROVIDER
-        const rows = await Promise.all(models.map(async (model) => {
+        const rows = await Promise.all(models.filter(model => selectable(entry.provider, model.id)).map(async (model) => {
           const detail = fromDirectory ? details[model.id] : undefined
           const resolved = fromDirectory
             ? undefined
@@ -545,46 +557,70 @@ export function apply(ctx: Context, config: ModelsConfig): void {
       return publishLive(await refreshOpenRouterPrices({ home: resolveDshHome(), fetchImpl: fetch, maxAgeMs, now }))
     }
 
-    /**
-     * OpenRouter's directory, read at every start. The list the app ships
-     * stops at its build date, so a model OpenRouter added since is missing
-     * from the picker until this read lands; the last read on disk fills the
-     * picker straight away, and the fresh one replaces it. Only a home that
-     * uses OpenRouter asks: its own key, or a key gateway that fronts it.
-     */
-    webCtx.effect(() => {
-      let stopped = false
-      publishLive(readOpenRouterPriceCache(resolveDshHome()))
-      const usesOpenRouter = async (): Promise<boolean> => {
-        const profiles = llmProfiles()
-        if (profiles[`${GATEWAY_PREFIX}${OPENROUTER_PROVIDER}`] !== undefined) return true
-        const apiKeyEnv = profiles[OPENROUTER_PROVIDER]?.apiKeyEnv
-        if (typeof apiKeyEnv !== 'string') return false
-        return await webCtx.credentials.resolve(credentialRef(apiKeyEnv)).catch(() => undefined) !== undefined
+    const directories = new ChatDirectories(resolveDshHome())
+    const lifetime = new AbortController()
+    let pending: Promise<void> | undefined
+    let routerDue = 0
+    const refresh = async (): Promise<void> => {
+      const profiles = llmProfiles()
+      const config = current()
+      const age = (config.chatRefreshMinutes ?? 15) * 60_000
+      if (age <= 0) return
+      const oauth = webCtx.get('idealizeOAuth') as OAuthFace | undefined
+      const keyOf = async (profile: DirectoryProfile | undefined): Promise<string | undefined> => {
+        if (typeof profile?.apiKeyEnv !== 'string') return undefined
+        return (await webCtx.credentials.resolve(credentialRef(profile.apiKeyEnv)).catch(() => undefined))?.value
       }
-      const check = async (): Promise<boolean> => {
-        const refreshMinutes = current().openRouterPriceRefreshMinutes ?? 1440
-        if (stopped || refreshMinutes <= 0 || !await usesOpenRouter()) return false
+      const routes = Object.entries(profiles).filter(([provider, profile]) =>
+        nativeDirectory(provider) && !profile.api && !profile.baseURL && !profile.catalog && !profile.models?.length)
+      directories.retain(new Set(routes.map(([provider]) => provider)))
+      const jobs = routes.map(async ([provider, profile]) => {
+        let auth: DirectoryAuth | undefined
+        if (provider === 'openai-codex') {
+          auth = await oauth?.codexSession?.(AbortSignal.any([lifetime.signal, AbortSignal.timeout(8_000)]))
+        } else {
+          const key = await keyOf(profile)
+          if (key) auth = { access: key }
+        }
+        await directories.refresh(provider, profile, auth, age)
+      })
+      // Discovery is independent of the currency used to show spend.
+      jobs.push((async () => {
+        if (routerDue > Date.now() || (config.openRouterPriceRefreshMinutes ?? 1440) <= 0) return
+        if (!profiles[GATEWAY_PREFIX + OPENROUTER_PROVIDER] && !await keyOf(profiles[OPENROUTER_PROVIDER])
+          && !(await subscriptions()).signedIn.includes(OPENROUTER_PROVIDER)) return
+        const now = Date.now()
         const read = await refreshOpenRouterPrices({
-          home: resolveDshHome(), fetchImpl: fetch, maxAgeMs: refreshMinutes * 60_000, now: Date.now(), force: true,
+          home: resolveDshHome(), fetchImpl: fetch, maxAgeMs: age, now, force: true, signal: lifetime.signal,
         })
-        if (!stopped) publishLive(read)
-        return true
+        if (lifetime.signal.aborted) return
+        publishLive(read)
+        routerDue = now + (read && Date.parse(read.fetchedAt) >= now ? age : Math.min(60_000, age))
+      })())
+      const results = await Promise.allSettled(jobs)
+      if (!lifetime.signal.aborted && results.some(result => result.status === 'rejected')) {
+        webCtx.logger.warn('A chat directory could not refresh. The previous models remain available.')
       }
-      // A gateway's routes join a moment after the app starts, so a start that
-      // found no OpenRouter route asks once more.
-      let second: ReturnType<typeof setTimeout> | undefined
-      const first = setTimeout(() => {
-        void check().then((asked) => {
-          if (!asked && !stopped) second = setTimeout(() => { void check().catch(() => false) }, LIVE_LIST_RETRY_MS)
-        }, () => {})
-      }, LIVE_LIST_AFTER_MS)
-      return () => {
-        stopped = true
+    }
+    // State and details arrive together. They must observe the same completed read.
+    const refreshChats = (): Promise<void> => {
+      pending ??= refresh().finally(() => { pending = undefined })
+      return pending
+    }
+    webCtx.effect(() => {
+      publishLive(readOpenRouterPriceCache(resolveDshHome()))
+      const check = (): void => { void refreshChats().catch(() => {}) }
+      check()
+      const first = setTimeout(check, LIVE_LIST_AFTER_MS)
+      const timer = setInterval(check, LIVE_LIST_RETRY_MS)
+      return async () => {
         clearTimeout(first)
-        clearTimeout(second)
+        clearInterval(timer)
+        lifetime.abort()
+        await directories.close()
+        await pending
       }
-    }, 'idealize-models: OpenRouter live list')
+    }, 'idealize-models: connected model directories')
 
     /**
      * The prices the shipped catalogue publishes for the chat routes this home

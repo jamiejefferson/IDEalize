@@ -274,6 +274,7 @@ export function writeOpenRouterPriceCache(
  * @param options.fetchImpl - the fetch to use (tests inject one).
  * @param options.maxAgeMs - how old a cache may be before it is refreshed; 0 disables fetching.
  * @param options.now - the current instant (ms).
+ * @param options.signal - cancels a directory read on plugin disposal.
  * @param options.force - read the directory however fresh the cache is; an app start asks this way.
  * @returns the prices with their read time, or undefined.
  */
@@ -283,6 +284,7 @@ export async function refreshOpenRouterPrices(options: {
   maxAgeMs: number
   now: number
   force?: boolean
+  signal?: AbortSignal
 }): Promise<OpenRouterPriceCache | undefined> {
   const cached = readOpenRouterPriceCache(options.home)
   if (options.maxAgeMs <= 0) return cached
@@ -291,7 +293,10 @@ export async function refreshOpenRouterPrices(options: {
   const fresh = cached !== undefined && cached.details !== undefined && options.now - Date.parse(cached.fetchedAt) < options.maxAgeMs
   if (fresh && options.force !== true) return cached
   try {
-    const response = await options.fetchImpl(OPENROUTER_MODELS_URL, { signal: AbortSignal.timeout(15_000) })
+    const signal = AbortSignal.timeout(15_000)
+    const response = await options.fetchImpl(OPENROUTER_MODELS_URL, {
+      signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal,
+    })
     if (!response.ok) return cached
     const payload: unknown = await response.json()
     const prices = openRouterPrices(payload)
@@ -374,7 +379,7 @@ export interface OpenRouterLiveModel {
 
 /**
  * The directory's chat models, for the chat route's live list: a model that
- * answers chat requests, takes tools, writes text only, and states its context window and price. The
+ * answers chat requests, takes tools, writes text only, and states its context window. The
  * shipped catalogue keeps the same tool rule, so the two lists agree on what
  * a chat model is; picture and sound models stay with the media services.
  * @param cache - the directory as last read.
@@ -384,7 +389,7 @@ export function openRouterLiveModels(cache: OpenRouterPriceCache | undefined): O
   const models: OpenRouterLiveModel[] = []
   for (const [id, detail] of Object.entries(cache?.details ?? {})) {
     const cost = cache?.prices[id]
-    if (cost === undefined || detail.tools !== true || detail.chat === false || detail.contextLength === undefined) continue
+    if (id.endsWith(':batch') || detail.tools !== true || detail.chat === false || detail.contextLength === undefined) continue
     const outputs = detail.outputModalities
     if (outputs === undefined || outputs.length !== 1 || outputs[0] !== 'text') continue
     models.push({
@@ -395,7 +400,7 @@ export function openRouterLiveModels(cache: OpenRouterPriceCache | undefined): O
       reasoningOff: detail.reasoningRequired === false,
       contextWindow: detail.contextLength,
       maxTokens: Math.min(detail.maxOutput ?? DEFAULT_MAX_OUTPUT, detail.contextLength),
-      cost,
+      cost: cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     })
   }
   return models
@@ -410,5 +415,5 @@ export function openRouterLiveModels(cache: OpenRouterPriceCache | undefined): O
  */
 export function openRouterListedIds(cache: OpenRouterPriceCache): string[] {
   const ids = new Set([...Object.keys(cache.prices), ...Object.keys(cache.details ?? {})])
-  return [...ids].filter(id => cache.details?.[id]?.chat !== false)
+  return [...ids].filter(id => !id.endsWith(':batch') && cache.details?.[id]?.chat !== false)
 }

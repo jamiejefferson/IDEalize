@@ -318,7 +318,12 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
   /** Set while the key page is open from Turn on, so the turn-on can finish when the person returns. */
   const freeWaiting = useRef(false)
   const refreshState = useCallback(async () => {
-    setState(await getJson<ModelsState>('/idealize/models/state'))
+    const [next, details] = await Promise.all([
+      getJson<ModelsState>('/idealize/models/state'),
+      getJson<{ providers: ChatDetailsProvider[] }>('/idealize/models/details'),
+    ])
+    setState(next)
+    setChatDetails(details?.providers ?? [])
   }, [])
   const refreshLaunches = useCallback(async () => {
     const commands = await getJson<TerminalLaunchesState>('/idealize/terminal/launches')
@@ -344,17 +349,6 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
     void refreshMedia()
     void refreshApproved()
   }, [refreshState, refreshLaunches, refreshMedia, refreshApproved])
-  // The chat details are read once per pane: the Chat row names its model by
-  // them, and the browser describes every model.
-  const chatDetailsAsked = useRef(false)
-  useEffect(() => {
-    if (chatDetailsAsked.current) return
-    chatDetailsAsked.current = true
-    void getJson<{ providers: ChatDetailsProvider[] }>('/idealize/models/details').then((details) => {
-      setChatDetails(details?.providers ?? [])
-    })
-  }, [])
-
   // Another surface hands this pane the provider key it is waiting on. Acting
   // on the request once and clearing it keeps a later reopen of the pane from
   // replaying it. The requests that opened a preset's sheet have nothing left
@@ -889,7 +883,7 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
                 ? { text: t('models.status.connected'), state: 'connected', ok: true }
                 : { text: t('models.status.needsKey'), state: 'needs-key', ok: false },
             action: (
-              <button type="button" className={css.rowLink} data-view-action="chat" onClick={() => { setBrowsing(true) }}>
+              <button type="button" className={css.rowLink} data-view-action="chat" onClick={() => { void refreshState(); setBrowsing(true) }}>
                 {t('models.change')}
               </button>
             ),

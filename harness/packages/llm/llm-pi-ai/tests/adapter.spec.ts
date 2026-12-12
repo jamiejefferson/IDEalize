@@ -719,10 +719,23 @@ describe('provider profile lifecycle', () => {
     await ctx.plugin(LlmPiAi, {
       providers: { 'openai-codex': { apiKeyEnv: 'PI_STALE_REF', baseURL: server.url, transport: 'sse' } },
     })
-    const result = await assemble(ctx, { provider: 'openai-codex', model: 'gpt-5.4', messages: [] })
-    expect(result.finish).not.toMatchObject({ kind: 'error', failure: { code: 'MISSING_CREDENTIAL' } })
-    expect(server.headers[0]?.authorization).toBe(`Bearer ${access}`)
-    expect(server.headers[0]?.['chatgpt-account-id']).toBe('acct-1')
+    const provider = 'openai-codex'
+    const model = 'gpt-6.3-astra'
+    try {
+      LlmPiAi.setLiveCatalog(provider, [{
+        id: model, name: 'GPT-6.3-Astra', vision: true, reasoning: true, efforts: ['low', 'medium', 'high'],
+        contextWindow: 272000, maxTokens: 32768, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      }])
+      expect(await ctx.llm.listModels(provider)).toContainEqual(expect.objectContaining({ id: model }))
+      const result = await assemble(ctx, { provider, model, messages: [] })
+      expect(result.finish).not.toMatchObject({ kind: 'error', failure: { code: 'MISSING_CREDENTIAL' } })
+      expect(server.requests[0]).toMatchObject({ model })
+      expect(server.headers[0]?.authorization).toBe(`Bearer ${access}`)
+      expect(server.headers[0]?.['chatgpt-account-id']).toBe('acct-1')
+    } finally {
+      LlmPiAi.setLiveCatalog(provider, [])
+      await ctx.fiber.dispose()
+    }
   })
 
   it('validates empty, underspecified, legacy-shaped, and explicitly blank profiles', () => {

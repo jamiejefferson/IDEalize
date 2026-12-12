@@ -82,7 +82,7 @@ export type {
   ResolvedPiAiProviderProfile,
 } from './config.ts'
 export { supportedProtocols } from './provider.ts'
-export { catalogAddendum, closestLiveModel, onLiveCatalogChange, setLiveCatalog } from './catalog-addendum.ts'
+export { catalogAddendum, closestLiveModel, onLiveCatalogChange, nativeDirectory, setLiveCatalog } from './catalog-addendum.ts'
 export type { LiveCatalogModel } from './catalog-addendum.ts'
 
 export const name = 'llm-pi-ai'
