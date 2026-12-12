@@ -23,7 +23,7 @@ import type {
   Provider,
   ThinkingLevelMap,
 } from '@earendil-works/pi-ai'
-import { catalogAddendum, closestLiveModel, retiredModels } from './catalog-addendum.ts'
+import { catalogAddendum, closestLiveModel, retiredModels, withLiveReasoning } from './catalog-addendum.ts'
 
 /**
  * Pricing for a model the installed catalog does not describe. The harness
@@ -184,7 +184,7 @@ export function catalogProviderOffersOAuth(provider: string): boolean {
 export function catalogModels(provider: string): Map<string, Model<Api>> {
   if (!catalogProviders().has(provider)) return new Map()
   const models = getBuiltinModels(provider as BuiltinProvider) as Model<Api>[]
-  const installed = new Map(models.map(model => [model.id, model]))
+  const installed = new Map(models.map(model => [model.id, withLiveReasoning(provider, model)]))
   for (const model of catalogAddendum(provider, new Set(installed.keys()))) installed.set(model.id, model)
   return installed
 }

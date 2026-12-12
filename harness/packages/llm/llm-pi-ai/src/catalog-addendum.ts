@@ -91,6 +91,8 @@ export interface LiveCatalogModel {
   /** Whether the model reads pictures as well as text. */
   vision: boolean
   reasoning: boolean
+  /** Whether the directory says a reasoning model will answer with reasoning off; absent reads as no. */
+  reasoningOff?: boolean
   contextWindow: number
   maxTokens: number
   /** USD per million tokens. */
@@ -106,16 +108,20 @@ const LIVE_SHAPE: Readonly<Record<string, (row: LiveCatalogModel) => Model<Api>>
     id: row.id, name: row.name, api: 'openai-completions', provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1',
     reasoning: row.reasoning, input: row.vision ? ['text', 'image'] : ['text'], cost: row.cost,
     contextWindow: row.contextWindow, maxTokens: row.maxTokens,
-    // Without a map, pi-ai sends `reasoning: { effort: "none" }` on every turn that names no effort. Current Claude
-    // models refuse that with a 400 ("Reasoning is mandatory for this endpoint", Fable 5.2 on 9 Dec 2026), so a
-    // Claude row offers no Off and a turn with no effort sends nothing, leaving the model on its own default.
-    ...row.reasoning && makerOf(row.id) === 'anthropic' ? { thinkingLevelMap: ADAPTIVE_ONLY } : {},
+    // Without a map, pi-ai sends `reasoning: { effort: "none" }` on every turn that names no effort. A model that must
+    // reason refuses that with a 400 ("Reasoning is mandatory for this endpoint", Fable 5.2 on 9 Dec 2026, GPT-6.3 Astra
+    // on 12 Dec). Such a row offers no Off, and a turn with no effort sends nothing, leaving the model on its own default.
+    ...row.reasoning && makerOf(row.id) === 'anthropic'
+      ? { thinkingLevelMap: ADAPTIVE_ONLY }
+      : row.reasoning && row.reasoningOff !== true ? { thinkingLevelMap: { off: null } } : {},
     compat: { supportsDeveloperRole: false, thinkingFormat: 'openrouter' },
   }),
 }
 
 const live = new Map<string, readonly Model<Api>[]>()
 const listed = new Map<string, ReadonlySet<string>>()
+/** Per route, the models whose directory row says a request with reasoning off is refused. */
+const mustReason = new Map<string, ReadonlySet<string>>()
 const liveListeners = new Set<() => void>()
 
 /** Whether a live row can be served: a named id and whole, positive capacities. */
@@ -138,11 +144,14 @@ export function setLiveCatalog(provider: string, rows: readonly LiveCatalogModel
   if (shape === undefined) return false
   const next = rows.filter(serviceable).map(shape)
   const nextListed = [...new Set(listedIds ?? [])].sort()
+  const nextMust = rows.filter(row => row.reasoning && row.reasoningOff === false).map(row => row.id).sort()
   const sameRows = JSON.stringify(next) === JSON.stringify(live.get(provider) ?? [])
   const sameListed = JSON.stringify(nextListed) === JSON.stringify([...listed.get(provider) ?? []])
-  if (sameRows && sameListed) return false
+  const sameMust = JSON.stringify(nextMust) === JSON.stringify([...mustReason.get(provider) ?? []])
+  if (sameRows && sameListed && sameMust) return false
   live.set(provider, next)
   listed.set(provider, new Set(nextListed))
+  mustReason.set(provider, new Set(nextMust))
   for (const listener of liveListeners) listener()
   return true
 }
@@ -282,6 +291,20 @@ function lower(a: readonly number[], b: readonly number[]): boolean {
 export function onLiveCatalogChange(listener: () => void): () => void {
   liveListeners.add(listener)
   return () => { liveListeners.delete(listener) }
+}
+
+/**
+ * A shipped model as its route's live directory corrects it: one that must
+ * reason stops offering Off, whatever the installed catalog says. Nothing else
+ * on a shipped entry changes.
+ * @param provider - provider route key.
+ * @param model - the shipped entry.
+ * @returns the entry, or a corrected copy.
+ */
+export function withLiveReasoning(provider: string, model: Model<Api>): Model<Api> {
+  if (!model.reasoning || model.thinkingLevelMap?.off === null) return model
+  if (mustReason.get(provider)?.has(model.id) !== true) return model
+  return { ...model, thinkingLevelMap: { ...model.thinkingLevelMap, off: null } }
 }
 
 /**

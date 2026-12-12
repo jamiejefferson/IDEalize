@@ -10,7 +10,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
 import {
-  byline, chatModel, cleanName, filterModels, goodAtFor, makerName, mediaModel, money, monthYear, sortModels,
+  byline, chatModel, cleanName, filterModels, goodAtFor, makerName, mediaModel, money, monthYear, providersOffered, sortModels,
 } from '../src/client/model-browser.ts'
 import type { BrowserModel, MediaCandidateModel } from '../src/client/model-browser.ts'
 import { ModelBrowser } from '../src/client/ModelBrowser.tsx'
@@ -143,7 +143,7 @@ describe('model browser data', () => {
 
   it('filters by search, Takes, Good at, controls and licence together', () => {
     const rows = video([KLING, VEO, ODD])
-    const base = { query: '', takes: [], goodAt: [], controls: [], clientOnly: false }
+    const base = { query: '', providers: [], takes: [], goodAt: [], controls: [], clientOnly: false }
     expect(filterModels(rows, { ...base, query: 'cinematic' }).map(row => row.name)).toEqual(['Kling 3.0 Pro'])
     expect(filterModels(rows, { ...base, query: 'kuaishou' }).map(row => row.name)).toEqual(['Kling 3.0 Pro'])
     expect(filterModels(rows, { ...base, takes: ['image'] }).map(row => row.name)).toEqual(['Veo 3.1'])
@@ -296,6 +296,38 @@ describe('ModelBrowser', () => {
     expect(browser.querySelector('[data-browser-sample]')).toBeNull()
     fireEvent.click(browser.querySelector('[data-browser-default]')!)
     expect(onApply).toHaveBeenCalledWith('')
+  })
+
+  it('filters by the connection a model comes through, which the maker alone does not say', () => {
+    const rows = [
+      chatModel('openrouter', 'OpenRouter', { id: 'anthropic/claude-opus-5.5', name: 'Anthropic: Claude Opus 5.5' }, t),
+      chatModel('openrouter', 'OpenRouter', { id: 'openai/gpt-6.3-astra', name: 'OpenAI: GPT-6.3 Astra' }, t),
+      chatModel('anthropic', 'Anthropic', { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, t),
+      chatModel('openai-codex', 'ChatGPT (Codex)', { id: 'gpt-6-astra', name: 'GPT-6 Astra' }, t),
+    ]
+    expect(providersOffered(rows)).toEqual([
+      { id: 'anthropic', name: 'Anthropic', count: 1 },
+      { id: 'openai-codex', name: 'ChatGPT (Codex)', count: 1 },
+      { id: 'openrouter', name: 'OpenRouter', count: 2 },
+    ])
+    const { browser } = mount({ kind: 'chat', models: rows, current: '' })
+    const listed = (): (string | null)[] => [...browser.querySelectorAll('[data-browser-row]')].map(row => row.getAttribute('data-browser-row'))
+    const chip = (id: string): HTMLElement => browser.querySelector(`[data-browser-provider="${id}"]`)!
+    expect(within(browser).getByRole('group', { name: 'Provider' }).textContent).toBe('ProviderAnthropic1ChatGPT (Codex)1OpenRouter2')
+    fireEvent.click(chip('anthropic'))
+    expect(chip('anthropic').getAttribute('aria-pressed')).toBe('true')
+    expect(listed()).toEqual(['anthropic claude-opus-5-5'])
+    // A second provider adds its models, and a search stays inside the chosen ones.
+    fireEvent.click(chip('openai-codex'))
+    expect(listed()).toHaveLength(2)
+    fireEvent.change(browser.querySelector('[data-browser-search]')!, { target: { value: 'astra' } })
+    expect(listed()).toEqual(['openai-codex gpt-6-astra'])
+    fireEvent.click(browser.querySelector('[data-browser-row]')!)
+    expect(browser.querySelector('[data-browser-detail]')?.textContent).toContain('ProviderChatGPT (Codex)')
+  })
+
+  it('offers no provider filter when one connection serves the whole list', () => {
+    expect(mount().browser.querySelector('[data-browser-provider]')).toBeNull()
   })
 
   it('drops the Released lane when no model in the list states a date', () => {

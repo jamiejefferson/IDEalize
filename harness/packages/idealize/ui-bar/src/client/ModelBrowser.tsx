@@ -16,7 +16,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { BarKey } from './locales.ts'
 import {
-  byline, filterModels, hasLicences, monthYear, PRICE_UNIT, sortModels, takesOffered, controlsOffered, goodAtOffered,
+  byline, filterModels, hasLicences, monthYear, PRICE_UNIT, providersOffered, sortModels, takesOffered, controlsOffered, goodAtOffered,
   ratingSummary, ratingTags, starsOf, tagKey,
 } from './model-browser.ts'
 import type { BrowserKind, BrowserModel, BrowserSort, RatingMap, Takes, Translate } from './model-browser.ts'
@@ -118,15 +118,19 @@ export function ModelBrowser(props: ModelBrowserProps): ReactNode {
   const dated = all.some(row => row.released !== undefined)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<BrowserSort>('cheapest')
+  const [providers, setProviders] = useState<string[]>([])
   const [takes, setTakes] = useState<Takes[]>([])
   const [goodAt, setGoodAt] = useState<BarKey[]>([])
   const [controls, setControls] = useState<BarKey[]>([])
   const [clientOnly, setClientOnly] = useState(true)
   const [selected, setSelected] = useState(current)
   const rates = props.onRate !== undefined
+  const offered = useMemo(() => providersOffered(all), [all])
   const shown = useMemo(
-    () => sortModels(filterModels(all, { query, takes, goodAt, controls, clientOnly: licensed && clientOnly }), sort, props.ratings),
-    [all, query, takes, goodAt, controls, clientOnly, licensed, sort, props.ratings],
+    () => sortModels(
+      filterModels(all, { query, providers, takes, goodAt, controls, clientOnly: licensed && clientOnly }), sort, props.ratings,
+    ),
+    [all, query, providers, takes, goodAt, controls, clientOnly, licensed, sort, props.ratings],
   )
   // The current model is selected when the catalogue arrives, so the detail
   // pane opens on what is in use.
@@ -273,6 +277,28 @@ export function ModelBrowser(props: ModelBrowserProps): ReactNode {
         </div>
 
         <div className={css.filters}>
+          {offered.length > 0 && (
+            <div className={css.chipGroup} role="group" aria-label={t('browser.provider')}>
+              <span className={css.groupLabel}>{t('browser.provider')}</span>
+              {offered.map(one => (
+                <button
+                  key={one.id}
+                  type="button"
+                  className={css.chip}
+                  aria-pressed={providers.includes(one.id)}
+                  data-browser-provider={one.id}
+                  onClick={() => {
+                    setProviders(toggle(providers, one.id))
+                    // A shorter list starts at its top, wherever the longer one was scrolled to.
+                    if (listRef.current !== null) listRef.current.scrollTop = 0
+                  }}
+                >
+                  {one.name}
+                  <span className={css.chipCount}>{one.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className={css.chipGroup} role="group" aria-label={t('browser.takes')}>
             <span className={css.groupLabel}>{t('browser.takes')}</span>
             {takesOffered(all).map(one => (
@@ -461,6 +487,7 @@ export function ModelBrowser(props: ModelBrowserProps): ReactNode {
                   />
                 )}
                 <dl className={css.facts}>
+                  {offered.length > 0 && <Fact label={t('browser.provider')} value={model.providerName} />}
                   <Fact label={t('browser.fact.takes')} value={model.takes.map(one => t(TAKES_LABEL[one])).join(', ')} />
                   <Fact label={t('browser.fact.makes')} value={makesLabel} />
                   {model.goodAt.length > 0 && <Fact label={t('browser.fact.goodAt')} value={model.goodAt.map(key => t(key)).join(' · ')} />}

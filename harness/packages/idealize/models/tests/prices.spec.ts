@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  effectivePrices, OPENROUTER_MODELS_URL, openRouterDetails, openRouterLiveModels, openRouterPrices, parsePriceBody,
+  effectivePrices, OPENROUTER_MODELS_URL, openRouterDetails, openRouterListedIds, openRouterLiveModels, openRouterPrices, parsePriceBody,
   readOpenRouterPriceCache, refreshOpenRouterPrices, writeOpenRouterPriceCache,
 } from '../src/prices.ts'
 
@@ -255,14 +255,30 @@ describe('the directory read an app start asks for', () => {
     const read = await refreshOpenRouterPrices({ home: dir, fetchImpl, maxAgeMs: 60_000, now: NOW })
     expect(openRouterLiveModels(read)).toEqual([
       {
-        id: 'chat/plain', name: 'Name of chat/plain', vision: true, reasoning: true, contextWindow: 200_000, maxTokens: 64_000,
+        id: 'chat/plain', name: 'Name of chat/plain', vision: true, reasoning: true, reasoningOff: false, contextWindow: 200_000, maxTokens: 64_000,
         cost: { input: 1, output: 4, cacheRead: 1, cacheWrite: 1 },
       },
       {
-        id: 'chat/no-ceiling', name: 'Name of chat/no-ceiling', vision: false, reasoning: true, contextWindow: 16_000, maxTokens: 16_000,
+        id: 'chat/no-ceiling', name: 'Name of chat/no-ceiling', vision: false, reasoning: true, reasoningOff: false, contextWindow: 16_000, maxTokens: 16_000,
         cost: { input: 1, output: 4, cacheRead: 1, cacheWrite: 1 },
       },
     ])
     expect(openRouterLiveModels(undefined)).toEqual([])
+  })
+
+  it('carries whether a model must reason, and drops a batch-only version, through the saved copy', async () => {
+    const dir = home()
+    const fetchImpl = vi.fn(() => Promise.resolve(ok({
+      data: [
+        row('must/reason', { reasoning: { mandatory: true }, endpoints: ['/api/v1/chat/completions', '/api/v1/messages'] }),
+        row('may/reason', { reasoning: { mandatory: false }, endpoints: ['/api/v1/chat/completions'] }),
+        row('must/reason:batch', { reasoning: { mandatory: true }, endpoints: ['/api/v1/batches'] }),
+      ],
+    })))
+    await refreshOpenRouterPrices({ home: dir, fetchImpl, maxAgeMs: 60_000, now: NOW })
+    const saved = readOpenRouterPriceCache(dir)!
+    expect(openRouterLiveModels(saved).map(model => [model.id, model.reasoningOff])).toEqual([['must/reason', false], ['may/reason', true]])
+    // Left out of the listed ids, so the shipped copy of a batch version retires as well.
+    expect(openRouterListedIds(saved)).toEqual(['must/reason', 'may/reason'])
   })
 })

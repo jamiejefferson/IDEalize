@@ -203,6 +203,12 @@
   font-weight: 500;
 }
 
+.chipCount {
+  margin-left: 6px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
 .chip:focus-visible,
 .switchInput:focus-visible + .switchTrack {
   outline: none;

@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { setLiveCatalog } from '../src/catalog-addendum.ts'
+import { catalogModels } from '../src/catalog.ts'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 
@@ -43,11 +44,35 @@ describe('a live-directory Claude model', () => {
   })
 
   it('leaves another maker\'s model able to switch reasoning off', async () => {
-    const other = { ...FABLE, id: 'example/thinker', name: 'Example: Thinker' }
+    const other = { ...FABLE, id: 'example/thinker', name: 'Example: Thinker', reasoningOff: true }
     setLiveCatalog('openrouter', [other])
     const server = await mockServer([{ events: textEvents }])
     const ctx = await harness(server.url)
     await assemble(ctx, { provider: 'gateway-openrouter', model: other.id, messages: [] })
     expect(server.requests[0]).toMatchObject({ reasoning: { effort: 'none' } })
+  })
+
+  // GPT-6.3 Astra failed the way Fable 5.2 had (12 Dec 2026): 151 models from many makers must reason, so the rule
+  // follows what the directory says and no longer the maker's name.
+  it('sends nothing to another maker\'s model that must reason, or whose rule is unknown', async () => {
+    for (const rule of [{ reasoningOff: false }, {}]) {
+      const astra = { ...FABLE, ...rule, id: 'openai/gpt-6.3-astra', name: 'OpenAI: GPT-6.3 Astra' }
+      setLiveCatalog('openrouter', [astra])
+      const server = await mockServer([{ events: textEvents }, { events: textEvents }])
+      const ctx = await harness(server.url)
+      await assemble(ctx, { provider: 'gateway-openrouter', model: astra.id, messages: [] })
+      expect(server.requests[0]).not.toHaveProperty('reasoning')
+      await assemble(ctx, { provider: 'gateway-openrouter', model: astra.id, reasoningEffort: ReasoningEffortId('medium'), messages: [] })
+      expect(server.requests[1]).toMatchObject({ reasoning: { effort: 'medium' } })
+      setLiveCatalog('openrouter', [])
+    }
+  })
+
+  it('corrects a shipped model the directory says must reason, and leaves the rest of it alone', () => {
+    const shipped = [...catalogModels('openrouter').values()].find(model => model.reasoning && model.thinkingLevelMap?.off !== null)!
+    setLiveCatalog('openrouter', [{ ...FABLE, id: shipped.id, name: 'Renamed', reasoningOff: true }])
+    expect(catalogModels('openrouter').get(shipped.id)).toEqual(shipped)
+    setLiveCatalog('openrouter', [{ ...FABLE, id: shipped.id, name: 'Renamed', reasoningOff: false }])
+    expect(catalogModels('openrouter').get(shipped.id)).toEqual({ ...shipped, thinkingLevelMap: { ...shipped.thinkingLevelMap, off: null } })
   })
 })

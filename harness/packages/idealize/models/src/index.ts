@@ -68,7 +68,8 @@ import { modelsPage } from './models-page.ts'
 import { choose, defaultIsStranded, freeUsable } from './policy.ts'
 import type { FreetokensFacts, PolicyDecision } from './policy.ts'
 import {
-  effectivePrices, OPENROUTER_PROVIDER, openRouterLiveModels, parsePriceBody, readOpenRouterPriceCache, refreshOpenRouterPrices,
+  effectivePrices, OPENROUTER_PROVIDER, openRouterListedIds, openRouterLiveModels, parsePriceBody, readOpenRouterPriceCache,
+  refreshOpenRouterPrices,
 } from './prices.ts'
 import type { OpenRouterPriceCache } from './prices.ts'
 import { costBreakdown, modelRows } from './pricing.ts'
@@ -82,8 +83,8 @@ export type {
   CostBreakdown, CostTotals, ModelCostRow, SubscriptionPlan, SubscriptionPlanTable, TokenPrice, TokenPriceTable,
 } from './pricing.ts'
 export {
-  effectivePrices, OPENROUTER_MODELS_URL, OPENROUTER_PROVIDER, openRouterDetails, openRouterLiveModels, openRouterPrices, parsePriceBody,
-  readOpenRouterPriceCache, refreshOpenRouterPrices, writeOpenRouterPriceCache,
+  effectivePrices, OPENROUTER_MODELS_URL, OPENROUTER_PROVIDER, openRouterDetails, openRouterListedIds, openRouterLiveModels,
+  openRouterPrices, parsePriceBody, readOpenRouterPriceCache, refreshOpenRouterPrices, writeOpenRouterPriceCache,
 } from './prices.ts'
 export type {
   OpenRouterLiveModel, OpenRouterModelDetail, OpenRouterPriceCache, PricedModel, PricedTable, PriceSource, PriceWrite,
@@ -520,8 +521,7 @@ export function apply(ctx: Context, config: ModelsConfig): void {
      */
     const publishLive = (cache: OpenRouterPriceCache | undefined): OpenRouterPriceCache | undefined => {
       if (cache === undefined) return cache
-      const listed = [...Object.keys(cache.prices), ...Object.keys(cache.details ?? {})]
-      setLiveCatalog(OPENROUTER_PROVIDER, openRouterLiveModels(cache), listed)
+      setLiveCatalog(OPENROUTER_PROVIDER, openRouterLiveModels(cache), openRouterListedIds(cache))
       return cache
     }
 

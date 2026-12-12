@@ -560,8 +560,12 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
     return t('models.chat.billed', { provider: providerName(chatDefault.provider) })
   }
   // Sorted by the name as shown, which is the resolved one, not the raw payload field.
+  // Only routes that can answer are offered, as in the composer's list; before anything is connected the whole
+  // catalogue shows, so it can still be browsed.
+  const listedRoutes = state?.providers.filter(p => p.models.length > 0) ?? []
+  const answeringRoutes = listedRoutes.filter(p => p.connected || p.auth === 'free')
   const modelOptions = sortedProviders(
-    (state?.providers.filter(p => p.models.length > 0) ?? [])
+    (answeringRoutes.length > 0 ? answeringRoutes : listedRoutes)
       .map(p => ({ ...p, displayName: providerDisplayName(p.provider, p.displayName) })),
   )
   /** The chat catalogue as the browser lists it: every route's models, described where the details route knows them. */

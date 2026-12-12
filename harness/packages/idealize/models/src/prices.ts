@@ -60,6 +60,10 @@ export interface OpenRouterModelDetail {
   tools?: boolean
   /** Whether the model reasons before it answers. */
   reasoning?: boolean
+  /** Whether the model refuses a request that turns its reasoning off. */
+  reasoningRequired?: boolean
+  /** Whether the model answers chat requests; a batch-only version does not. */
+  chat?: boolean
   /** What the model writes: `text`, `image`, `audio`. */
   outputModalities?: string[]
   /** The most tokens one answer may hold, when the directory states it. */
@@ -119,6 +123,9 @@ export function openRouterPrices(payload: unknown): Record<string, TokenPrice> {
   return prices
 }
 
+/** The endpoint a chat turn is sent to, as the directory names it. */
+const CHAT_ENDPOINT = '/api/v1/chat/completions'
+
 const MODALITIES: readonly string[] = ['text', 'image', 'file', 'audio', 'video']
 
 /**
@@ -162,6 +169,10 @@ function detailFrom(raw: unknown): OpenRouterModelDetail | undefined {
     if (typeof row.tools === 'boolean') detail.tools = row.tools
     if (typeof row.reasoning === 'boolean') detail.reasoning = row.reasoning
   }
+  const required = (row.reasoning as { mandatory?: unknown } | null | undefined)?.mandatory ?? row.reasoningRequired
+  if (typeof required === 'boolean') detail.reasoningRequired = required
+  if (Array.isArray(row.endpoints)) detail.chat = row.endpoints.includes(CHAT_ENDPOINT)
+  else if (typeof row.chat === 'boolean') detail.chat = row.chat
   return detail
 }
 
@@ -354,6 +365,8 @@ export interface OpenRouterLiveModel {
   name: string
   vision: boolean
   reasoning: boolean
+  /** Whether a reasoning model will answer with reasoning off; false until the directory says so. */
+  reasoningOff: boolean
   contextWindow: number
   maxTokens: number
   cost: TokenPrice
@@ -361,7 +374,7 @@ export interface OpenRouterLiveModel {
 
 /**
  * The directory's chat models, for the chat route's live list: a model that
- * takes tools, writes text only, and states its context window and price. The
+ * answers chat requests, takes tools, writes text only, and states its context window and price. The
  * shipped catalogue keeps the same tool rule, so the two lists agree on what
  * a chat model is; picture and sound models stay with the media services.
  * @param cache - the directory as last read.
@@ -371,7 +384,7 @@ export function openRouterLiveModels(cache: OpenRouterPriceCache | undefined): O
   const models: OpenRouterLiveModel[] = []
   for (const [id, detail] of Object.entries(cache?.details ?? {})) {
     const cost = cache?.prices[id]
-    if (cost === undefined || detail.tools !== true || detail.contextLength === undefined) continue
+    if (cost === undefined || detail.tools !== true || detail.chat === false || detail.contextLength === undefined) continue
     const outputs = detail.outputModalities
     if (outputs === undefined || outputs.length !== 1 || outputs[0] !== 'text') continue
     models.push({
@@ -379,10 +392,23 @@ export function openRouterLiveModels(cache: OpenRouterPriceCache | undefined): O
       name: detail.name ?? id,
       vision: detail.inputModalities?.includes('image') === true,
       reasoning: detail.reasoning === true,
+      reasoningOff: detail.reasoningRequired === false,
       contextWindow: detail.contextLength,
       maxTokens: Math.min(detail.maxOutput ?? DEFAULT_MAX_OUTPUT, detail.contextLength),
       cost,
     })
   }
   return models
+}
+
+/**
+ * Every model id the directory serves over chat. A shipped model missing from
+ * it leaves the picker, which is how the batch-only versions go: they are
+ * listed, and they refuse every chat turn.
+ * @param cache - the directory as last read.
+ * @returns the ids, each once.
+ */
+export function openRouterListedIds(cache: OpenRouterPriceCache): string[] {
+  const ids = new Set([...Object.keys(cache.prices), ...Object.keys(cache.details ?? {})])
+  return [...ids].filter(id => cache.details?.[id]?.chat !== false)
 }

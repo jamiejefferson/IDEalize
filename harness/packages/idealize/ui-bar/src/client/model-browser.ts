@@ -53,6 +53,8 @@ export interface BrowserModel {
   value: string
   /** The backend (media) or route (chat) id. */
   provider: string
+  /** The connection's display name, which the Provider filter lists. */
+  providerName: string
   id: string
   name: string
   maker?: string
@@ -446,6 +448,7 @@ export function mediaModel(
   return {
     value: `${backend} ${model.id}`,
     provider: backend,
+    providerName: from,
     id: model.id,
     name: cleanName(model.name),
     ...withDefined('maker', makerName(model.maker, model.id)),
@@ -486,6 +489,7 @@ export function chatModel(
   return {
     value: `${provider} ${model.id}`,
     provider,
+    providerName,
     id: model.id,
     name,
     ...withDefined('maker', maker),
@@ -565,6 +569,8 @@ export function ratingSummary(stars: Readonly<Record<string, number>>, t: Transl
 /** The browser's filters, as its controls stand. */
 export interface BrowserFilters {
   query: string
+  /** Connection ids to keep; none chosen keeps every connection. */
+  providers: readonly string[]
   takes: readonly Takes[]
   goodAt: readonly BarKey[]
   controls: readonly BarKey[]
@@ -573,7 +579,7 @@ export interface BrowserFilters {
 
 /**
  * The models the filters leave: the query matches name, maker, id or
- * description; every chosen Takes chip must be among what a model reads;
+ * description; a model comes through one of the chosen providers; every chosen Takes chip must be among what a model reads;
  * every chosen Good at label must be earned; every chosen control must be
  * offered; and with Client work only on, a
  * model must state a commercial licence.
@@ -584,6 +590,7 @@ export interface BrowserFilters {
 export function filterModels(models: readonly BrowserModel[], filters: BrowserFilters): BrowserModel[] {
   const words = filters.query.trim().toLowerCase().split(/\s+/).filter(word => word !== '')
   return models.filter((model) => {
+    if (filters.providers.length > 0 && !filters.providers.includes(model.provider)) return false
     if (filters.clientOnly && model.licence !== 'commercial') return false
     if (!filters.takes.every(one => model.takes.includes(one))) return false
     if (!filters.goodAt.every(label => model.goodAt.includes(label))) return false
@@ -633,6 +640,30 @@ export function sortModels(models: readonly BrowserModel[], sort: BrowserSort, r
     }
     return byName(left, right)
   })
+}
+
+/** One connection the Provider filter offers, with how many models it serves. */
+export interface ProviderOffer {
+  id: string
+  name: string
+  count: number
+}
+
+/**
+ * The Provider chips a catalogue offers, by name. A catalogue served by one
+ * connection offers none, because there is nothing to choose between.
+ * @param models - the full catalogue.
+ * @returns the connections, or an empty list.
+ */
+export function providersOffered(models: readonly BrowserModel[]): ProviderOffer[] {
+  const offers = new Map<string, ProviderOffer>()
+  for (const model of models) {
+    const offer = offers.get(model.provider)
+    if (offer === undefined) offers.set(model.provider, { id: model.provider, name: model.providerName, count: 1 })
+    else offer.count += 1
+  }
+  if (offers.size < 2) return []
+  return [...offers.values()].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }))
 }
 
 /** The Takes chips a catalogue offers: every kind of input some model reads, in display order. */

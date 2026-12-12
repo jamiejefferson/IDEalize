@@ -317,6 +317,8 @@ describe('the Models pane', () => {
         expect(found?.querySelector('[data-browser-row]')).toBeTruthy()
         return found!
       })
+      // ChatGPT is signed out here, so its models are not offered as a default that could never answer.
+      expect(browser.querySelector('[data-browser-row^="openai-codex "]')).toBeNull()
       fireEvent.click(browser.querySelector('[data-browser-row="openrouter openai/gpt-6"]')!)
       fireEvent.click(browser.querySelector('[data-browser-apply]')!)
       await waitFor(() => { expect(mainOf(viewOf(view, 'chat'))).toBe('GPT-6, through OpenRouter') })
