@@ -27,6 +27,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import type { TerminalPaint, TerminalPaperPaint } from '@idealize/appearance/client'
 import { XTERM_CSS } from './xterm-css.ts'
 import { markdownPathLinks, type TerminalFileViewer } from './file-links.ts'
+import { webLinks } from './web-links.ts'
 import css from './TerminalView.module.css'
 
 const STYLE_ID = 'idealize-xterm-css'
@@ -320,7 +321,7 @@ function notify(attachment: Attachment): void {
 }
 
 function createAttachment(): Attachment {
-  const terminal = new Terminal({
+  const terminal: Terminal = new Terminal({
     cursorBlink: true,
     // V0's bar cursor, in the theme's cursor colour; not a setting.
     cursorStyle: 'bar',
@@ -331,6 +332,7 @@ function createAttachment(): Attachment {
     letterSpacing: deviceLetterSpacing(paint?.letterSpacing ?? 0),
     scrollback: 5000,
     theme: paint === undefined ? themeFromPage() : xtermTheme(paint),
+    linkHandler: webLinks(() => terminal),
   })
   const fit = new FitAddon()
   terminal.loadAddon(fit)
