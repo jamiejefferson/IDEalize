@@ -41,3 +41,7 @@ Independent: nothing here touches a model request, so no prefix changes and no r
 - **The font pickers filter by substring only.** The type-to-find field matches a family name containing the typed text, case-insensitively; there is no fuzzy or initials matching, and Enter picks the first match in inventory order.
 - **The font inventory is scanned once per process.** A font installed while the app runs does not appear in the pickers until restart; the scan reads the platform directories from `fontDirectories` and has no watcher.
 - **Per-surface overrides depend on upstream hooks.** The stylesheet targets `data-idealize-surface` attributes on the frame columns and the `data-message-text` hook on bubble text; both are fork touches recorded in `FORK.md`, so an upstream merge that drops a hook silently disables that surface's styling rather than failing loud.
+
+## 3D — adjust the review background
+
+Appearance stores a separate Studio backdrop for 3D. Set the grid colour and opacity, then adjust the horizon or vanishing point. Spacing controls the foreground cells. Perspective changes how quickly rows converge. Line weight and distance fade control visibility. Reset restores the white backdrop and grid defaults. These controls affect the review surface only.

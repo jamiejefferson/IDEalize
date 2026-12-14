@@ -16,7 +16,7 @@
  */
 
 /** Every declared space id, in chooser order; the unlaunchable `studio` last. */
-export const SPACE_IDS = ['chat', 'terminal', 'gallery', 'soundstage', 'motion', 'studio'] as const
+export const SPACE_IDS = ['chat', 'terminal', 'gallery', 'soundstage', 'motion', '3d', 'studio'] as const
 
 /** One declared space's id. Durable: it is written into session logs. */
 export type SpaceId = typeof SPACE_IDS[number]
@@ -74,7 +74,7 @@ export interface SpaceDefinition {
   launchable?: false
 }
 
-/** The six declared spaces, in chooser order. */
+/** The seven declared spaces, in chooser order. */
 export const SPACES: readonly SpaceDefinition[] = [
   { id: 'chat', labelKey: 'launcher.chat', iconKey: 'space-chat', composition: 'standard' },
   {
@@ -108,6 +108,7 @@ export const SPACES: readonly SpaceDefinition[] = [
     agentPreset: 'video',
     capability: 'motion',
   },
+  { id: '3d', labelKey: 'launcher.3d', iconKey: 'space-3d', composition: 'standard' },
   { id: 'studio', labelKey: 'launcher.studio', iconKey: 'space-studio', composition: 'standard', launchable: false },
 ]
 

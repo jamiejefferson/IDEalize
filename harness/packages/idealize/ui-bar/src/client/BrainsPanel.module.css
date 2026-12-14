@@ -792,17 +792,69 @@
   color: var(--dsw-alias-label-secondary, #66696d);
 }
 
-.viewOk,
 .viewWarn {
-  flex: 0 0 auto;
   font-size: var(--idealize-type-caption, 10px);
   font-weight: 600;
   white-space: nowrap;
-  color: #1a7f37;
+  color: var(--dsw-alias-state-warn-label, #a15c07);
 }
 
-.viewWarn {
-  color: var(--dsw-alias-state-warn-label, #a15c07);
+/* Studio: one name, then a line for its chat model and for each thing it makes. */
+.studioBlock {
+  display: flex;
+  align-items: flex-start;
+  border-top: 1px solid var(--dsw-alias-border-l2, #d9dadd);
+}
+
+.studioBlock > .viewName {
+  padding-top: 13px;
+}
+
+.studioLines {
+  flex: 1;
+  min-width: 0;
+}
+
+.studioLines .viewRow {
+  min-height: 52px;
+}
+
+.studioLines .viewName {
+  flex-basis: 58px;
+  padding-left: 0;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary, #66696d);
+}
+
+.studioNote {
+  display: block;
+  padding: 10px 14px 10px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2, #d9dadd);
+  font-size: var(--idealize-type-caption, 10px);
+  color: var(--dsw-alias-label-secondary, #66696d);
+}
+
+.studioKey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2, #d9dadd);
+}
+
+.studioKey > .viewNote {
+  flex: 1;
+  min-width: 0;
+}
+
+.studioKeyForm {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 8px 14px 4px 0;
+}
+
+.studioKeyForm .keyPanel {
+  padding: 0;
 }
 
 /* Stands in for the action column on a row with no action, so the state keeps its right margin. */

@@ -216,6 +216,21 @@ function bench(over?: BenchOptions) {
   }
 }
 
+describe('enclosure', () => {
+  it('shows in the card with its own placeholder, and makes Send work with nothing typed', () => {
+    const { view, textarea, button, shell, sink } = bench()
+    expect(button.disabled).toBe(true)
+    act(() => { shell.enclose({ view: <p>1. Bonnet</p>, placeholder: 'Add anything else', sends: true, wrap: text => text, sent: () => {} }) })
+    expect(view.container.querySelector('[data-composer-enclosure]')?.textContent).toBe('1. Bonnet')
+    expect(textarea.placeholder).toBe('Add anything else')
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
+    expect(sink).toHaveBeenCalledWith('', [], 'queue')
+    act(() => { shell.enclose(null) })
+    expect(view.container.querySelector('[data-composer-enclosure]')).toBeNull()
+  })
+})
+
 describe('attach control', () => {
   /** Ordinary deployment limits: the attach split only reads `mediaTypes`. */
   const LIMITS = {

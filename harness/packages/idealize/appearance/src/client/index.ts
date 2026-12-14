@@ -28,7 +28,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
   actionCustomised, APPEARANCE_DEFAULTS, APPEARANCE_SETTINGS_NAMESPACE, CHAT_TITLE_DEFAULTS, clearSurfaceColours, EMPTY_ACTION,
   EMPTY_SURFACE,
-  fontStack, resolveStudioPaint, STUDIO_DEFAULTS, SURFACE_COLOUR_FIELDS, surfaceColoured, SURFACES, TERMINAL_DEFAULTS, uiScale,
+  fontStack, GRID_DEFAULTS, resolveStudioPaint, STUDIO_DEFAULTS, SURFACE_COLOUR_FIELDS, surfaceColoured, SURFACES, TERMINAL_DEFAULTS, uiScale,
   type ActionAppearance, type AppearanceSettings, type ChatTitleAppearance, type PresetId, type SurfaceAppearance, type SurfaceId,
   type StudioAppearanceSettings, type TerminalAppearanceSettings,
 } from '../appearance-settings.ts'
@@ -87,6 +87,7 @@ export interface AppearanceService {
    * reads it here and re-reads on {@link store} changes.
    * @returns the resolved paint, or undefined while the Studio stays on the app theme.
    */
+  modelPaint?: () => StudioBackdropPaint | undefined
   studioPaint: () => StudioBackdropPaint | undefined
 }
 
@@ -351,6 +352,8 @@ export function apply(ctx: ClientContext): void {
     setTerminal: (patch: Partial<TerminalAppearanceSettings>) => {
       write('terminal', { ...current().terminal, ...patch })
     },
+    setModel: patch => write('model', { ...current().model, ...patch }),
+    setGrid: patch => write('grid', { ...current().grid, ...patch }),
     setStudio: (patch: Partial<StudioAppearanceSettings>) => {
       write('studio', { ...current().studio, ...patch })
     },
@@ -365,6 +368,11 @@ export function apply(ctx: ClientContext): void {
       if (section === 'terminal') {
         // The theme *choice* survives a reset (V0's rule); the values layered over it go.
         write('terminal', { ...TERMINAL_DEFAULTS, theme: current().terminal.theme })
+        return
+      }
+      if (section === 'model') {
+        write('model', { ...STUDIO_DEFAULTS })
+        write('grid', { ...GRID_DEFAULTS })
         return
       }
       if (section === 'studio') {
@@ -391,6 +399,7 @@ export function apply(ctx: ClientContext): void {
     face,
     store,
     terminalPaint: () => resolveTerminalPaint(current().terminal),
+    modelPaint: () => resolveStudioPaint(current().model),
     studioPaint: () => resolveStudioPaint(current().studio),
   }
   ctx.provide('appearance', service)

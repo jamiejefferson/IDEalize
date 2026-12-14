@@ -110,18 +110,18 @@ function tiles(container: HTMLElement): string[] {
 // The host mount imports the locale runtime dynamically; under coverage
 // instrumentation that first import outruns the 5 s default (pre-existing flake, 8 Sep 2026).
 describe('AC-02: disabling a mode plugin removes its contribution', { timeout: 30_000 }, () => {
-  it('drops the three media seats and the conversation readings, and leaves every view tile standing', async () => {
+  it('drops the four media seats and the conversation readings, and leaves every view tile standing', async () => {
     const { ctx, slots } = await mountHost()
     const gallery = ctx.plugin(Gallery)
     await gallery.await()
 
     const view = renderLauncher()
     await act(async () => { await Promise.resolve() })
-    // Three seats from one plugin since 26 Nov 2026: Image (order 6), Sound
+    // Four seats from one plugin since 26 Nov 2026: Image (order 6), Sound
     // (order 7) and Video (order 8) render one grid over one row source.
-    // Disabling the row must drop all three.
+    // Disabling the row must drop all four.
     expect(slots.entries('conversation.view').map(entry => entry.options.id))
-      .toEqual(['chat', 'gallery', 'soundstage', 'motion'])
+      .toEqual(['chat', 'gallery', 'soundstage', 'motion', '3d'])
     expect(tiles(view.container)).toEqual(EXPECTED_TILES)
 
     // Disabling the row: the Gallery fiber goes, and everything it registered

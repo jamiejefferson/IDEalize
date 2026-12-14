@@ -23,7 +23,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
-import { extname, isAbsolute, relative, resolve } from 'node:path'
+import { basename, extname, isAbsolute, relative, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -36,7 +36,7 @@ import type {} from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { ArtefactId } from '@idealize/artefacts'
 import type { ArtefactRecord } from '@idealize/artefacts'
-import { GENERATION_SCHEMA_VERSION, isGenerationError, MEDIA_PRESETS, storedMediaModel } from '@idealize/generate'
+import { GENERATION_SCHEMA_VERSION, isGenerationError, mediaModelFor, MEDIA_PRESETS } from '@idealize/generate'
 import { speaks } from './sound-purpose.ts'
 import type {
   ActivityModelsSectionFace,
@@ -133,9 +133,35 @@ function whyMoved(error: unknown): string | undefined {
   }
 }
 
+/** Words in a model id that name one fixed operation on a picture, which ignores or narrows what the prompt asks for. */
+const ONE_OPERATION = new RegExp([
+  'segment|layer|perception|upscal|upsampl|background|rembg|birefnet|vector|svg|depth|mask|bbox',
+  'try-?on|erase|remov|paint|expand|reframe|restor|esrgan|aura-sr|extract',
+].join('|'))
+
+/** Id segments that name a model which changes a picture as the prompt describes. */
+const EDITS = /^(?:edit|edit-image|image-to-image)$/
+
+/**
+ * How well a model serves an ordinary request to change a picture: 2 for one
+ * published for editing, 1 for one that says nothing, 0 for one that does a
+ * single fixed operation such as cutting out an object or enlarging. Read from
+ * the id, because services file all three under one category.
+ * @param id - the model id.
+ * @returns the rank.
+ */
+export function editRank(id: string): 0 | 1 | 2 {
+  const segments = id.toLowerCase().split('/')
+  if (EDITS.test(segments.at(-1) ?? '')) return 2
+  // The first segment is the publisher, whose name says nothing about the model.
+  return segments.slice(1).some(segment => ONE_OPERATION.test(segment)) ? 0 : 1
+}
+
 /**
  * The model nearest the one that cannot serve: the longest shared id, so a
- * picture-only model lands on its own family's prompt model. Catalogue order breaks ties.
+ * picture-only model lands on its own family's prompt model. A picture model
+ * that does one fixed operation comes after every other, and of two equally
+ * near the one published for editing wins. Catalogue order breaks ties.
  * @param failed - the model that cannot serve.
  * @param pool - the models that could; never empty.
  * @returns the nearest.
@@ -149,8 +175,13 @@ export function closestModel(failed: GenCatalogEntry, pool: readonly GenCatalogE
     while (count < a.length && count < b.length && a[count] === b[count]) count++
     return count
   }
+  const nearer = (one: GenCatalogEntry, best: GenCatalogEntry): boolean => {
+    const [a, b] = [one, best].map(entry => entry.model.artefact === 'image' ? editRank(entry.model.id) : 1) as [number, number]
+    if ((a === 0) !== (b === 0)) return b === 0
+    return shared(one) === shared(best) ? a > b : shared(one) > shared(best)
+  }
   let best = pool[0]
-  for (const one of pool) if (best === undefined || shared(one) > shared(best)) best = one
+  for (const one of pool) if (best === undefined || nearer(one, best)) best = one
   return best
 }
 
@@ -308,6 +339,9 @@ interface AttachmentsFace {
   readImage(ref: never, signal?: AbortSignal): Promise<{ data: Uint8Array; ref: { mediaType: string } }>
 }
 
+/** The name `ctx.artefacts` gives a file: a date, then the first eight characters of the artefact's id. */
+const STORED_NAME = /^\d{4}-\d{2}-\d{2}_([0-9a-f]{8})\./
+
 /** `attached` or `attached:N`: a picture the person attached in this chat. */
 const ATTACHED = /^attached(?::(\d+))?$/i
 
@@ -368,7 +402,7 @@ export async function resolveReferenceImage(
     if (!record.mediaType.startsWith('image/')) {
       throw new Error(`${toolName}: reference_image ${reference} is ${record.mediaType}, not an image`)
     }
-    const bytes = await readFile(ctx.artefacts.resolve(record.id))
+    const bytes = await readFile(await ctx.artefacts.locate(record.id))
     return { mediaType: record.mediaType, data: bytes.toString('base64') }
   }
   const absolute = resolve(projectPath, reference)
@@ -389,6 +423,13 @@ export async function resolveReferenceImage(
   if (real === undefined ? escapes(projectPath, absolute) : escapes(await realpath(projectPath), real)) {
     throw new Error(`${toolName}: reference_image must be "attached", an artefact id or a path inside the project; ${reference} is none of these`)
   }
+  // A generated file's name carries the start of its artefact id, so a path from before a rename still names its picture.
+  const named = real === undefined ? STORED_NAME.exec(basename(absolute))?.[1] : undefined
+  const stored = named === undefined
+    ? undefined
+    : ctx.artefacts.list({ mediaType: 'image' }).find(one => one.id.startsWith(named)
+      && ctx.workspaceRegistry.get(one.provenance.workspaceId)?.path === projectPath)
+  if (stored !== undefined) return await resolveReferenceImage(ctx, toolName, String(stored.id), projectPath)
   const mediaType = IMAGE_TYPES_BY_EXTENSION[extname(absolute).toLowerCase()]
   if (mediaType === undefined) {
     throw new Error(`${toolName}: reference_image ${reference} is not a png, jpeg, webp or gif file`)
@@ -603,7 +644,7 @@ export function createGenerationTools(
         // only when none can do the work does the full list stay, so the
         // refusal names the missing key.
         const face = ctx.get('settings')?.get(ACTIVITY_NS) as ActivityModelsSectionFace | undefined
-        const stored = storedMediaModel(face, preset.id)
+        const { model: stored, own } = mediaModelFor(face, session.events, preset.id)
         const every: GenCatalogEntry[] = ctx.generation.compatible(preset.requiredCapabilities)
         // A speech model reads its prompt aloud, so it only ever serves a call
         // for speech, and a call for speech only ever runs on one. A call that
@@ -626,7 +667,9 @@ export function createGenerationTools(
           && (reference === undefined || candidate.model.inputModalities.includes('image'))
         const keyed = compatible.filter(entry => !unkeyed.has(entry.backend))
         const candidates: GenCatalogEntry[] = keyed.some(runnable) ? keyed : compatible
-        const first = candidates.find(runnable)
+        const able = candidates.filter(runnable)
+        // With no choice stored, a picture is never handed to a model that does one fixed operation while another can edit it.
+        const first = able.find(entry => reference === undefined || spec.artefact !== 'image' || editRank(entry.model.id) > 0) ?? able[0]
         if (first === undefined) {
           const availability = ctx.generation.availability(preset.requiredCapabilities)
           const recovery = availability.state === 'unavailable' ? ` ${availability.recovery}` : ''
@@ -674,7 +717,8 @@ export function createGenerationTools(
         }
         let offered = fallback
         try {
-          offered = await ctx.waterfall('generation/choose-model', choice, () => Promise.resolve(fallback))
+          // A model the person picked for this chat is an instruction, so nothing is asked to better it.
+          if (!own || stored === null) offered = await ctx.waterfall('generation/choose-model', choice, () => Promise.resolve(fallback))
         } catch (error) {
           // A chooser that fails never fails the generation: the call runs on the stored choice.
           ctx.logger.warn(`${spec.toolName}: choosing a model failed, the stored choice runs: ${String(error)}`)

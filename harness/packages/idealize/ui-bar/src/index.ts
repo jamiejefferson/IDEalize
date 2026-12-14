@@ -27,6 +27,9 @@
  * - `POST /idealize/bar/reveal` — reveal a fenced path in the macOS Finder.
  * - `POST /idealize/bar/open` — open a fenced file in its default macOS
  *   application; a file the system would run instead of open is refused.
+ * - `POST /idealize/bar/locate` — which of a list of paths are files behind
+ *   the viewer fence, and whether the viewer or the file's own application
+ *   shows each (the links in a terminal's output).
  * - `POST /idealize/bar/write` — overwrite a fenced text file (409 when its size moved).
  * - `POST /idealize/bar/notes` — the rail's Notes scratchpad: the current
  *   note's path, created on first use (`{ fresh: true }` starts a new one),
@@ -206,6 +209,14 @@ const BINARY_EXT = new Set([
   '.class', '.jar', '.exe', '.dll', '.bin', '.iso', '.sqlite', '.db', '.heic', '.psd', '.ai',
 ])
 
+/** Documents that hold no text to show either, though the file itself may not say so until it is read. */
+const NO_PREVIEW_EXT = new Set([
+  ...BINARY_EXT, '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.key', '.pages', '.numbers', '.fig', '.sketch', '.tiff', '.tif', '.avif',
+])
+
+/** The most paths one locate request names: the candidates on one line of a terminal. */
+const LOCATE_CAP = 64
+
 /**
  * The macOS launcher behind `POST /idealize/bar/open`, held as an object so
  * the route suite replaces `open` and no test starts an application.
@@ -282,7 +293,7 @@ export function apply(ctx: Context): void {
      * viewer). Symlinks resolve before the check, so a link that escapes them
      * all is refused.
      */
-    const viewFencedPath = async (raw: string): Promise<string | undefined> => {
+    const viewFencedPath = async (raw: string, roots?: readonly string[]): Promise<string | undefined> => {
       let resolved: string
       try {
         resolved = await realpath(fromHome(raw))
@@ -290,15 +301,17 @@ export function apply(ctx: Context): void {
         return undefined
       }
       if (isSecretPath(resolved, homedir(), dshHome)) return undefined
-      const roots = [
-        homedir(),
-        ...webCtx.workspaceRegistry.list().map(workspace => workspace.path),
-        ...await aliasRoots(),
-        // Files pulled by Cloud Sync open in the viewer wherever the app's data folder sits.
-        ...await realpath(cloudHoldingFolder(dshHome)).then(folder => [folder], () => []),
-      ]
-      return insideRoots(resolved, roots) ? resolved : undefined
+      return insideRoots(resolved, roots ?? await viewRoots()) ? resolved : undefined
     }
+
+    /** The folders the viewer fence opens on, read once for a caller with many paths. */
+    const viewRoots = async (): Promise<string[]> => [
+      homedir(),
+      ...webCtx.workspaceRegistry.list().map(workspace => workspace.path),
+      ...await aliasRoots(),
+      // Files pulled by Cloud Sync open in the viewer wherever the app's data folder sits.
+      ...await realpath(cloudHoldingFolder(dshHome)).then(folder => [folder], () => []),
+    ]
 
     /**
      * The documentation fence: the documentation folder plus each project's
@@ -454,6 +467,22 @@ export function apply(ctx: Context): void {
         return
       }
       sendJson(res, 200, { ok: true })
+    })
+
+    register('/idealize/bar/locate', true, async (req, res) => {
+      const { paths } = JSON.parse(await readBody(req)) as { paths?: unknown }
+      if (!Array.isArray(paths) || paths.length > LOCATE_CAP || !paths.every(path => typeof path === 'string')) {
+        sendJson(res, 422, { error: `paths must be a list of at most ${String(LOCATE_CAP)} strings` })
+        return
+      }
+      const roots = await viewRoots()
+      const files = await Promise.all(paths.map(async (path: string) => {
+        const target = await viewFencedPath(path, roots)
+        // A file that went between the two reads is no file.
+        if (target === undefined || !await stat(target).then(info => info.isFile(), () => false)) return null
+        return NO_PREVIEW_EXT.has(extname(target).toLowerCase()) ? 'application' : 'viewer'
+      }))
+      sendJson(res, 200, { files })
     })
 
     /** A single path component that cannot climb out of its parent (V0's createFolder rule). */

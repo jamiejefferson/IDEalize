@@ -539,6 +539,27 @@ describe('IdealizeComm.spawn into a space', () => {
     expect(JSON.stringify(followups[0])).toContain('Three hero images')
   })
 
+  it('starts a Studio chat on Studio\'s own model, and a plain chat on Chat\'s', async () => {
+    const { comm, ctx, home } = await bench()
+    const create = vi.spyOn(ctx.get('agents') as unknown as { create(options: { agentOptions: unknown }): Promise<unknown> }, 'create')
+    const asked: string[] = []
+    let studio: { provider: string; model: string } | undefined = { provider: 'light', model: 'mini' }
+    const provide = (ctx as unknown as { provide(name: string, value: unknown): void }).provide.bind(ctx)
+    provide('idealizeDefaultModel', { forSpace: async (space: string) => { asked.push(space); return studio } })
+    const runsOn = async (request: Record<string, unknown>): Promise<unknown> => {
+      expect((await comm.handle({ command: 'spawn', path: home, body: 'One image', ...request })).ok).toBe(true)
+      return create.mock.calls.at(-1)?.[0].agentOptions
+    }
+    expect(await runsOn({ space: 'images' })).toEqual({ provider: 'light', model: 'mini' })
+    expect(await runsOn({ space: 'video' })).toEqual({ provider: 'light', model: 'mini' })
+    expect(asked).toEqual(['studio', 'studio'])
+    expect(await runsOn({ space: 'chat' })).toEqual({ provider: 'p', model: 'm' })
+    expect(await runsOn({ space: 'images', model: 'named' })).toEqual({ provider: 'p', model: 'named' })
+    expect(asked).toHaveLength(2)
+    studio = undefined
+    expect(await runsOn({ space: 'images' })).toEqual({ provider: 'p', model: 'm' })
+  })
+
   it('caps the image, sound and video chats a chat\'s shell can start in one launch, and leaves the person and plain chats alone', async () => {
     const { comm, home } = await bench()
     const media = (from: string) => comm.handle({ command: 'spawn', path: home, body: 'One image', space: 'images', from }, { shell: true })

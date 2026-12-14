@@ -11,7 +11,7 @@ import { APPEARANCE_DEFAULTS, type AppearanceSettings } from '../appearance-sett
 export type ModeId = 'light' | 'dark' | 'system'
 
 /** The panel's tabs (V0 AppearanceSection, then V1's Studio). */
-export const SECTIONS = ['theme', 'sessions', 'files', 'chat', 'doc', 'terminal', 'studio'] as const
+export const SECTIONS = ['theme', 'sessions', 'files', 'chat', 'doc', 'terminal', 'studio', 'model'] as const
 
 /** One of {@link SECTIONS}. */
 export type SectionId = typeof SECTIONS[number]

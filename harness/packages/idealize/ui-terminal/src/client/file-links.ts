@@ -1,86 +1,148 @@
 /**
- * Markdown paths in a terminal chat's output become links that open in the
- * app's file viewer (JJ, 30 Sep 2026: "md file links in the chat should open
- * in the file viewer inside idealize"). An agent in the terminal prints the
- * files it writes (`Write(docs/plan.md)`, `Wrote 40 lines to notes.md`); a
- * click on one shows it beside the chat instead of leaving the app.
+ * Files named in a terminal chat's output become links that open in the app
+ * (JJ, 30 Sep 2026: "md file links in the chat should open in the file viewer
+ * inside idealize"; 14 Dec 2026: "outputs that include a file or web address
+ * don't allow a click").
  *
- * Only paths the viewer says it shows are linked, and a relative one resolves
- * against the chat's folder, which is where the agent runs. A row that wraps
- * is read as one line with its neighbours, so a long path broken across rows
- * still links whole. A click that ends a drag-selection opens nothing.
+ * Printed text does not say where a file name starts or ends: names hold
+ * spaces and brackets, and a sentence runs straight on from them. So this
+ * module only proposes candidates and the app's file viewer answers which
+ * ones exist. The longest that does is the link, and a word that merely looks
+ * like a file name is never one. A relative path resolves against the chat's
+ * folder, which is where the agent runs.
  */
-import type { IBuffer, IBufferRange, ILink, ILinkProvider } from '@xterm/xterm'
+import type { ILink, ILinkProvider } from '@xterm/xterm'
+import { opensLink, printedLines, spanOnRow, type LinkGrid, type RowSpan } from './link-lines.ts'
+import type { LinkRefresh } from './link-refresh.ts'
+import { SCHEME_ADDRESS } from './web-links.ts'
+
+/** Opens one file. */
+export type FileOpener = () => void
 
 /** The viewer a terminal link opens into (structurally the chat's file viewer). */
 export interface TerminalFileViewer {
-  /** Whether the viewer shows this file. */
-  shows(path: string): boolean
-  /** Show the file. */
-  open(path: string): void
+  /**
+   * How each path opens; undefined for one that is not a file the app may show.
+   * Absent on a viewer that cannot say, which links nothing.
+   */
+  openers?(paths: readonly string[]): Promise<readonly (FileOpener | undefined)[]>
 }
 
-/** The grid face the provider reads (a slice of xterm's `Terminal`). */
-export interface LinkGrid {
-  readonly buffer: { readonly active: IBuffer }
-  readonly cols: number
-  hasSelection(): boolean
-}
+/** Where a name with an extension can end: before a space, a closing mark or the sentence's own punctuation. */
+const NAME_END = /\.(?=\w*[a-z])\w{1,10}(?=$|[\s"'`)\]}>,;:!?*│]|\.(?:\s|$))/gi
 
-/**
- * A path token: optional `~`, `.` or `..` anchor, folders, and a file ending
- * in `.md` or `.markdown`. The lookbehind keeps it from starting mid-word; the
- * lookahead stops `notes.md.bak` and `notes.mdx` matching while letting a
- * sentence's full stop, a closing bracket or a `:line` suffix follow.
- */
-const MARKDOWN_PATH = /(?<![\w@%+\-./~])(?:~|\.{1,2})?\/?(?:[\w@%+\-.]+\/)*[\w@%+\-.]+\.(?:md|markdown)(?![\w/-]|\.\w)/gi
+/** A path with no extension, which needs a folder to look like a path (`bin/setup`). */
+const BARE_PATH = /(?<![^\s"'`([{<=:,])[\w@~.+-]*\/(?:[\w@%+\-.]+\/)*[\w@%+-]+(?![\w@%+\-/]|\.\w)/g
 
-/** One logical line: its text and, per UTF-16 unit, the 0-based cell it came from. */
-interface LogicalLine {
-  text: string
-  cells: { x: number; y: number }[]
-}
+/** Marks a name never holds; the walk back from an extension stops here. */
+const NEVER_IN_A_NAME = /["`<>|│─╭╰⎿\0]/
 
-/**
- * Read the logical line holding buffer row `y`: back to the row that does not
- * continue a wrap, forward while the next row does.
- * @param buffer - the active buffer.
- * @param y - 0-based buffer row.
- * @param cols - the grid's width in cells.
- * @returns the line's text with a cell for each of its code units.
- */
-function logicalLine(buffer: IBuffer, y: number, cols: number): LogicalLine {
-  let first = y
-  while (first > 0 && buffer.getLine(first)?.isWrapped === true) first -= 1
-  let last = y
-  while (buffer.getLine(last + 1)?.isWrapped === true) last += 1
-  const line: LogicalLine = { text: '', cells: [] }
-  for (let row = first; row <= last; row += 1) {
-    const bufferLine = buffer.getLine(row)
-    if (bufferLine === undefined) break
-    for (let x = 0; x < Math.min(cols, bufferLine.length); x += 1) {
-      const cell = bufferLine.getCell(x)
-      // The second half of a wide glyph has width 0 and no text of its own.
-      if (cell === undefined || cell.getWidth() === 0) continue
-      const chars = cell.getChars() === '' ? ' ' : cell.getChars()
-      line.text += chars
-      for (let unit = 0; unit < chars.length; unit += 1) line.cells.push({ x, y: row })
-    }
-  }
-  return line
-}
+/** Marks a name can start after, and may also hold. */
+const CAN_PRECEDE = /[\s'()[\]{}=:,*]/
+
+/** The most spaces a name is read across, and the most characters. */
+const SPACES = 6
+const LENGTH = 400
+
+/** The most candidates one line proposes; the host route takes no more at once. */
+export const MAX_CANDIDATES = 64
+
+/** A piece of a line that may name a file. */
+interface Candidate { from: number; to: number; path: string }
 
 /**
  * A printed path, made openable: absolute and `~/` paths as printed, others
- * under the chat's folder.
+ * under the chat's folder. Shell escapes and a `file://` prefix are undone.
  * @param printed - the path as the output spells it.
  * @param cwd - the chat's folder, when known.
  * @returns the path to open, or undefined for a relative path with no folder.
  */
 export function terminalFilePath(printed: string, cwd: string | undefined): string | undefined {
-  if (printed.startsWith('/') || printed.startsWith('~/')) return printed
+  if (/^file:\/\//i.test(printed)) {
+    try {
+      return decodeURIComponent(new URL(printed).pathname)
+    } catch {
+      return undefined
+    }
+  }
+  const path = printed.replace(/\\([^\w])/g, '$1')
+  if (path.startsWith('/') || path.startsWith('~/')) return path
   if (cwd === undefined || cwd === '') return undefined
-  return `${cwd.replace(/\/+$/, '')}/${printed.replace(/^\.\//, '')}`
+  return `${cwd.replace(/\/+$/, '')}/${path.replace(/^\.\//, '')}`
+}
+
+/**
+ * The pieces of a line that may name a file, for the viewer to check.
+ * @param text - the line.
+ * @param cwd - the chat's folder, when known.
+ * @returns the candidates, at most {@link MAX_CANDIDATES}.
+ */
+export function fileCandidates(text: string, cwd: string | undefined): Candidate[] {
+  const found: Candidate[] = []
+  const web = [...text.matchAll(SCHEME_ADDRESS)].map(match => ({ from: match.index, to: match.index + match[0].length }))
+  const add = (from: number, to: number): void => {
+    // A web address is the web links' own.
+    if (web.some(address => from < address.to && to > address.from)) return
+    const path = terminalFilePath(text.slice(from, to), cwd)
+    if (path !== undefined) found.push({ from, to, path })
+  }
+  for (const match of text.matchAll(NAME_END)) {
+    const to = match.index + match[0].length
+    let spaces = 0
+    for (let from = match.index; from >= Math.max(0, to - LENGTH); from -= 1) {
+      const before = text[from - 1]
+      const edge = before === undefined || NEVER_IN_A_NAME.test(before)
+      if ((edge || CAN_PRECEDE.test(before)) && text[from] !== ' ') add(from, to)
+      if (edge) break
+      if (before === ' ' && (spaces += 1) > SPACES) break
+    }
+  }
+  for (const match of text.matchAll(BARE_PATH)) add(match.index, match.index + match[0].length)
+  return found.slice(0, MAX_CANDIDATES)
+}
+
+/** How long an answer stands before the next hover checks it again in the background. */
+const FRESH_MS = 2000
+
+/** The most answers kept; a long session names more files than anyone points at twice. */
+const KEPT = 2000
+
+/**
+ * The viewer's answers, remembered. xterm asks again every time the hovered
+ * row is redrawn, which a working agent does several times a second; an
+ * answer that came late each time would leave the link off at the moment of
+ * the click. A known path therefore answers at once and is refreshed behind.
+ * @param viewer - reads the viewer at the time of the hover.
+ * @returns a lookup that calls back with the openers, at once when all are known.
+ */
+function rememberedOpeners(
+  viewer: () => TerminalFileViewer | undefined,
+): (paths: readonly string[], done: (openerOf: (path: string) => FileOpener | undefined, late: boolean) => void) => void {
+  let asked: TerminalFileViewer | undefined
+  const known = new Map<string, { opener: FileOpener | undefined; at: number }>()
+  return (paths, done) => {
+    const source = viewer()
+    if (source !== asked || known.size > KEPT) known.clear()
+    asked = source
+    const read = (path: string): FileOpener | undefined => known.get(path)?.opener
+    const now = Date.now()
+    const due = paths.filter(path => now - (known.get(path)?.at ?? 0) > FRESH_MS)
+    const late = paths.some(path => !known.has(path))
+    // Marked as asked before the answer lands, so a redraw meanwhile asks nothing twice.
+    for (const path of due) {
+      const entry = known.get(path)
+      if (entry !== undefined) entry.at = now
+    }
+    const answer = source?.openers === undefined || due.length === 0
+      ? undefined
+      // A host that cannot answer links nothing for now; the next hover past the limit asks again.
+      : source.openers(due).catch(() => []).then((openers: readonly (FileOpener | undefined)[]) => {
+        if (asked !== source) return
+        for (const [index, path] of due.entries()) known.set(path, { opener: openers[index], at: Date.now() })
+      })
+    if (late && answer !== undefined) void answer.then(() => { done(read, true) })
+    else done(read, false)
+  }
 }
 
 /**
@@ -88,43 +150,53 @@ export function terminalFilePath(printed: string, cwd: string | undefined): stri
  * @param grid - the terminal whose output is read.
  * @param cwd - reads the chat's folder at the time of the hover.
  * @param viewer - reads the viewer at the time of the hover; undefined links nothing.
+ * @param refresh - looks again under the pointer, which may have stopped before a late answer.
  * @returns the provider to hand `terminal.registerLinkProvider`.
  */
-export function markdownPathLinks(
+export function fileLinks(
   grid: LinkGrid,
   cwd: () => string | undefined,
   viewer: () => TerminalFileViewer | undefined,
+  refresh: Pick<LinkRefresh, 'passing' | 'refresh'>,
 ): ILinkProvider {
+  const openers = rememberedOpeners(viewer)
+  let request = 0
   return {
     provideLinks(bufferLineNumber, callback) {
-      const opener = viewer()
-      if (opener === undefined) {
+      if (refresh.passing()) {
         callback(undefined)
         return
       }
+      request += 1
+      const asked = request
       const row = bufferLineNumber - 1
-      const line = logicalLine(grid.buffer.active, row, grid.cols)
-      const links: ILink[] = []
-      for (const match of line.text.matchAll(MARKDOWN_PATH)) {
-        const path = terminalFilePath(match[0], cwd())
-        if (path === undefined || !opener.shows(path)) continue
-        const from = line.cells[match.index]
-        const to = line.cells[match.index + match[0].length - 1]
-        // Every unit of the text came from a cell, so both ends are present.
-        if (from === undefined || to === undefined) continue
-        // xterm asks row by row: hand back only the links that touch this one.
-        if (from.y > row || to.y < row) continue
-        const range: IBufferRange = { start: { x: from.x + 1, y: from.y + 1 }, end: { x: to.x + 1, y: to.y + 1 } }
-        links.push({
-          range,
-          text: match[0],
-          activate: () => {
-            if (grid.hasSelection()) return
-            opener.open(path)
-          },
-        })
+      const candidates = printedLines(grid, row).flatMap(line =>
+        fileCandidates(line.text, cwd()).flatMap((candidate) => {
+          const span = spanOnRow(line, candidate.from, candidate.to, row)
+          return span === undefined ? [] : [{ ...candidate, span, text: line.text.slice(candidate.from, candidate.to) }]
+        }))
+      if (candidates.length === 0) {
+        callback(undefined)
+        return
       }
-      callback(links.length === 0 ? undefined : links)
+      const paths = [...new Set(candidates.map(candidate => candidate.path))].slice(0, MAX_CANDIDATES)
+      openers(paths, (openerOf, late) => {
+        // The pointer has moved to another row: xterm would file this answer under that one.
+        if (asked !== request) return
+        const taken: RowSpan[] = []
+        const links: ILink[] = []
+        for (const { path, span, text } of candidates.sort((a, b) => (b.to - b.from) - (a.to - a.from))) {
+          if (openerOf(path) === undefined || taken.some(other => span.start <= other.end && span.end >= other.start)) continue
+          taken.push(span)
+          links.push({
+            range: { start: { x: span.start, y: row + 1 }, end: { x: span.end, y: row + 1 } },
+            text,
+            activate: (event) => { if (opensLink(event, grid)) openerOf(path)?.() },
+          })
+        }
+        callback(links.length === 0 ? undefined : links)
+        if (late) refresh.refresh()
+      })
     },
   }
 }

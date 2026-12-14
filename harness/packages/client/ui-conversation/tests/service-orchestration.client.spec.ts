@@ -156,6 +156,57 @@ describe('ConversationController', () => {
   })
 })
 
+describe('InputHub enclosures', () => {
+  const enclosure = (sends = true) => ({ sends, placeholder: 'Add anything else', wrap: (text: string) => `notes|${text}`, sent: vi.fn() })
+
+  it('sends an enclosure with nothing typed, once, and reports it sent', async () => {
+    const b = await bench()
+    const notes = enclosure()
+    b.shell.enclose(notes)
+    b.shell.submit()
+    b.shell.submit()
+    await vi.waitFor(() => { expect(notes.sent).toHaveBeenCalledOnce() })
+    expect(b.prompt).toHaveBeenCalledOnce()
+    expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: 'notes|' }], 'queue')
+    expect(b.shell.snapshot.enclosure).toBeUndefined()
+    await b.runtime.dispose()
+  })
+
+  it('carries what was typed with the enclosure', async () => {
+    const b = await bench()
+    b.shell.enclose(enclosure())
+    b.shell.setDraft('keep the colour')
+    b.shell.submit()
+    await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: 'notes|keep the colour' }], 'queue') })
+    await b.runtime.dispose()
+  })
+
+  it('puts the enclosure back with the text when the message is refused', async () => {
+    const b = await bench()
+    const notes = enclosure()
+    b.prompt.mockResolvedValueOnce({ ok: false, error: { code: 'internal', message: 'no', details: {} } } as never)
+    b.shell.enclose(notes)
+    b.shell.setDraft('keep the colour')
+    b.shell.submit()
+    await vi.waitFor(() => { expect(b.shell.snapshot.draft).toBe('keep the colour') })
+    expect(b.shell.outgoingEnclosure()).toBe(notes)
+    expect(notes.sent).not.toHaveBeenCalled()
+    await b.runtime.dispose()
+  })
+
+  it('leaves the message alone when the enclosure has nothing to send', async () => {
+    const b = await bench()
+    b.shell.enclose(enclosure(false))
+    b.shell.submit()
+    expect(b.prompt).not.toHaveBeenCalled()
+    b.shell.setDraft('hello')
+    b.shell.submit()
+    await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: 'hello' }], 'queue') })
+    expect(b.shell.snapshot.enclosure?.placeholder).toBe('Add anything else')
+    await b.runtime.dispose()
+  })
+})
+
 describe('InputHub queue steering (empty-draft accelerated Enter)', () => {
   const row = (id: string): QueuedMessage => ({
     id: id as never,

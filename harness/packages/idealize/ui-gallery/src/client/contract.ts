@@ -99,6 +99,8 @@ export interface GalleryTurn {
   readonly startedAt: number
   /** The person's message that opened the turn; empty until its `user/message` is joined. */
   readonly prompt: string
+  /** Messages sent while this turn was still running, in log order. */
+  readonly followUps?: readonly GalleryPrompt[]
   readonly phase: GalleryTurnPhase
   /** The generation calls the turn made, in log order. */
   readonly callIds: readonly string[]

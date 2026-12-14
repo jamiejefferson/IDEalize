@@ -54,7 +54,7 @@ function entry(roster: readonly SpaceRosterEntry[], id: string): SpaceRosterEntr
 describe('the roster payload', () => {
   it('serves every declared space in chooser order, so no space can be filtered out of the chooser', () => {
     expect(spaceRoster(facts()).map(space => space.id))
-      .toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion'])
+      .toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion', '3d'])
     expect(ROSTER_PATH).toBe('/idealize/spaces')
   })
 
@@ -89,7 +89,7 @@ describe('the roster payload', () => {
       ['terminal', 1],
       ['gallery', 1],
       ['soundstage', 1],
-      ['motion', 1],
+      ['motion', 1], ['3d', 2],
     ])
   })
 
@@ -105,7 +105,7 @@ describe('the roster payload', () => {
       ['terminal', 4],
       ['gallery', 1],
       ['soundstage', 1],
-      ['motion', 1],
+      ['motion', 1], ['3d', 5],
     ])
     expect(entry(roster, 'chat').brains.map(brain => brain.id))
       .toEqual(['coding', 'design', 'writing', 'admin', 'free'])

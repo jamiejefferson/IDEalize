@@ -26,8 +26,9 @@ import { FitAddon } from '@xterm/addon-fit'
 // bundle purity gate forbids cross-plugin value imports).
 import type { TerminalPaint, TerminalPaperPaint } from '@idealize/appearance/client'
 import { XTERM_CSS } from './xterm-css.ts'
-import { markdownPathLinks, type TerminalFileViewer } from './file-links.ts'
-import { webLinks } from './web-links.ts'
+import { fileLinks, type TerminalFileViewer } from './file-links.ts'
+import { linkRefresh, type LinkRefresh } from './link-refresh.ts'
+import { plainWebLinks, webLinks } from './web-links.ts'
 import css from './TerminalView.module.css'
 
 const STYLE_ID = 'idealize-xterm-css'
@@ -163,17 +164,19 @@ interface Attachment {
   noPrompts?: boolean
   /** The pending refit's animation frame; undefined when none is queued. */
   frame: number | undefined
-  /** The folder the shell opened in; relative Markdown paths in its output resolve here. */
+  /** Keeps the link under a resting pointer current. */
+  links: LinkRefresh
+  /** The folder the shell opened in; relative paths in its output resolve here. */
   cwd: string | undefined
 }
 
 const attachments = new Map<string, Attachment>()
 
-/** Reads the app's file viewer when a Markdown path is hovered; unset links nothing. */
+/** Reads the app's file viewer when a file name is hovered; unset links nothing. */
 let fileViewer: () => TerminalFileViewer | undefined = () => undefined
 
 /**
- * Point every grid's Markdown path links at the app's file viewer.
+ * Point every grid's file links at the app's file viewer.
  * @param read - reads the viewer at the time of a hover (it may come and go).
  */
 export function setTerminalFileViewer(read: () => TerminalFileViewer | undefined): void {
@@ -336,6 +339,7 @@ function createAttachment(): Attachment {
   })
   const fit = new FitAddon()
   terminal.loadAddon(fit)
+  const links = linkRefresh(() => terminal)
   const attachment: Attachment = {
     terminal,
     fit,
@@ -347,8 +351,11 @@ function createAttachment(): Attachment {
     transport: undefined,
     frame: undefined,
     cwd: undefined,
+    links,
   }
-  terminal.registerLinkProvider(markdownPathLinks(terminal, () => attachment.cwd, () => fileViewer()))
+  // Files first: a name the viewer knows (`logo.ai`) is never taken for a domain.
+  terminal.registerLinkProvider(fileLinks(terminal, () => attachment.cwd, () => fileViewer(), links))
+  terminal.registerLinkProvider(plainWebLinks(terminal))
   return attachment
 }
 
@@ -796,7 +803,10 @@ export function TerminalView({ sessionId, cwd, activity, plain = false, transpor
     current.listeners.add(rerender)
     // xterm ignores a second open(); a cached grid moves its element by hand.
     if (current.terminal.element !== undefined) host.append(current.terminal.element)
-    else current.terminal.open(host)
+    else {
+      current.terminal.open(host)
+      current.links.follow()
+    }
     // Now, not next frame: the open below reports this size to the host.
     refit(current)
     current.terminal.focus()

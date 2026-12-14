@@ -82,7 +82,7 @@ describe('the backdrop styles', () => {
     expect(outside.length).toBeGreaterThan(0)
     for (const value of outside) {
       expect(value).toContain(':root[data-idealize-backdrop]')
-      expect(value).toContain(':has(.root)')
+      expect(value).toContain(':has(.root')
     }
   })
 })

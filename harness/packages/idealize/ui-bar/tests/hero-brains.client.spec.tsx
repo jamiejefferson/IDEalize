@@ -133,7 +133,7 @@ async function settle(): Promise<void> {
   await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 }
 
-const tile = (view: ReturnType<typeof mount>['view'], id: 'chat' | 'coding' | 'studio'): HTMLElement =>
+const tile = (view: ReturnType<typeof mount>['view'], id: 'chat' | 'coding' | 'studio' | '3d'): HTMLElement =>
   view.container.querySelector<HTMLElement>(`[data-view-tile="${id}"]`)!
 
 const LAUNCHES: TerminalLaunches = {
@@ -160,6 +160,16 @@ describe('the three views', () => {
     expect(tile(view, 'studio').textContent).toContain('Make images, video and sound.')
     expect(view.container.textContent?.toLowerCase()).not.toContain('brain')
     expect(view.container.querySelector('button:disabled')).toBeNull()
+  })
+
+  it('opens 3D from the fourth tile with the chat preset', async () => {
+    const { view, enter } = mount({
+      roster: [...ROSTER, { ...CHAT, id: '3d' }],
+      access: { coding: { state: 'unavailable', reason: 'no-access', model: null } },
+    })
+    await settle()
+    fireEvent.click(tile(view, '3d').querySelector('button')!)
+    expect(enter).toHaveBeenCalledWith('3d', 'coding', 's1')
   })
 
   it('prefers the core preset, and falls back to a view\'s default and then its first', () => {

@@ -330,6 +330,7 @@ describe('joinPrompts', () => {
       [{ messageId: 'b', seq: 11, text: 'second' }, { messageId: 'a', seq: 3, text: 'first' }, { messageId: 'c', seq: 12, text: 'steering' }],
     )
     expect(joined.map(entry => [entry.turn, entry.prompt])).toEqual([[3, ''], [2, 'second'], [1, 'first']])
+    expect(joined[1]?.followUps).toEqual([{ messageId: 'c', seq: 12, text: 'steering' }])
     // A message before any turn belongs to none.
     expect(joinPrompts([turn(1, 5)], [{ messageId: 'z', seq: 1, text: 'early' }])[0]?.prompt).toBe('')
   })

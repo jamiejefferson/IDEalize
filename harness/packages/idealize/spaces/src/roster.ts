@@ -269,7 +269,7 @@ export function spaceRoster(facts: SpaceRosterFacts): SpaceRosterEntry[] {
   const worksIn = new Map(brains.map(brain =>
     [brain.id, presetSpaces(brain.id, facts.rolePresets, facts.storedSpaces[brain.id])]))
   return LAUNCHABLE_SPACES.map((space) => {
-    const here = brains.filter(brain => worksIn.get(brain.id)?.includes(space.id) === true)
+    const here = brains.filter(brain => worksIn.get(brain.id)?.includes(space.id === '3d' && !facts.storedSpaces[brain.id]?.includes('3d') ? 'chat' : space.id) === true)
     const marked = defaultBrainId(space, here, facts.defaultPreset)
     return {
       id: space.id,

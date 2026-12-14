@@ -89,7 +89,8 @@
 .segment {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(max-content, 1fr);
+  overflow-x: auto;
   gap: 4px;
   padding: 3px;
   border-radius: 8px;
@@ -414,7 +415,8 @@
 .tabs {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(max-content, 1fr);
+  overflow-x: auto;
   flex-shrink: 0;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
   padding: 0 8px;

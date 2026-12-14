@@ -37,6 +37,7 @@ function mount(prepare?: (draft: AppearanceState) => void) {
     setScalars: vi.fn(),
     setTerminal: vi.fn(),
     setStudio: vi.fn(),
+    setModel: vi.fn(), setGrid: vi.fn(),
     setChatTitle: vi.fn(),
     resetSection: vi.fn(),
   }
@@ -54,9 +55,9 @@ describe('AppearancePanel', () => {
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 
-  it('shows seven tabs, the status row and the Theme tab by default', () => {
+  it('shows eight tabs, the status row and the Theme tab by default', () => {
     const { face } = mount()
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Theme', 'Projects', 'Panels', 'Chat', 'Document', 'Terminal', 'Studio'])
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Theme', 'Projects', 'Panels', 'Chat', 'Document', 'Terminal', 'Studio', '3D'])
     // The panel is exempt from the surface it sits in, so editing the drawer's type never garbles the editor.
     expect(screen.getByRole('complementary').hasAttribute('data-idealize-surface-exempt')).toBe(true)
     expect(screen.getByText('Following IDEalize')).toBeDefined()
@@ -510,4 +511,13 @@ describe('AppearancePanel', () => {
     fireEvent.click(screen.getByRole('option', { name: 'System' }))
     expect(face.setUiFont).toHaveBeenCalledWith('')
   })
+})
+
+it('adjusts the perspective grid independently of Studio', () => {
+  const { face } = mount(draft => { draft.section = 'model' })
+  const card = within(screen.getByRole('region',{name:'Perspective grid'}))
+  expect(card.getAllByRole('slider')).toHaveLength(7)
+  fireEvent.change(card.getByRole('slider',{name:'Horizon'}),{target:{value:'60'}})
+  expect(face.setGrid).toHaveBeenCalledWith({horizon:60})
+  expect(face.setStudio).not.toHaveBeenCalled()
 })

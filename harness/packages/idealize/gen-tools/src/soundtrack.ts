@@ -124,7 +124,7 @@ export async function resolveInput(
     if (!record.mediaType.startsWith(`${name}/`)) {
       throw new Error(`${tool}: ${name} ${reference} is ${record.mediaType}, not ${name === 'video' ? 'a video' : 'a sound'}`)
     }
-    return ctx.artefacts.resolve(record.id)
+    return await ctx.artefacts.locate(record.id)
   }
   const absolute = resolve(projectPath, reference)
   const escapes = (root: string, candidate: string): boolean => {

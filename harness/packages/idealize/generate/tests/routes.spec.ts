@@ -186,3 +186,68 @@ describe('GET /idealize/brains/media/example', () => {
     expect((await get(port, '/idealize/brains/media/example?backend=shop&model=x', 'example.com')).status).toBe(403)
   })
 })
+
+describe('/idealize/generate/picks', () => {
+  /** A chat whose log the route appends to, as the session store would hand it over. */
+  function openChat(ctx: Context, id: string): { type: string; data: unknown }[] {
+    const events: { type: string; data: unknown }[] = []
+    const held = { events, append: (type: string, data: unknown) => { events.push({ type, data }) } }
+    ctx.provide('sessions', { get: (asked: string) => (asked === id ? held : undefined) } as never)
+    return events
+  }
+
+  const post = async (port: number, body: unknown, headers: Record<string, string> = { 'x-idealize-auth': '1' }): Promise<{ status: number; body: unknown }> => {
+    const response = await fetch(`http://127.0.0.1:${String(port)}/idealize/generate/picks`, { method: 'POST', headers, body: JSON.stringify(body) })
+    const text = await response.text()
+    return { status: response.status, body: text.startsWith('{') ? JSON.parse(text) as unknown : text }
+  }
+
+  it('keeps a pick in its own chat, over the default, until the chat goes back to the default', async () => {
+    const { ctx, port } = await boot({ motion: { provider: 'mute', model: 'still' } })
+    const events = openChat(ctx, 'one')
+    const inputs = (id: string): Promise<{ status: number; body: unknown }> => get(port, `/idealize/generate/inputs?space=motion&sessionId=${id}`)
+    expect(await inputs('one')).toMatchObject({ body: { model: { provider: 'mute', model: 'still' } } })
+
+    expect(await post(port, { sessionId: 'one', slot: 'motion', scope: 'chat', model: { backend: 'fx', model: 'cut' } }))
+      .toEqual({ status: 200, body: { ok: true, picks: { motion: { backend: 'fx', model: 'cut' } } } })
+    expect(await inputs('one')).toEqual({ status: 200, body: { model: { provider: 'fx', model: 'cut' }, fields: FIELDS } })
+    // Another chat still reads the default.
+    expect(await inputs('two')).toMatchObject({ body: { model: { provider: 'mute', model: 'still' } } })
+
+    // The same pick twice is one event.
+    await post(port, { sessionId: 'one', slot: 'motion', scope: 'chat', model: { backend: 'fx', model: 'cut' } })
+    expect(events).toHaveLength(1)
+
+    // Null is a pick of its own: the app chooses here, whatever the default says.
+    await post(port, { sessionId: 'one', slot: 'motion', scope: 'chat', model: null })
+    expect(await inputs('one')).toEqual({ status: 200, body: { model: null, fields: [] } })
+
+    expect(await post(port, { sessionId: 'one', slot: 'motion', scope: 'default' })).toEqual({ status: 200, body: { ok: true, picks: {} } })
+    expect(await inputs('one')).toMatchObject({ body: { model: { provider: 'mute', model: 'still' } } })
+  })
+
+  it('holds the chat model beside the media ones, and refuses what it cannot use', async () => {
+    const { ctx, port } = await boot({})
+    const events = openChat(ctx, 'one')
+    await post(port, { sessionId: 'one', slot: 'chat', scope: 'chat', model: { backend: 'claude-code', model: 'haiku' } })
+    expect(await get(port, '/idealize/generate/picks?sessionId=one'))
+      .toEqual({ status: 200, body: { picks: { chat: { backend: 'claude-code', model: 'haiku' } }, chatDefault: null } })
+    expect(await get(port, '/idealize/generate/picks?sessionId=gone')).toEqual({ status: 200, body: { picks: {}, chatDefault: null } })
+    // Back on the default, the chat remembers which model that was.
+    const back = { sessionId: 'one', slot: 'chat', scope: 'default', model: { backend: 'claude-code', model: 'sonnet' } }
+    await post(port, back)
+    await post(port, back)
+    expect(events).toHaveLength(2)
+    expect(await get(port, '/idealize/generate/picks?sessionId=one'))
+      .toEqual({ status: 200, body: { picks: {}, chatDefault: { backend: 'claude-code', model: 'sonnet' } } })
+
+    const good = { sessionId: 'one', slot: 'motion', scope: 'chat', model: { backend: 'fx', model: 'cut' } }
+    expect((await post(port, good, {})).status).toBe(403)
+    expect((await post(port, { ...good, sessionId: 'gone' })).status).toBe(404)
+    expect((await post(port, { ...good, slot: 'terminal' })).status).toBe(400)
+    expect((await post(port, { ...good, scope: 'all' })).status).toBe(400)
+    expect((await post(port, { ...good, model: { backend: 'fx' } })).status).toBe(400)
+    // A picture model cannot be picked for video.
+    expect((await post(port, { ...good, slot: 'images' })).status).toBe(400)
+  })
+})

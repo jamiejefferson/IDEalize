@@ -39,7 +39,7 @@ try {
   const response = await fetch(`http://127.0.0.1:${String(ctx.webServer.port)}/idealize/spaces/select`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-idealize-auth': '1' },
-    body: JSON.stringify({ sessionId: String(agent.session.id), space: 'chat', brain, instructions }),
+    body: JSON.stringify({ sessionId: String(agent.session.id), space: process.argv[5] ?? 'chat', brain, instructions }),
   })
   const recorded = await response.json() as { recorded?: { brain?: boolean } }
   if (recorded.recorded?.brain !== true) {

@@ -27,6 +27,13 @@ describe('checkKey', () => {
     expect(await checkKey('fal', 'k', answering(401))).toBe('refused')
   })
 
+  it('reads Google\'s 400 for an unknown key as refused, and any other 400 as a fault', async () => {
+    expect(await checkKey('google', 'k', answering(200))).toBe('working')
+    expect(await checkKey('google', 'k', answering(400, { error: { details: [{ reason: 'API_KEY_INVALID' }] } }))).toBe('refused')
+    expect(await checkKey('google', 'k', answering(400, { error: {} }))).toBe('failed')
+    expect(await checkKey('openai', 'k', answering(400))).toBe('failed')
+  })
+
   it('reads a network failure or a server fault as not answering, not as a bad key', async () => {
     expect(await checkKey('openai', 'k', vi.fn(() => Promise.reject(new Error('offline'))) as unknown as typeof fetch)).toBe('failed')
     expect(await checkKey('openai', 'k', answering(503))).toBe('failed')

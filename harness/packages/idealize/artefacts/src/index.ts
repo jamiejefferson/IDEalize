@@ -14,6 +14,8 @@
  *   file into the kind folder's `Archive/` subfolder, keeping moves it back;
  *   the record's path follows, then `artefact/disposition` is appended to the
  *   producing session when it is live, so the Gallery fold follows it.
+ * - `locate()` finds a file the person renamed or moved inside its media
+ *   folder, by size and hash, and the record's path follows it.
  * - `create()` streams bytes to the owning workspace, hashes them, commits
  *   the record, and only then appends `artefact/created` to the producing
  *   session (publish at the commit point); a failed write appends
@@ -33,8 +35,8 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, realpath, rename, rm, stat } from 'node:fs/promises'
-import { basename, dirname, join, posix, sep } from 'node:path'
+import { access, mkdir, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
+import { basename, dirname, join, posix, relative, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -151,6 +153,38 @@ async function writeHashed(
   }
   await pipeline(counted(), createWriteStream(path, { flags: 'wx' }))
   return { bytes: total, sha256: hash.digest('hex') }
+}
+
+/** The SHA-256 of one file, read as a stream. */
+async function hashOf(path: string): Promise<string> {
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(path), hash)
+  return hash.digest('hex')
+}
+
+/**
+ * Find the file holding the given bytes under one folder. Only files of the
+ * right size are hashed. Hidden folders and symlinks are passed over, so the
+ * search never leaves the folder.
+ * @param folder - the absolute folder searched, with its subfolders.
+ * @param bytes - the size of the file sought.
+ * @param sha256 - its hash.
+ * @returns the absolute path, or undefined when no file holds those bytes.
+ */
+async function findByContent(folder: string, bytes: number, sha256: string): Promise<string | undefined> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory() && !entry.name.startsWith('.')) {
+      const inside = await findByContent(path, bytes, sha256)
+      if (inside !== undefined) return inside
+    } else if (entry.isFile()) {
+      // A file removed or locked between the listing and the read is not the one sought.
+      const same = await stat(path).then(async info => info.size === bytes && await hashOf(path) === sha256, () => false).catch(() => false)
+      if (same) return path
+    }
+  }
+  return undefined
 }
 
 /** Refuse a request whose Host header is not loopback (same fence as the other /idealize routes). */
@@ -413,11 +447,11 @@ export class ArtefactStore extends Service {
    * @param id - the artefact.
    * @param disposition - `kept` or `archived`.
    * @returns the updated record.
-   * @throws when the id is unknown, its workspace is gone, or the move fails.
+   * @throws when the id is unknown, its workspace or its file is gone, or the move fails.
    */
   async setDisposition(id: ArtefactId, disposition: ArtefactDisposition): Promise<ArtefactRecord> {
     const table = this.requireTable()
-    const record = this.get(id)
+    let record = this.get(id)
     if (record === undefined) throw new Error(`unknown artefact '${id}'`)
     const current: ArtefactDisposition = record.disposition ?? 'kept'
     if (current === disposition) return record
@@ -425,6 +459,8 @@ export class ArtefactStore extends Service {
     if (workspace === undefined) {
       throw new Error(`artefact '${id}' references unknown workspace '${record.provenance.workspaceId}'`)
     }
+    await this.locate(id)
+    record = this.get(id) ?? record
     const from = record.storage.relPath
     const parent = posix.dirname(from)
     const relPath = disposition === 'archived'
@@ -463,6 +499,35 @@ export class ArtefactStore extends Service {
     return join(workspace.path, record.storage.relPath)
   }
 
+  /**
+   * Resolve one artefact to a file that exists. A file the person renamed, or
+   * moved within its media folder, is found by its size and hash; the record's
+   * path then follows it, and `artefact/disposition` is appended to the
+   * producing session when it is live, so the Gallery's path follows too.
+   * @param id - Artefact id.
+   * @returns the absolute path of the file.
+   * @throws when the id is unknown, its workspace is no longer registered, or the file is in none of those places.
+   */
+  async locate(id: ArtefactId): Promise<string> {
+    const recorded = this.resolve(id)
+    if (await access(recorded).then(() => true, () => false)) return recorded
+    const record = this.get(id)
+    const workspace = record === undefined ? undefined : this.ctx.workspaceRegistry.get(record.provenance.workspaceId)
+    if (record === undefined || workspace === undefined) throw new Error(`unknown artefact '${id}'`)
+    const { relPath: was, bytes, sha256 } = record.storage
+    const folder = was.split('/')[0] ?? ''
+    const found = await findByContent(join(workspace.path, folder), bytes, sha256)
+    if (found === undefined) {
+      throw new Error(`artefact '${id}' has no file: ${was} is gone, and no file in ${folder}/ holds the same content. It was deleted, changed, or moved out of that folder`)
+    }
+    const relPath = relative(workspace.path, found).split(sep).join('/')
+    await this.requireTable().put(id, { ...record, storage: { ...record.storage, relPath } })
+    this.ctx.get('sessions')?.get(record.sourceTask.sessionId)?.append('artefact/disposition', {
+      artefactId: id, disposition: record.disposition ?? 'kept', relPath, sourceTask: record.sourceTask,
+    }, { ignorable: true })
+    return found
+  }
+
   /** Serve one record's bytes: loopback only, record required, path fenced to the artefact dir. */
   private async serveRaw(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (refuseNonLoopback(req, res)) return
@@ -488,10 +553,10 @@ export class ArtefactStore extends Service {
     let resolved: string
     let fenceRoot: string
     try {
-      resolved = await realpath(join(workspace.path, record.storage.relPath))
+      resolved = await realpath(await this.locate(record.id))
       fenceRoot = await realpath(workspace.path)
     } catch {
-      // realpath fails when the file or the project is gone: report the
+      // Either call fails when the file or the project is gone: report the
       // artefact missing rather than a server fault.
       sendJson(res, 404, { error: 'artefact bytes are missing' })
       return
@@ -602,11 +667,12 @@ export function createArtefactsGetTool(store: ArtefactStore): ToolDefinition {
       }],
     },
     presentCall: args => ({ card: 'generic', title: `artefact ${args.id}`, kind: 'read' }),
-    execute(args) {
+    async execute(args) {
       const record = store.get(ArtefactId(args.id))
       if (record === undefined) throw new Error(`unknown artefact '${args.id}'`)
-      const path = store.resolve(record.id)
-      return Promise.resolve({
+      // A deleted file still has settings worth reading, so its recorded path is reported.
+      const path = await store.locate(record.id).catch(() => store.resolve(record.id))
+      return {
         id: String(record.id),
         mediaType: record.mediaType,
         path,
@@ -621,7 +687,7 @@ export function createArtefactsGetTool(store: ArtefactStore): ToolDefinition {
         turnSeq: record.sourceTask.turnSeq,
         callId: String(record.sourceTask.callId),
         toolName: record.sourceTask.toolName,
-      })
+      }
     },
   })
 }

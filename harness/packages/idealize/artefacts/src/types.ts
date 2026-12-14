@@ -118,9 +118,9 @@ declare module '@deepseek-ai/dsh-session/types' {
      */
     'artefact/failed': ArtefactFailedData
     /**
-     * Records the user keeping or archiving one artefact after the store has
-     * moved its file and updated its record: the id, the verdict and the new
-     * project-relative path. Informational and ignorable like the other two;
+     * Records the user keeping or archiving one artefact, or the store finding
+     * a file the user renamed, once the record names the file's place: the id,
+     * the verdict and the new project-relative path. Informational and ignorable like the other two;
      * the Gallery fold reads it to mark and move the tile.
      */
     'artefact/disposition': ArtefactDispositionData

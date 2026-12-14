@@ -120,3 +120,9 @@ Replacing: a brain switch on a started chat rewrites the system-prompt prefix fr
 - **The brain owns the model and the instructions, not the tools.** A started chat keeps the toolset its preset composed (`agent-preset-locked`), so a brain whose composition differs in tools behaves as its space's toolset with the brain's voice; only a blank chat is recomposed on the brain.
 - **Motion's grid is `@idealize/ui-gallery`'s, not its own package.** The `motion` ring entry is registered by the Gallery plugin over the same per-chat generation source, filtered to video. A composition that mounts the spaces table without `@idealize/ui-gallery` therefore declares a Motion tile whose ring entry never appears, and a Motion chat there lands on the Chat view.
 - **Terminal is underivable for legacy chats.** A terminal chat launched before `idealize/space` existed reads as Chat everywhere the ladder runs; only a new record moves it.
+
+## 3D chats — edit a Blender scene
+
+On macOS, choose 3D in a project and describe the scene to a tool-capable chat model. The agent opens a separate Blender window for that chat. The host passes validated scene data to a bundled timer in Blender. It saves the working file at `$DSH_HOME/blender/<session hash>/Scene.blend` and writes a new snapshot with its GLB after each edit. Saving in the linked Blender window updates the preview. Return to Object Mode before refreshing. Opening another document in that window ends the connection. Close that window to let the next request reopen the linked scene.
+
+The viewer reads a versioned GLB. Local GLBs remain separate until you select Add to scene. Render PNG uses the active camera and current Blender frame. Render MP4 uses Blender's frame range. Show render reveals the last export in Finder. Each revision and render occupies a separate folder alongside the working file.

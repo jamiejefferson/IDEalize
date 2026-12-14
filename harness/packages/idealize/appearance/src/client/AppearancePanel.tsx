@@ -10,7 +10,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import {
   actionCustomised, APPEARANCE_DEFAULTS, CHAT_TITLE_DEFAULTS, CHAT_TITLE_SIZE_MAX, CHAT_TITLE_SIZE_MIN, FILL_MODES, FONT_WEIGHTS,
   fontStack, GRADIENT_TYPES, PRESETS, SURFACES,
-  parseTitleWeight, STUDIO_BACKDROP_CHOICES, studioCustomised, surfaceColoured, surfaceCustomised, surfaceScheme, terminalCustomised,
+  parseTitleWeight, GRID_DEFAULTS, GRID_RANGES, STUDIO_BACKDROP_CHOICES, studioCustomised, surfaceColoured, surfaceCustomised, surfaceScheme, terminalCustomised,
   UI_SIZE_MAX, UI_SIZE_MIN,
   type ActionAppearance, type AppearanceSettings, type ChatTitleAppearance, type FillMode, type GradientStop, type GradientType,
   type PresetId,
@@ -61,6 +61,8 @@ export interface AppearancePanelInjected {
   /** Patch the terminal grid's appearance. */
   setTerminal: (patch: Partial<TerminalAppearanceSettings>) => void
   /** Patch the Studio view's appearance. */
+  setModel: (patch: Partial<StudioAppearanceSettings>) => void
+  setGrid: (patch: Partial<typeof GRID_DEFAULTS>) => void
   setStudio: (patch: Partial<StudioAppearanceSettings>) => void
   /** Patch the chat title's appearance. */
   setChatTitle: (patch: Partial<ChatTitleAppearance>) => void
@@ -88,7 +90,7 @@ const PRESET_LABEL: Record<PresetId, AppearanceKey> = {
 }
 
 const SECTION_LABEL: Record<SectionId, AppearanceKey> = {
-  theme: 'tab.theme', sessions: 'tab.sessions', files: 'tab.files', chat: 'tab.chat', doc: 'tab.doc', terminal: 'tab.terminal', studio: 'tab.studio',
+  theme: 'tab.theme', sessions: 'tab.sessions', files: 'tab.files', chat: 'tab.chat', doc: 'tab.doc', terminal: 'tab.terminal', studio: 'tab.studio', model: 'tab.model',
 }
 
 const FILL_LABEL: Record<FillMode, AppearanceKey> = { inherit: 'fill.inherit', solid: 'fill.solid', gradient: 'fill.gradient' }
@@ -149,6 +151,7 @@ function otherScheme(scheme: 'light' | 'dark'): 'light' | 'dark' {
 function sectionCustomised(section: SectionId, settings: AppearanceSettings): boolean {
   if (section === 'theme') return themeCustomised(settings)
   if (section === 'terminal') return terminalCustomised(settings.terminal)
+  if (section === 'model') return settings.model.backdrop !== 'white' || studioCustomised(settings.model) || JSON.stringify(settings.grid) !== JSON.stringify(GRID_DEFAULTS)
   if (section === 'studio') return studioCustomised(settings.studio)
   if (surfaceCustomised(settings.surfaces[section])) return true
   if (section === 'chat') return chatCustomised(settings)
@@ -537,7 +540,7 @@ interface StatusRowProps {
 
 /** "Following <theme>" or "Customised" plus the section's Reset (the Terminal and Studio tabs follow their own defaults, not the theme). */
 function StatusRow({ t, section, customised, themeName, onReset }: StatusRowProps) {
-  const own = section === 'terminal' ? t('status.terminalDefaults') : section === 'studio' ? t('status.studioDefaults') : undefined
+  const own = section === 'terminal' ? t('status.terminalDefaults') : section === 'model' ? t('grid.defaults') : section === 'studio' ? t('status.studioDefaults') : undefined
   const following = own ?? t('status.following', { theme: themeName })
   return (
     <div className={css.status}>
@@ -860,15 +863,24 @@ function BackdropCard({ t, option, tweaks, onChange }: BackdropCardProps) {
 }
 
 /** The Studio tab: the backdrop choice, the Studio's text face, and the chosen backdrop's own controls. */
-function StudioTab({ t, settings, fonts, face }: TabContext) {
-  const studio = settings.studio
-  const set = (patch: Partial<StudioAppearanceSettings>): void => { face.setStudio(patch) }
+function StudioTab({ t, settings, fonts, face, model }: TabContext & {model?: boolean}) {
+  const studio = model ? settings.model : settings.studio
+  const set = model ? face.setModel : face.setStudio
   return (
     <>
-      <section className={css.card} aria-label={t('studio.backdropCard')}>
-        <span className={css.cardTitle}>{t('studio.backdropCard')}</span>
-        <span className={css.hint}>{t('studio.backdropHint')}</span>
-        <div className={css.themeRows} role="group" aria-label={t('studio.backdropCard')}>
+      {model && <section className={css.card} aria-label={t('grid.title')}>
+        <span className={css.cardTitle}>{t('grid.title')}</span>
+        <HexRow label={t('grid.colour')} value={settings.grid.colour} fallback={studio.backdrop === 'none' ? '#808080' : studioBackdrop(studio.backdrop).backdrop.ink} placeholder={t('colour.placeholder')} clearLabel={t('colour.clear')} onChange={colour => face.setGrid({colour})} />
+        {(Object.keys(GRID_RANGES) as (keyof typeof GRID_RANGES)[]).map(key => (
+          <SliderRow key={key} label={t(`grid.${key}`)} {...GRID_RANGES[key]} value={settings.grid[key]}
+            display={v => String(v) + (key==='depth'?'':key==='width'||key==='spacing'?' px':'%')}
+            onChange={value => face.setGrid({[key]:value})} />
+        ))}
+      </section>}
+      <section className={css.card} aria-label={t(model ? 'grid.background' : 'studio.backdropCard')}>
+        <span className={css.cardTitle}>{t(model ? 'grid.background' : 'studio.backdropCard')}</span>
+        <span className={css.hint}>{t(model ? 'grid.hint' : 'studio.backdropHint')}</span>
+        <div className={css.themeRows} role="group" aria-label={t(model ? 'grid.background' : 'studio.backdropCard')}>
           {STUDIO_BACKDROP_CHOICES.map((id) => {
             const option = id === 'none' ? undefined : studioBackdrop(id)
             const drawn = option === undefined ? undefined : tweakedBackdrop(option.backdrop, studio.tweaks[id])
@@ -1058,8 +1070,8 @@ export function AppearancePanel(props: AppearancePanelComponentProps) {
         />
         {section === 'theme' && <ThemeTab {...shared} mode={mode} scheme={scheme} groundLocked={groundLocked} />}
         {section === 'terminal' && <TerminalTab {...shared} monospaced={monospaced} />}
-        {section === 'studio' && <StudioTab {...shared} />}
-        {section !== 'theme' && section !== 'terminal' && section !== 'studio' && <SurfaceTab {...shared} id={section} scheme={scheme} />}
+        {(section === 'studio' || section === 'model') && <StudioTab {...shared} model={section==='model'} />}
+        {section !== 'theme' && section !== 'terminal' && section !== 'studio' && section !== 'model' && <SurfaceTab {...shared} id={section} scheme={scheme} />}
       </div>
     </aside>
   )

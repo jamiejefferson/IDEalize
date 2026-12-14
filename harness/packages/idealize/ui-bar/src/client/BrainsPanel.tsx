@@ -1,15 +1,19 @@
 /**
- * The Models drawer pane (build spec "One core model", 25 Nov 2026). The app
- * has three views, and the pane states what runs each one, top to bottom:
+ * The Models drawer shows what runs each view.
  *
- * - What runs each view: one row each for Coding, Chat and Studio. Coding
+ * - Coding
  *   names the command-line app a fresh Terminal shell starts
  *   (`GET /idealize/terminal/launches`) and Change writes the Terminal's
- *   default launch command. Chat names the app's default model
- *   (`GET /idealize/models/state`) and Change opens the model browser, whose
- *   choice is written with `POST /idealize/models/default`. Studio names the
+ *   default launch command.
+ * - Chat, 3D and Studio chat each have a chat model of their own, chosen in
+ *   one shared model browser. 3D and Studio chat never follow Chat: until a
+ *   person chooses, the host picks from the connected models and the row says
+ *   so. The pane reads all three (`GET /idealize/models/state`) and writes
+ *   choices with `POST /idealize/models/default`.
+ * - Studio names the
  *   services its image, video and sound models run on and opens the key field
- *   of the one that is missing.
+ *   of the one that is missing. Studio chat, the row under it, is the model
+ *   that writes their brief.
  * - Add another model: a second command-line app, a key from a model company
  *   (the service list with its key fields, sign-ins, keys-file import and the
  *   upstream provider editor), the free route, and the key gateway.
@@ -30,9 +34,10 @@ import type { BrainsRequest } from './bar-store.ts'
 import { notifyBrainsChanged } from './brains-changed.ts'
 import { providerDisplayName } from './format.ts'
 import type { BarKey } from './locales.ts'
-import { chatModel } from './model-browser.ts'
+import { chatModel, cleanName, mediaModel } from './model-browser.ts'
 import type { BrowserModel, ChatModelDetail, MediaCandidateModel, RatingMap } from './model-browser.ts'
 import { ModelBrowser } from './ModelBrowser.tsx'
+import type { BrowserExample } from './ModelBrowser.tsx'
 import { RecentModelChanges } from './RouterTab.tsx'
 import { SectionHead } from './SectionHead.tsx'
 import { GatewayRow } from './GatewayRow.tsx'
@@ -70,8 +75,13 @@ interface ProviderState {
   models: string[]
 }
 
+/** The spaces whose chat model is set apart from Chat's. */
+type OwnModelSpace = 'studio' | '3d'
+
 /** The /idealize/models/state payload (host half of @idealize/models). */
 interface ModelsState {
+  /** What new Studio and 3D chats start on; `automatic` while the app picks it. */
+  spaces?: Partial<Record<OwnModelSpace, { provider: string; model: string; automatic: boolean } | null>>
   default?: { provider: string; model: string } | null
   providers: ProviderState[]
 }
@@ -114,8 +124,28 @@ interface ServiceRow {
 /** One row of GET /idealize/brains/media, as far as the Studio row reads it. */
 interface MediaPresetRow {
   id: string
+  /** The default for this kind; null while the app picks for each request. */
+  model?: { backend: string; model: string } | null
   candidates: { backend: string; model: MediaCandidateModel }[]
 }
+
+/** The three kinds Studio makes, each with a default of its own, in the order the pane lists them. */
+const MEDIA_SLOTS = ['images', 'motion', 'sound'] as const
+type MediaSlot = typeof MEDIA_SLOTS[number]
+const SLOT_MAKES = { images: 'image', motion: 'video', sound: 'audio' } as const satisfies Record<MediaSlot, string>
+const isMediaSlot = (value: unknown): value is MediaSlot => (MEDIA_SLOTS as readonly unknown[]).includes(value)
+
+/** A media model as the browser names its rows; empty while the app picks. */
+const refValue = (choice: { backend: string; model: string } | null): string => choice === null ? '' : `${choice.backend} ${choice.model}`
+
+/** One example output a media model's service publishes, for the browser's detail pane. */
+async function fetchExample(backend: string, model: string): Promise<BrowserExample | null> {
+  const answer = await getJson<{ example: BrowserExample | null }>(`/idealize/brains/media/example?${new URLSearchParams({ backend, model }).toString()}`)
+  return answer?.example ?? null
+}
+
+/** The services Studio's media models run on, in the order the pane offers their keys. */
+const STUDIO_SERVICES = ['openrouter', 'fal', 'google'] as const
 
 /** One model of GET /idealize/generate/approved: a paid Studio model that runs without asking. */
 interface ApprovedModel {
@@ -287,8 +317,8 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
   /** The route an "Add key" asked for, until the services list can place it. */
   const [keyFor, setKeyFor] = useState<string | null>(null)
   const [providerEditor, setProviderEditor] = useState(false)
-  /** True while the model browser is open on the default chat model. */
-  const [browsing, setBrowsing] = useState(false)
+  /** The view whose default the model browser is editing. */
+  const [browsing, setBrowsing] = useState<'chat' | OwnModelSpace | MediaSlot | false>(false)
   // The person's ratings, read each time the browser opens so a rating given from a chat shows on the card.
   const [ratings, setRatings] = useState<RatingMap | undefined>(undefined)
   useEffect(() => {
@@ -535,24 +565,13 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
 
   // ── Chat ───────────────────────────────────────────────────────────────
   const chatDefault = state?.default ?? null
-  const chatRoute = chatDefault === null ? undefined : state?.providers.find(row => row.provider === chatDefault.provider)
-  const chatViaGateway = chatDefault?.provider.startsWith(GATEWAY_PREFIX) === true
-  const chatFree = chatDefault !== null && (chatRoute?.auth === 'free' || chatDefault.model.endsWith(':free'))
-  const chatConnected = chatDefault !== null && chatRoute?.connected === true
-    && !confirmedDown('chat', chatDefault.provider)
-    && !(chatRoute.auth === 'free' && checks['chat:freetokens'] === 'no-keys')
-  const chatMain = (): string => {
-    if (chatDefault === null) return t('models.chat.none')
-    const model = chatRoute?.auth === 'free' && chatDefault.model === 'auto' ? t('brains.agent.freeAuto') : modelName(chatDefault)
-    return t('models.chat.main', { model, provider: providerName(chatDefault.provider) })
-  }
-  const chatNote = (): string | undefined => {
-    if (chatDefault === null) return undefined
-    if (chatViaGateway) return t('models.chat.gateway')
-    if (chatFree) return t('models.chat.free')
-    if (chatRoute?.auth === 'oauth') return t('models.coding.note')
-    return t('models.chat.billed', { provider: providerName(chatDefault.provider) })
-  }
+  /** The space being browsed for, when it keeps a model of its own. */
+  const browsingSpace = browsing === 'chat' || browsing === false || isMediaSlot(browsing) ? undefined : browsing
+  const browsingSlot = isMediaSlot(browsing) ? browsing : undefined
+  const spaceChoice = browsingSpace === undefined ? undefined : state?.spaces?.[browsingSpace]
+  // An automatic pick is not marked as chosen, and offers no way back to automatic.
+  const browserChoice = browsingSpace === undefined ? chatDefault : spaceChoice?.automatic === false ? spaceChoice : null
+
   // Sorted by the name as shown, which is the resolved one, not the raw payload field.
   // Only routes that can answer are offered, as in the composer's list; before anything is connected the whole
   // catalogue shows, so it can still be browsed.
@@ -572,20 +591,35 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
       t,
     ))
   })
-  /** Make one chat model the app's default: the model every new chat starts on. */
-  const saveDefault = async (model: { provider: string; model: string }, saved: string): Promise<void> => {
+  /** Save the model of Chat, 3D or Studio chat and refresh the launcher's settings. */
+  const saveDefault = async (
+    model: { provider: string; model: string; space?: OwnModelSpace } | { space: OwnModelSpace; model: null },
+    saved: string,
+  ): Promise<void> => {
     const ok = await post('/idealize/models/default', model)
     setStatus(ok ? saved : t('models.chat.failed'))
     if (!ok) return
     notifyBrainsChanged()
     await refreshState()
   }
-  /** The browser's choice, `provider model`, written as the default. */
+  /** An empty 3D or Studio choice hands the pick back to the app. */
   const applyDefault = async (value: string): Promise<void> => {
     setBrowsing(false)
+    if (browsingSlot !== undefined) {
+      await saveMedia(browsingSlot, value)
+      return
+    }
+    if (browsingSpace !== undefined && value === '') {
+      await saveDefault({ space: browsingSpace, model: null }, t(`models.${browsingSpace}.automatic`))
+      return
+    }
     const split = value.indexOf(' ')
     if (split <= 0) return
     const model = { provider: value.slice(0, split), model: value.slice(split + 1) }
+    if (browsingSpace !== undefined) {
+      await saveDefault({ ...model, space: browsingSpace }, t(`models.${browsingSpace}.saved`, { model: modelName(model) }))
+      return
+    }
     await saveDefault(model, t('models.chat.saved', { model: modelName(model) }))
   }
 
@@ -629,37 +663,62 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
   })
 
   // ── Studio ─────────────────────────────────────────────────────────────
-  /** Whether Studio can reach one service: by the person's own key, or through the organisation's gateway. */
+  const serviceLabel = (backend: string): string =>
+    (services ?? []).find(row => row.id === backend)?.name ?? providerDisplayName(backend)
   const viaGateway = (id: string): boolean =>
     (media ?? []).some(preset => preset.candidates.some(candidate => candidate.backend === `${GATEWAY_PREFIX}${id}`))
+  /** Whether Studio can reach one service: by the person's own key, or through the organisation's gateway. */
   const studioHas = (id: string): boolean =>
     (services ?? []).some(row => row.id === id && row.connected && !confirmedDown(row.kind, row.id)) || viaGateway(id)
-  const openRouterOn = studioHas('openrouter')
-  const falOn = studioHas('fal')
   // fal's catalogue is public, so the media route lists its models before a key is stored.
   const falModels = new Set((media ?? []).flatMap(preset => preset.candidates.filter(candidate => candidate.backend === 'fal').map(candidate => candidate.model.id))).size
-  const studioMissing = openRouterOn ? (falOn ? undefined : 'fal') : 'openrouter'
-  /** The service whose key field the Studio row opens: a generation backend's row where one exists. */
-  const studioKeyRow = studioMissing === undefined
-    ? undefined
-    : (services ?? []).filter(row => row.id === studioMissing && row.signIn !== true).sort((left, right) => Number(right.kind === 'media') - Number(left.kind === 'media'))[0]
-  const studioMain = openRouterOn || !falOn
-    ? t(falOn ? 'models.studio.mainBoth' : 'models.studio.main')
-    : t('models.studio.mainFal')
-  const studioNote = (): string => {
-    if (openRouterOn && falOn) return viaGateway('openrouter') || viaGateway('fal') ? t('models.chat.gateway') : t('models.studio.billed')
-    if (falOn) return t('models.studio.addOpenRouter')
-    return falModels > 0 ? t('models.studio.addFalCount', { count: falModels }) : t('models.studio.addFal')
+  const studioGateway = STUDIO_SERVICES.some(viaGateway)
+  const studioOn = STUDIO_SERVICES.filter(studioHas)
+  /** The key rows Studio still offers, each opening its own field. An organisation's gateway pays for everything, so it offers none. */
+  const studioMissing = studioGateway
+    ? []
+    : STUDIO_SERVICES.filter(id => !studioHas(id)).flatMap((id) => {
+      // A generation backend's row where one exists: that is the row whose key Studio reads.
+      const row = (services ?? []).filter(entry => entry.id === id && entry.signIn !== true)
+        .sort((left, right) => Number(right.kind === 'media') - Number(left.kind === 'media'))[0]
+      return row === undefined ? [] : [{ id, row }]
+    })
+  const studioAdd = (id: typeof STUDIO_SERVICES[number]): string => id === 'fal' && falModels > 0
+    ? t('models.studio.addFalCount', { count: falModels })
+    : t(`models.studio.add.${id}`)
+  const studioBilled = studioGateway
+    ? t('models.chat.gateway')
+    : studioOn.length === 0 ? undefined : t('models.studio.billed', { services: studioOn.map(id => serviceLabel(id)).join(', ') })
+  const presetOf = (slot: MediaSlot): MediaPresetRow | undefined => (media ?? []).find(preset => preset.id === slot)
+  /** Whether a media model's service can run it now. */
+  const runs = (backend: string): boolean => backend.startsWith(GATEWAY_PREFIX) || studioHas(backend)
+  /** The models one kind can run on: the connected services' own, or the whole catalogue while nothing is connected. */
+  const mediaModels = (slot: MediaSlot): BrowserModel[] => {
+    const candidates = presetOf(slot)?.candidates ?? []
+    const ready = candidates.filter(candidate => runs(candidate.backend))
+    return (ready.length > 0 ? ready : candidates)
+      .map(({ backend, model }) => mediaModel(backend, model, SLOT_MAKES[slot], serviceLabel(backend), t))
   }
-  const studioStatus: { key: BarKey; state: string } = openRouterOn && falOn
-    ? { key: 'models.status.connected', state: 'connected' }
-    : openRouterOn
-      ? { key: 'models.status.noFal', state: 'no-fal' }
-      : falOn ? { key: 'models.status.noOpenRouter', state: 'no-openrouter' } : { key: 'models.status.needsKey', state: 'needs-key' }
+  const slotChoice = (slot: MediaSlot): { backend: string; model: string } | null => presetOf(slot)?.model ?? null
+  const slotName = (slot: MediaSlot, choice: { backend: string; model: string }): string => {
+    const known = presetOf(slot)?.candidates.find(candidate => candidate.backend === choice.backend && candidate.model.id === choice.model)
+    return known === undefined ? choice.model : cleanName(known.model.name)
+  }
+  /** Save the default for pictures, video or sound; an empty value leaves each request to the app. */
+  const saveMedia = async (slot: MediaSlot, value: string): Promise<void> => {
+    const split = value.indexOf(' ')
+    const model = split <= 0 ? null : { backend: value.slice(0, split), model: value.slice(split + 1) }
+    const ok = await post('/idealize/brains/media', { id: slot, model })
+    setStatus(!ok
+      ? t('models.chat.failed')
+      : model === null ? t(`models.${slot}.automatic`) : t(`models.${slot}.saved`, { model: slotName(slot, model) }))
+    if (!ok) return
+    notifyBrainsChanged()
+    await refreshMedia()
+  }
 
   // ── Approved Studio models ─────────────────────────────────────────────
-  const backendName = (backend: string): string =>
-    (services ?? []).find(row => row.id === backend)?.name ?? providerDisplayName(backend)
+  const backendName = (backend: string): string => serviceLabel(backend)
   /** Withdraw one approval, so Studio asks again before that model's next use. */
   const askAgain = async (model: ApprovedModel): Promise<void> => {
     const ok = await post('/idealize/generate/approved', { key: model.key, approved: false })
@@ -791,10 +850,11 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
   )
 
   /**
-   * One view's row: the view's name, what runs it, how it is paid for, whether
-   * it can run now, and the one action that changes it.
+   * One view's row: the view's name, what runs it, how it is paid for, and the
+   * one action that changes it. A row that can run says nothing about its
+   * state; one that cannot says what it needs (JJ, 14 Dec 2026).
    */
-  const viewRow = (view: 'coding' | 'chat' | 'studio', row: {
+  const viewRow = (view: 'coding' | 'chat' | '3d' | 'studioChat' | MediaSlot, row: {
     main: string
     note?: string | undefined
     status?: { text: string; state: string; ok: boolean } | undefined
@@ -806,14 +866,74 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
       <span className={css.viewText}>
         <span className={css.viewMain} data-view-main="">{row.main}</span>
         {row.note !== undefined && <small className={css.viewNote} data-view-note="">{row.note}</small>}
+        {row.status?.ok === false && <span className={css.viewWarn} data-view-state="">{row.status.text}</span>}
       </span>
-      {row.status !== undefined && (
-        <span className={row.status.ok ? css.viewOk : css.viewWarn} data-view-state="">{row.status.text}</span>
-      )}
       {row.action === undefined || row.action === false ? <span className={css.viewEnd} /> : row.action}
       {row.reveal}
     </div>
   )
+
+  const modelRow = (view: 'chat' | OwnModelSpace): ReactNode => {
+    const own = view === 'chat' ? undefined : state?.spaces?.[view] ?? null
+    const choice = own === undefined ? chatDefault : own
+    const chatRoute = choice === null ? undefined : state?.providers.find(row => row.provider === choice.provider)
+    const chatViaGateway = choice?.provider.startsWith(GATEWAY_PREFIX) === true
+    const chatFree = choice !== null && (chatRoute?.auth === 'free' || choice.model.endsWith(':free'))
+    const chatConnected = choice !== null && chatRoute?.connected === true
+      && !confirmedDown('chat', choice.provider)
+      && !(chatRoute.auth === 'free' && checks['chat:freetokens'] === 'no-keys')
+    const chatMain = (): string => {
+      if (choice === null) return t('models.chat.none')
+      const model = chatRoute?.auth === 'free' && choice.model === 'auto' ? t('brains.agent.freeAuto') : modelName(choice)
+      return t('models.chat.main', { model, provider: providerName(choice.provider) })
+    }
+    const chatNote = (): string | undefined => {
+      if (choice === null) return undefined
+      if (chatViaGateway) return t('models.chat.gateway')
+      if (chatFree) return t('models.chat.free')
+      if (chatRoute?.auth === 'oauth') return t('models.coding.note')
+      return t('models.chat.billed', { provider: providerName(choice.provider) })
+    }
+    const about = view === 'chat' || own === null || own === undefined
+      ? undefined
+      : own.automatic ? t(`models.${view}.automatic`) : view === 'studio' ? t('models.studio.briefs') : undefined
+    return viewRow(view === 'studio' ? 'studioChat' : view, {
+      main: chatMain(),
+      note: [about, chatNote()].filter(line => line !== undefined).join(' ') || undefined,
+      status: state === null
+        ? undefined
+        : chatConnected
+          ? { text: t('models.status.connected'), state: 'connected', ok: true }
+          : { text: t('models.status.needsKey'), state: 'needs-key', ok: false },
+      action: (
+        <button type="button" className={css.rowLink} data-view-action={view === 'studio' ? 'studioChat' : view} onClick={() => { void refreshState(); setBrowsing(view) }}>
+          {t('models.change')}
+        </button>
+      ),
+    })
+  }
+
+  /** One kind Studio makes: the default model for it, who runs it, and the way to change it. */
+  const mediaRow = (slot: MediaSlot): ReactNode => {
+    const choice = slotChoice(slot)
+    const ready = choice === null ? mediaModels(slot).length > 0 && studioOn.length > 0 : runs(choice.backend)
+    return viewRow(slot, {
+      main: choice === null ? t('models.media.best') : slotName(slot, choice),
+      note: choice === null
+        ? t('models.media.bestNote')
+        : choice.backend === 'google' ? t('models.media.google') : t('models.media.through', { service: serviceLabel(choice.backend.replace(GATEWAY_PREFIX, '')) }),
+      status: services === null || media === null
+        ? undefined
+        : ready
+          ? { text: '', state: 'ready', ok: true }
+          : { text: t('models.status.needsKey'), state: 'needs-key', ok: false },
+      action: (
+        <button type="button" className={css.rowLink} data-view-action={slot} onClick={() => { void refreshMedia(); setBrowsing(slot) }}>
+          {t('models.change')}
+        </button>
+      ),
+    })
+  }
 
   /** One "Add another model" row: a title, one sentence, and its action. */
   const addRow = (id: string, title: BarKey, detail: BarKey, action: ReactNode): ReactNode => (
@@ -874,40 +994,33 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
                 </div>
               ),
             })}
-          {viewRow('chat', {
-            main: chatMain(),
-            note: chatNote(),
-            status: state === null
-              ? undefined
-              : chatConnected
-                ? { text: t('models.status.connected'), state: 'connected', ok: true }
-                : { text: t('models.status.needsKey'), state: 'needs-key', ok: false },
-            action: (
-              <button type="button" className={css.rowLink} data-view-action="chat" onClick={() => { void refreshState(); setBrowsing(true) }}>
-                {t('models.change')}
-              </button>
-            ),
-          })}
-          {viewRow('studio', {
-            main: studioMain,
-            note: studioNote(),
-            status: services === null ? undefined : { text: t(studioStatus.key), state: studioStatus.state, ok: studioStatus.state === 'connected' },
-            action: studioKeyRow !== undefined && draftAt(studioKeyRow, 'studio') === undefined && (
-              <button
-                type="button"
-                className={css.rowLink}
-                data-view-action="studio"
-                onClick={() => { setServiceError(null); setServiceDraft({ id: studioKeyRow.id, kind: studioKeyRow.kind, place: 'studio', value: '' }) }}
-              >
-                {t('models.studio.addKey')}
-              </button>
-            ),
-            reveal: studioKeyRow !== undefined && draftAt(studioKeyRow, 'studio') !== undefined && (
-              <div className={css.viewReveal} data-studio-key={studioKeyRow.id}>
-                {keyForm(studioKeyRow, draftAt(studioKeyRow, 'studio') as ServiceDraft)}
-              </div>
-            ),
-          })}
+          {modelRow('chat')}
+          {modelRow('3d')}
+          <div className={css.studioBlock} role="group" aria-label={t('models.view.studio')} data-view="studio" data-view-status={services === null ? undefined : studioOn.length > 0 ? 'ready' : 'needs-key'}>
+            <strong className={css.viewName}>{t('models.view.studio')}</strong>
+            <div className={css.studioLines}>
+              {modelRow('studio')}
+              {MEDIA_SLOTS.map(slot => <Fragment key={slot}>{mediaRow(slot)}</Fragment>)}
+              {studioBilled !== undefined && <small className={css.studioNote} data-studio-billed="">{studioBilled}</small>}
+              {studioMissing.map(({ id, row }) => (
+                <div key={id} className={css.studioKey} data-studio-add={id}>
+                  <small className={css.viewNote}>{studioAdd(id)}</small>
+                  {draftAt(row, 'studio') === undefined
+                    ? (
+                      <button
+                        type="button"
+                        className={css.rowLink}
+                        aria-label={t('models.studio.addKeyFor', { service: serviceLabel(id) })}
+                        onClick={() => { setServiceError(null); setServiceDraft({ id: row.id, kind: row.kind, place: 'studio', value: '' }) }}
+                      >
+                        {t('models.studio.addKey')}
+                      </button>
+                    )
+                    : <div className={css.studioKeyForm} data-studio-key={row.id}>{keyForm(row, draftAt(row, 'studio') as ServiceDraft)}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
         <SectionHead title={t('models.add.title')} />
@@ -1062,13 +1175,19 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
 
       {browsing && (
         <ModelBrowser
-          kind="chat"
-          spaceLabel={t('models.view.chat')}
-          models={chatDetails === null ? null : chatBrowserModels()}
-          current={chatDefault === null ? '' : `${chatDefault.provider} ${chatDefault.model}`}
+          kind={browsingSlot === undefined ? 'chat' : SLOT_MAKES[browsingSlot]}
+          spaceLabel={t(browsing === 'studio' ? 'models.studio.chatLabel' : `models.view.${browsing}`)}
+          allowDefault={browsing !== 'chat'}
+          models={browsingSlot !== undefined
+            ? (media === null ? null : mediaModels(browsingSlot))
+            : chatDetails === null ? null : chatBrowserModels()}
+          current={browsingSlot !== undefined
+            ? refValue(slotChoice(browsingSlot))
+            : browserChoice === null ? '' : `${browserChoice.provider} ${browserChoice.model}`}
           t={t}
           ratings={ratings}
           onRate={(model, tag, stars) => { void rate(model, tag, stars) }}
+          fetchExample={fetchExample}
           onClose={() => { setBrowsing(false) }}
           onApply={(value) => { void applyDefault(value) }}
         />

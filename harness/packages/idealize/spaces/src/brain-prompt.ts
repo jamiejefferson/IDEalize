@@ -23,7 +23,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 // context, which is what tells an agent's prompt from a diagnostic read.
 import type {} from '@deepseek-ai/dsh-agent'
 import { resolveSessionPreset, type PresetBearingSession } from '@deepseek-ai/dsh-agent-presets'
-import { foldBrainRecord } from './projection.ts'
+import { foldSpace, foldBrainRecord } from './projection.ts'
 
 /** The persona a chat's logged brain states, once it differs from the composition in force. */
 export interface BrainPersona {
@@ -80,11 +80,12 @@ export function installBrainPrompt(ctx: Context): void {
     const agent = context.agent
     if (agent === undefined) return assembled
     const persona = brainPersona(agent.session)
-    if (persona === undefined) return assembled
+    const modelling = foldSpace(agent.session.events) === '3d'
+    if (persona === undefined && !modelling) return assembled
     return {
       ...assembled,
       sections: assembled.sections.map(section => section.name === PERSONA_SECTION
-        ? { ...section, text: persona.instructions }
+        ? { ...section, text: (persona?.instructions ?? section.text) + (modelling ? '\nThis is a 3D chat. Use blender_scene for modelling and animation requests. Open the live scene with inspect first. Apply review notes to the named parts, then verify the result. Never substitute instructions or shell scripts for a scene edit.' : '') }
         : section),
     }
   })

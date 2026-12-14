@@ -44,6 +44,28 @@ OUT=.idealize/proof/terminal-resize pnpm exec tsx packages/idealize/ui-terminal/
 
 Headless Chromium mounts the shipped view inside the shipped conversation column styles, and the shipped pane inside a drawer-like column, over a PTY stand-in that redraws an ask bar on the last row of whatever size it was last told. It walks the window shrinking and growing, the column narrowing, font size, line height, margin, hide-resize-show, a 1.25 surface zoom, a 420x320 window and a late web font (macOS: it borrows a system face), and fails unless after each step the last row ends inside the visible frame, the frame has nothing to scroll, the ask bar is on the last row, and the last size the PTY was told equals the grid's. It writes one screenshot per step and `result.json`.
 
+## Links in the output
+
+A file or web address an agent prints opens on one click (JJ, 14 Dec 2026). Three readers cover a row, in this order:
+
+| Reader | Finds | Opens in |
+|---|---|---|
+| `linkHandler` (`src/client/web-links.ts`) | web addresses the program marks as links (OSC 8, Claude Code's prose) | the system browser |
+| `fileLinks` (`src/client/file-links.ts`) | names of files that exist, of every type | the deck's viewer, or the file's own application when the viewer has no preview for it |
+| `plainWebLinks` (`src/client/web-links.ts`) | addresses in plain text, with a scheme or as `www.`, `localhost:<port>` and common domain endings | the system browser |
+
+- **A file link is a file that exists.** Printed text does not say where a name with spaces ends, so the reader proposes up to 64 candidates and `chatFileViewer.openers` (`POST /idealize/bar/locate` in `@idealize/ui-bar`) answers which are real; the longest wins. Answers are kept, so a row an agent is redrawing still has its link at the moment of the click.
+- **Broken rows read as one.** Claude Code breaks long text itself, so the grid sees separate rows. `src/client/link-lines.ts` joins a row that ends at the right edge to the next, both mid-word and at a space.
+- **The pointer may rest.** xterm reads a row once, when the pointer reaches it. `src/client/link-refresh.ts` reads it again when its text changes or a late answer lands.
+
+Folders, and files outside home, the project folders and the documentation folders, are not links: the viewer's fence refuses them. An address that fills its row exactly and continues with letters alone on the next is read as ending there.
+
+`proof/links-proof.mts` clicks 22 printed cases with a real mouse in headless Chromium over the shipped view.
+
+```sh
+OUT=.idealize/proof/terminal-links pnpm exec tsx packages/idealize/ui-terminal/proof/links-proof.mts
+```
+
 ## Standing rules for a terminal agent
 
 A harness agent reads IDEalize's standing rules from its system prompt. The CLIs a Terminal chat runs read none of it, so a Claude Code chat was never told where documentation goes (JJ, 17 Sep 2026). On a fresh launch the open route asks each service in `KNOWLEDGE_SERVICES` (`docPolicy` for where documentation goes, then `idealizeComm` for how notes between chats work, the same text harness agents carry in their prompt) for `terminalKnowledge(cwd)`, writes the answers to `<DSH_HOME>/idealize/terminal-knowledge/<terminal id>.md`, and types the launch with that file passed on the command line. The file is removed when the shell exits. A service joins by offering the method; this package probes and never imports it.

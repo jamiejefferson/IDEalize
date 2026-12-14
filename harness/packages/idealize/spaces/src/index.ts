@@ -53,6 +53,7 @@ import type {} from '@deepseek-ai/dsh-agent-presets'
 import { AGENT_DEFAULT_MODEL_SETTINGS_NAMESPACE } from '@deepseek-ai/dsh-agent-default-model'
 import { settingsNamespace } from '@deepseek-ai/dsh-settings'
 import { MEDIA_PRESETS, type GenerationAvailability } from '@idealize/generate'
+import { blender, installBlender, review } from './blender.ts'
 import { installBrainPrompt } from './brain-prompt.ts'
 import { installHousekeeping } from './housekeeping.ts'
 import { brainProjectionDefinition, foldBrain, foldSpace, spaceProjectionDefinition } from './projection.ts'
@@ -265,8 +266,53 @@ export function apply(ctx: Context): void {
   // headless composition assembles prompts with no projection registry, and a
   // cold projection read mounts no prompt registry.
   ctx.inject(['systemPrompt'], installBrainPrompt)
+  ctx.inject(['tools','agents'], installBlender)
 
   ctx.inject(['webServer', 'sessions'], (webCtx) => {
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact', path: '/idealize/blender',
+      handler: async (req, res) => {
+        if (refuse(req, res, true)) return
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'POST only' })
+          return
+        }
+        try {
+          const upload = req.headers['content-type'] === 'model/gltf-binary'
+          const asked: { id?: unknown; action?: unknown; version?: unknown } = upload
+            ? { id: req.headers['x-idealize-chat'], action: 'import' }
+            : JSON.parse(await readBody(req)) as object
+          const id = typeof asked.id === 'string' ? asked.id : undefined
+          const session = id === undefined ? undefined : webCtx.sessions.get(SessionId(id))
+          if (id === undefined || session === undefined || foldSpace(session.events) !== '3d') {
+            sendJson(res, 403, { error: 'Choose 3D when starting your chat.' })
+            return
+          }
+          if (upload) {
+            const chunks: Buffer[] = []
+            let length = 0
+            for await (const chunk of req) {
+              const bytes = chunk as Buffer
+              length += bytes.length
+              if (length > 64 * 1024 * 1024) {
+                sendJson(res, 413, { error: 'Select a GLB file up to 64 MB.' })
+                return
+              }
+              chunks.push(bytes)
+            }
+            await blender(id, 'import', undefined, undefined, Buffer.concat(chunks))
+            sendJson(res, 200, { ok: true })
+            return
+          }
+          const text = (value: unknown): string => typeof value === 'string' ? value : ''
+          const value = await review(id, text(asked.action), text(asked.version))
+          if (Buffer.isBuffer(value)) res.writeHead(200, { 'content-type': 'model/gltf-binary' }).end(value)
+          else sendJson(res, 200, value)
+        } catch (error) {
+          sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
+        }
+      },
+    }), 'idealize-spaces: Blender review')
     webCtx.effect(
       () => webCtx.webServer.register({
         kind: 'exact',

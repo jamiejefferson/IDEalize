@@ -281,7 +281,7 @@ function makeHarness(init?: Partial<ConversationSnapshot>) {
       addImages: () => true,
       removeImage: () => {},
       pruneImages: () => {},
-      submit: () => {},
+      submit: () => {}, enclose: () => {},
     },
     useStore: bindSnapshotSelector(chat),
     actions: chat.actions,

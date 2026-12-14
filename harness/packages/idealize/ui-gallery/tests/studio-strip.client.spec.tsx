@@ -15,17 +15,22 @@ const FREE = { backend: 'fal', model: { id: 'fal-ai/free', name: '', price: { un
 
 interface Preset { id: string; model?: unknown; candidates?: unknown }
 
-/** The media route over a mutable preset list; the inputs route answers 404. */
-function stubMedia(presets: Preset[], post: () => Response = () => new Response('{}', { status: 200 })) {
+/** The media route over a mutable preset list and the chat's own picks; the inputs route answers 404. */
+function stubMedia(presets: Preset[], post: () => Response = () => new Response('{}', { status: 200 }), picks: Record<string, unknown> = {}) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url.includes('?space=')) return Promise.resolve(new Response('no', { status: 404 }))
     if (init?.method === 'POST') {
-      const sent = JSON.parse(init.body as string) as { id: string; model: unknown }
+      const sent = JSON.parse(init.body as string) as { id?: string; slot?: string; scope?: string; model?: unknown }
       const answer = post()
+      if (answer.ok && sent.slot !== undefined) {
+        if (sent.scope === 'default') Reflect.deleteProperty(picks, sent.slot)
+        else picks[sent.slot] = sent.model
+      }
       const row = presets.find(preset => preset.id === sent.id)
       if (answer.ok && row !== undefined) row.model = sent.model
       return Promise.resolve(answer)
     }
+    if (url.startsWith('/idealize/generate/picks')) return Promise.resolve(new Response(JSON.stringify({ picks, chatDefault: null }), { status: 200 }))
     return Promise.resolve(new Response(JSON.stringify({ presets }), { status: 200 }))
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -89,12 +94,12 @@ describe('the Image, Video, Sound toggle', () => {
 })
 
 describe('the model picker', () => {
-  it('lists the kind\'s models by name with the published price, and Auto first', async () => {
+  it('lists the kind\'s models by name with the published price, and the app’s own pick first', async () => {
     stubMedia([{ id: 'images', model: null, candidates: [IMAGEN, FLUX, FREE, null, { backend: 7 }, { backend: 'x', model: {} }] }])
     strip('gallery')
     await waitFor(() => { expect(picker()).not.toBeNull() })
     expect([...picker()!.options].map(option => [option.value, option.textContent])).toEqual([
-      ['', 'gallery.settings.auto'],
+      ['', 'gallery.settings.bestOption'],
       ['fal/fal-ai/free', 'fal-ai/free'],
       ['fal/fal-ai/flux', 'Flux Pro · 0.04 USD / image'],
       ['openrouter/google/imagen', 'Imagen'],
@@ -102,25 +107,52 @@ describe('the model picker', () => {
     expect(picker()!.value).toBe('')
   })
 
-  it('stores a pick, tells the rest of the app, and shows it after the reload', async () => {
+  it('keeps a pick to this chat, tells the rest of the app, and goes back to the default when asked', async () => {
     const presets: Preset[] = [{ id: 'motion', model: null, candidates: [SECONDS] }]
-    const fetchMock = stubMedia(presets)
+    const picks: Record<string, unknown> = {}
+    const fetchMock = stubMedia(presets, undefined, picks)
     const changed = vi.fn()
     document.addEventListener('idealize:brains-changed', changed)
     strip('motion')
     await waitFor(() => { expect(picker()).not.toBeNull() })
+    const note = (): string => document.querySelector('[data-studio-scope-note]')!.textContent
+    expect(note()).toBe('gallery.scope.following')
     expect(picker()!.options[1]?.textContent).toBe('Veo · 0.5 USD / second')
     fireEvent.change(picker()!, { target: { value: 'fal/fal-ai/veo' } })
     await waitFor(() => { expect(changed).toHaveBeenCalledTimes(1) })
     const post = fetchMock.mock.calls.find(call => call[1]?.method === 'POST')!
-    expect(JSON.parse(post[1]!.body as string)).toEqual({ id: 'motion', model: { backend: 'fal', model: 'fal-ai/veo' } })
+    expect(post[0]).toBe('/idealize/generate/picks')
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ sessionId: 's1', slot: 'motion', scope: 'chat', model: { backend: 'fal', model: 'fal-ai/veo' } })
     expect((post[1]!.headers as Record<string, string>)['x-idealize-auth']).toBe('1')
     await waitFor(() => { expect(picker()!.value).toBe('fal/fal-ai/veo') })
-    // Auto clears the stored choice.
-    fireEvent.change(picker()!, { target: { value: '' } })
-    await waitFor(() => { expect(picker()!.value).toBe('') })
+    // The default, and so every other chat, is where it was.
     expect(presets[0]?.model).toBeNull()
+    expect(document.querySelector('[data-studio-maker]')?.textContent).toBe('Veo')
+    expect(note()).toContain('gallery.scope.own')
+    fireEvent.click(document.querySelector('[data-studio-follow]')!)
+    await waitFor(() => { expect(picker()!.value).toBe('') })
+    expect(picks).toEqual({})
     document.removeEventListener('idealize:brains-changed', changed)
+  })
+
+  it('makes the model on show the default as soon as All is pressed, and the next pick with it', async () => {
+    const presets: Preset[] = [{ id: 'images', model: null, candidates: [FLUX, IMAGEN] }]
+    const picks: Record<string, unknown> = { images: { backend: 'fal', model: 'fal-ai/flux' } }
+    stubMedia(presets, undefined, picks)
+    strip('gallery')
+    await waitFor(() => { expect(picker()?.value).toBe('fal/fal-ai/flux') })
+    const scope = (name: string): HTMLElement => document.querySelector(`[data-studio-scope] [data-scope="${name}"]`)!
+    expect(scope('chat').getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(scope('all'))
+    await waitFor(() => { expect(presets[0]?.model).toEqual({ backend: 'fal', model: 'fal-ai/flux' }) })
+    await waitFor(() => { expect(picks).toEqual({}) })
+    expect(scope('all').getAttribute('aria-checked')).toBe('true')
+    fireEvent.change(picker()!, { target: { value: 'openrouter/google/imagen' } })
+    await waitFor(() => { expect(presets[0]?.model).toEqual({ backend: 'openrouter', model: 'google/imagen' }) })
+    expect(picks).toEqual({})
+    // The next opening speaks for this chat alone again.
+    fireEvent.click(document.querySelector('[data-gen-settings-open]')!)
+    expect(scope('chat').getAttribute('aria-checked')).toBe('true')
   })
 
   it('keeps a stored model that left the catalogue on show by its id', async () => {
@@ -167,15 +199,15 @@ describe('the model picker', () => {
   it('reads the route defensively', async () => {
     expect(MEDIA_PRESET_BY_VIEW).toEqual({ gallery: 'images', motion: 'motion', soundstage: 'sound' })
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('no', { status: 500 }))))
-    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, models: [] })
-    expect(await storeStudioModel('gallery', null)).toBe(false)
+    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, own: false, standing: null, models: [] })
+    expect(await storeStudioModel('gallery', null, 'all', 's1')).toBe(false)
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
-    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, models: [] })
-    expect(await storeStudioModel('gallery', null)).toBe(false)
+    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, own: false, standing: null, models: [] })
+    expect(await storeStudioModel('gallery', null, 'all', 's1')).toBe(false)
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ presets: 'odd' }), { status: 200 }))))
-    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, models: [] })
+    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, own: false, standing: null, models: [] })
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ presets: [{ id: 'images', candidates: 'odd' }] }), { status: 200 }))))
-    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, models: [] })
+    expect(await loadStudioModels('gallery')).toEqual({ chosen: null, own: false, standing: null, models: [] })
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({
       presets: [{ id: 'images', candidates: [{ backend: 'fal', model: { id: 'a', name: 'A', price: { currency: 'USD' } } }, { backend: 'fal', model: { id: 'b', price: 3 } }] }],
     }), { status: 200 }))))

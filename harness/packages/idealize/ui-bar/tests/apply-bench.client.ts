@@ -40,6 +40,7 @@ export async function bench(world: BenchWorld = {}) {
     list: { getSnapshot: () => sessions, subscribe: () => () => {} },
     open: vi.fn(),
     binding: () => undefined,
+    noteAgentPreset: vi.fn(),
   } as never)
   // Ordered against the brain write below, so a test can prove the marker is
   // set before the write rather than after the projection it produces.
@@ -92,11 +93,12 @@ export async function bench(world: BenchWorld = {}) {
   // The welcome card's media launch writes the chat's agent preset through
   // the api client, so the bench serves a connection.
   const agentPresets = { select: vi.fn(() => { order.push('select'); return Promise.resolve({ result: { ok: false } }) }) }
-  ctx.provide('connection', { api: { agentPresets } } as never)
+  const selectModel = vi.fn(async () => ({ result: { ok: true } }))
+  ctx.provide('connection', { api: { agentPresets, sessions: { selectModel } } } as never)
   const commands = { execute: vi.fn() }
   ctx.provide('remote', { commands } as never)
   ctx.provide('remote.commands', commands as never)
-  return { ctx, slots: ctx.get('slots') as SlotRegistry, layout, appearance, appearanceStore, order, lift, noteSessionConfigured, agentPresets }
+  return { ctx, slots: ctx.get('slots') as SlotRegistry, layout, appearance, appearanceStore, order, lift, noteSessionConfigured, agentPresets, selectModel }
 }
 
 /** The frame's declarations, which the rail/drawer/deck registrations wait for. */

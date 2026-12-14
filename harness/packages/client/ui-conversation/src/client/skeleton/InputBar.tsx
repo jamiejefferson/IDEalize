@@ -99,7 +99,8 @@ export function InputBar({
     () => input === undefined || draftImages === undefined ? [] : draftImages(input.imageIds),
     [draftImages, input?.imageIds],
   )
-  const empty = draft.trim() === '' && attachments.length === 0
+  const enclosure = input?.enclosure
+  const empty = draft.trim() === '' && attachments.length === 0 && enclosure?.sends !== true
   const [preview, setPreview] = useState<ComposerAttachment | null>(null)
   const [dragActive, setDragActive] = useState(false)
   // Transient error banner (image-intake rejections and prompt failures): the
@@ -889,6 +890,7 @@ export function InputBar({
       >
         {overlay !== undefined && <div className={css.overlayAnchor}>{overlay}</div>}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
+        {enclosure?.view != null && <div className={css.enclosure} data-composer-enclosure="">{enclosure.view}</div>}
         {railItems.length > 0 && (
           <div className={css.attachments}>
             <AttachmentRail
@@ -935,7 +937,7 @@ export function InputBar({
               aria-haspopup={workspaceTrigger ? 'menu' : undefined}
               aria-expanded={workspaceTrigger ? workspacePickerOpen : undefined}
               data-phase={input?.phase ?? 'inert'}
-              placeholder={placeholder ?? (parentOffline
+              placeholder={(blocked === undefined ? enclosure?.placeholder : undefined) ?? placeholder ?? (parentOffline
                 ? t('placeholder.parentOffline')
                 : disabled
                   ? t('placeholder.unavailable')

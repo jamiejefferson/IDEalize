@@ -62,10 +62,17 @@ function alignToColumn(column: Element, frame: HTMLElement): void {
  * backdrop: a light tile behind a light title left it unreadable (measured at
  * 2.4:1, 26 Nov 2026). A third copy is drawn in the strip, behind the title;
  * the strip's own mask fades it out along its lower edge.
+ *
+ * The 3D view keeps its title and message box in a column of its own, so it
+ * draws only the first copy.
+ * @param props - whether this is the 3D view's backdrop.
  * @returns the marker and, once the column is found, the layers.
  */
-export function GalleryBackdrop() {
-  const Layers = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot().Layers)
+export function GalleryBackdrop({ model = false }: { model?: boolean } = {}) {
+  const Layers: ComponentType<{ model?: boolean }> | undefined = useSyncExternalStore(
+    listener => store.subscribe(listener),
+    () => store.getSnapshot().Layers,
+  )
   const marker = useRef<HTMLSpanElement | null>(null)
   const frame = useRef<HTMLDivElement | null>(null)
   const titleFrame = useRef<HTMLDivElement | null>(null)
@@ -100,18 +107,18 @@ export function GalleryBackdrop() {
     <>
       <span ref={marker} hidden data-gallery-backdrop-marker="" />
       {Layers !== undefined && column !== null && createPortal(
-        <div className={css.backdropSeat} data-gallery-backdrop=""><Layers /></div>,
+        <div className={css.backdropSeat} data-gallery-backdrop=""><Layers model={model} /></div>,
         column,
       )}
-      {Layers !== undefined && column !== null && seat !== null && createPortal(
+      {Layers !== undefined && !model && column !== null && seat !== null && createPortal(
         <div className={css.backdropUnderBox} data-gallery-backdrop-under-box="">
-          <div ref={frame} className={css.backdropUnderBoxFrame}><Layers /></div>
+          <div ref={frame} className={css.backdropUnderBoxFrame}><Layers model={model} /></div>
         </div>,
         seat,
       )}
-      {Layers !== undefined && column !== null && strip !== null && createPortal(
+      {Layers !== undefined && !model && column !== null && strip !== null && createPortal(
         <div className={css.backdropUnderTitle} data-gallery-backdrop-under-title="">
-          <div ref={titleFrame} className={css.backdropUnderBoxFrame}><Layers /></div>
+          <div ref={titleFrame} className={css.backdropUnderBoxFrame}><Layers model={model} /></div>
         </div>,
         strip,
       )}

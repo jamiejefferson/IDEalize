@@ -347,7 +347,7 @@ export const galleryPromptDefinition: ConversationNodeDefinition<GalleryPrompt> 
 }
 
 /**
- * Give each turn the prompt that opened it: the first user message logged
+ * Give each turn its opening prompt and subsequent messages logged
  * after the turn's start and before the next turn's start.
  * @param turns - the turns, in any order.
  * @param prompts - the user messages, in any order.
@@ -356,10 +356,18 @@ export const galleryPromptDefinition: ConversationNodeDefinition<GalleryPrompt> 
 export function joinPrompts(turns: readonly GalleryTurn[], prompts: readonly GalleryPrompt[]): GalleryTurn[] {
   const ordered = [...turns].sort((left, right) => left.startSeq - right.startSeq)
   const bySeq = [...prompts].sort((left, right) => left.seq - right.seq)
+  let cursor = 0
   const joined = ordered.map((turn, index) => {
     const next = ordered[index + 1]?.startSeq ?? Number.POSITIVE_INFINITY
-    const prompt = bySeq.find(candidate => candidate.seq > turn.startSeq && candidate.seq < next)
-    return prompt === undefined ? turn : { ...turn, prompt: prompt.text }
+    while (cursor < bySeq.length && bySeq[cursor]!.seq <= turn.startSeq) cursor++
+    const start = cursor
+    while (cursor < bySeq.length && bySeq[cursor]!.seq < next) cursor++
+    if (start === cursor) return turn
+    return {
+      ...turn,
+      prompt: bySeq[start]!.text,
+      ...cursor > start + 1 ? { followUps: bySeq.slice(start + 1, cursor) } : {},
+    }
   })
   return joined.reverse()
 }

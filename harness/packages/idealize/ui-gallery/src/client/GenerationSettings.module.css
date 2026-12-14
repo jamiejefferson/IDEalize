@@ -6,10 +6,9 @@
 .row {
   display: inline-flex;
   align-items: center;
-  flex: none;
+  flex: 0 1 auto;
   gap: 8px;
   min-width: 0;
-  margin-left: 4px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -22,10 +21,10 @@
   gap: 6px;
   min-width: 0;
   max-width: 260px;
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 14px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
@@ -158,15 +157,12 @@
 }
 
 
-/* The chat-model seat goes on a media view. A media space's generation model
-   belongs to its brain and is set in the Brains pane; the seat beside this
-   strip names the CHAT model, which here only drives the tool, so the bar was
-   stating a model twice and one of them was not the one making the picture
-   (JJ, 13 Sep 2026). The seat's own wrapper carries an inline
-   `display: contents` from the slot framework, which no stylesheet rule can
-   outrank, so this hides what the seat renders rather than the seat. The brain
-   chip stays: it names the brain and no model here (Paper "Brains rethink",
-   board 09, 4 Nov 2026). */
+/* Beside "Made by" only a chat model that says "Chat with" may stand, which is
+   the brain chip. A shell that seats the plain model menu there would name a
+   second model with nothing to tell the two apart (JJ, 13 Sep 2026), so it
+   goes. The seat's own wrapper carries an inline `display: contents` from the
+   slot framework, which no stylesheet rule can outrank, so this hides what the
+   seat renders. */
 :global([data-composer-card]):has(:global([data-gen-settings-space])) :global([data-slot='conversation.input.model']) > *:not(:global([data-brain-chip])) {
   display: none;
 }
@@ -182,7 +178,7 @@
 }
 
 .kind {
-  padding: 3px 10px;
+  padding: 3px 7px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -208,4 +204,45 @@
 .modelSelect {
   composes: select;
   text-overflow: ellipsis;
+}
+
+/* "Made by", before the model that makes the picture, clip or sound. */
+.madeBy {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.maker {
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* This chat | All Studio chats, under the model they speak about. */
+.scopeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.scope {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--dsw-alias-fill-l1, rgba(31, 35, 40, 0.06));
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-brand-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
 }

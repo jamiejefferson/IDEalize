@@ -12,7 +12,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -37,7 +37,7 @@ import { GEN_TOOLS_NS, GenToolsSettings } from '../src/approved.ts'
 import { CallId } from '@deepseek-ai/dsh-llm/brand'
 import type { Session } from '@deepseek-ai/dsh-session'
 import GenerationRuntime, { GENERATION_SCHEMA_VERSION, GenerationError, isGenerationError } from '@idealize/generate'
-import type { GenAttachment, GenerationBackend, GenerationRequest } from '@idealize/generate'
+import type { GenAttachment, GenCatalogEntry, GenerationBackend, GenerationRequest, GenModelInfo } from '@idealize/generate'
 import * as GenFixture from '@idealize/gen-fixture'
 import { createImagesBackend } from '@idealize/services'
 import ArtefactStore, { ArtefactId } from '@idealize/artefacts'
@@ -232,6 +232,36 @@ describe('@idealize/gen-tools composition', () => {
     expect(event.data.record).toEqual(record)
   })
 
+  it('runs on the model picked in this chat over the default, and lets nothing move it', async () => {
+    const { ctx, projectDir } = await loadComposition()
+    const ran: string[] = []
+    for (const id of ['plain', 'chosen', 'rated']) {
+      ctx.generation.register({
+        id,
+        describe: () => [],
+        models: () => [{ id: 'still', name: id, artefact: 'image', inputModalities: ['text'], outputMediaTypes: ['image/png'] }],
+        generate: (request: { model: { backend: string } }) => {
+          ran.push(request.model.backend)
+          return Promise.resolve({ schemaVersion: GENERATION_SCHEMA_VERSION, backend: id, model: 'still', outputs: [{ mediaType: 'image/png', data: 'AAAA' }] })
+        },
+      } as never)
+    }
+    ctx.settings.register(ACTIVITY_NS, sectionSchema, { base: { models: { images: { provider: 'plain', model: 'still' } } } })
+    // The router's part: it would move every picture to the model the person rated highest.
+    ctx.on('generation/choose-model', choice => Promise.resolve(choice.candidates.find(entry => entry.backend === 'rated')!))
+    const make = async (session: ReturnType<typeof ctx.sessions.create>, call: string): Promise<void> => {
+      await toolNamed(ctx, 'generate_image').execute({ prompt: 'a fish' }, execFor(session, call))
+    }
+    const mine = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const other = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    mine.append('generation/model-pick', { slot: 'images', scope: 'chat', model: { backend: 'chosen', model: 'still' } }, { ignorable: true })
+    await make(mine, 'call-mine')
+    await make(other, 'call-other')
+    mine.append('generation/model-pick', { slot: 'images', scope: 'default', model: null }, { ignorable: true })
+    await make(mine, 'call-back')
+    expect(ran).toEqual(['chosen', 'rated', 'rated'])
+  })
+
   it('routes around an unavailable stored model and honours a compatible one', async () => {
     const { ctx, projectDir } = await loadComposition()
     ctx.settings.register(ACTIVITY_NS, sectionSchema, {
@@ -309,6 +339,51 @@ describe('@idealize/gen-tools composition', () => {
     const moved2 = session.events.filter(event => event.type === 'generation/rerouted').at(-1)?.data as { callId?: string; reason?: string }
     expect(moved2.callId).toBe('call-swapped')
     expect(seen).toEqual(['txt/clip:0', 'pic/animate:1', 'txt/clip:0'])
+  })
+
+  it('sends a picture edit to the family\'s edit model, past the ones that do a single operation', async () => {
+    const entry = (id: string, backend = 'fal'): GenCatalogEntry => ({
+      backend, model: { id, name: id, artefact: 'image', inputModalities: ['text', 'image'], outputMediaTypes: ['image/png'] },
+    })
+    const closest = (failed: GenCatalogEntry, pool: GenCatalogEntry[]): string | undefined =>
+      GenToolsTools.closestModel(failed, pool)?.model.id
+    // fal's own order on 14 Dec 2026: the cut-out endpoint heads the family.
+    const family = ['segment', 'layer-decomposition', 'dense-perception', 'upsample', 'edit', 'svg-layering'].map(one => entry(`google/nano-banana-3/${one}`))
+    const older = entry('google/nano-banana-2.1/edit')
+    const elsewhere = entry('fal-ai/flux/dev/image-to-image')
+    expect(closest(entry('google/nano-banana-3'), [older, elsewhere, ...family])).toBe('google/nano-banana-3/edit')
+    expect(closest(entry('fal-ai/flux/dev'), [older, ...family, elsewhere])).toBe('fal-ai/flux/dev/image-to-image')
+    // The edit model itself refused: its older sibling edits too, and a cut-out tool does not.
+    const left = family.filter(one => !one.model.id.endsWith('/edit'))
+    expect(closest(entry('google/nano-banana-3/edit'), [...left, elsewhere, older])).toBe('google/nano-banana-2.1/edit')
+    // Only single operations are left: the nearest still answers.
+    expect(closest(entry('google/nano-banana-3'), left)).toBe('google/nano-banana-3/segment')
+    expect(closest(entry('x'), [])).toBeUndefined()
+    expect(GenToolsTools.editRank('google/gemini-3-pro-image')).toBe(1)
+    expect(GenToolsTools.editRank('layerwise/model')).toBe(1)
+
+    // Through the tool: Nano Banana 3 chosen, a picture given. With no choice, the cut-out heads the list and is passed over.
+    const { ctx, projectDir } = await loadComposition()
+    const ran: string[] = []
+    const fal = (models: GenModelInfo[]): GenerationBackend => ({
+      id: 'fal', describe: () => [], models: () => models,
+      generate: (request) => {
+        ran.push(request.model.model)
+        return Promise.resolve({
+          schemaVersion: GENERATION_SCHEMA_VERSION, backend: 'fal', model: request.model.model, artefact: 'image',
+          outputs: [{ mediaType: 'image/png', data: Buffer.from('PNG').toString('base64') }], timestamp: 1,
+        })
+      },
+    })
+    const prompt: GenModelInfo = { ...entry('google/nano-banana-3').model, name: 'Nano Banana 3', inputModalities: ['text'] }
+    ctx.generation.register(fal([prompt, ...family.map(one => ({ ...one.model, requiredInputs: ['image'] as const }))]))
+    await mkdir(join(projectDir, 'Images'), { recursive: true })
+    await writeFile(join(projectDir, 'Images', 'wall.png'), Buffer.from('PNG'))
+    const session = ctx.sessions.create(undefined, { meta: { cwd: projectDir } })
+    const image = toolNamed(ctx, 'generate_image')
+    ctx.settings.register(ACTIVITY_NS, sectionSchema, { base: { models: { images: { provider: 'fal', model: 'google/nano-banana-3' } } } })
+    await image.execute({ prompt: 'make it dusk', reference_image: 'Images/wall.png' }, execFor(session, 'call-edit'))
+    expect(ran).toEqual(['google/nano-banana-3/edit'])
   })
 
   it('hands a refused task to the next model and stays silent about nothing', async () => {
@@ -530,6 +605,16 @@ describe('@idealize/gen-tools composition', () => {
     await expect(video.execute({ prompt: 'x', reference_image: sound.artefacts[0]!.id }, execFor(session, 'call-audio-ref')))
       .rejects.toThrow('not an image')
     expect(seen).toHaveLength(4)
+
+    // The picture renamed by hand: its id still reaches it, and so does the path it had before.
+    const before = still.artefacts[0]!.path
+    await rename(before, join(before, '..', 'db2bg.png'))
+    await video.execute({ prompt: 'by old path', reference_image: still.artefacts[0]!.relPath }, execFor(session, 'call-old-path'))
+    await video.execute({ prompt: 'by id', reference_image: stillId }, execFor(session, 'call-renamed'))
+    expect(seen.slice(4).map(one => one.attachments?.[0]?.data)).toEqual([stillBytes.toString('base64'), stillBytes.toString('base64')])
+    await rm(join(before, '..', 'db2bg.png'))
+    await expect(video.execute({ prompt: 'x', reference_image: stillId }, execFor(session, 'call-deleted')))
+      .rejects.toThrow('Images/db2bg.png is gone')
   })
 
   it('keeps a marked picture\'s change inside its areas, and stores the merged picture', async () => {

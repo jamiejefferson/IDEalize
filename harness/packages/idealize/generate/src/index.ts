@@ -14,6 +14,8 @@ export * from './types.ts'
 export * from './error.ts'
 export * from './compat.ts'
 export * from './media.ts'
+export { CHAT_SLOT, foldChatDefault, foldModelPicks, mediaModelFor, PICK_SLOTS } from './picks.ts'
+export type { ModelPickData } from './picks.ts'
 export { GENERATION_SCHEMA_VERSION, GenerationRuntime } from './service.ts'
 
 export { default } from './service.ts'

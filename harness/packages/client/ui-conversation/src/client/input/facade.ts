@@ -13,7 +13,7 @@ import type {
   ReferenceInsert, InputTriggerController, TokenSpan,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {
-  DraftAttachmentId, EditRange, EditSelection, InputActions, InputEffect, InputNotice, InputState,
+  ComposerEnclosure, DraftAttachmentId, EditRange, EditSelection, InputActions, InputEffect, InputNotice, InputState,
   PasteComponent, QueuedMessage, SessionInput, SubmitAttempt,
 } from './contract.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
@@ -78,6 +78,7 @@ export class SessionInputShell implements SessionInput {
     removeImage: (id) => { this.removeImage(id) },
     pruneImages: (ids) => { this.pruneImages(ids) },
     submit: () => { this.submit('queue') },
+    enclose: (enclosure) => { this.enclose(enclosure) },
   }
 
   // Real wall clock: the typing-run merge window must actually expire in
@@ -86,6 +87,7 @@ export class SessionInputShell implements SessionInput {
   private noticeSeq = 0
   private lastDraft = ''
   private imageIds: readonly DraftAttachmentId[] = []
+  private enclosure: ComposerEnclosure | null = null
   private disposed = false
   /** Draft persistence mirror (chat store write; receives the clipboard projection, never raw placeholders). */
   private mirrorFn: ((text: string) => void) | undefined
@@ -105,6 +107,24 @@ export class SessionInputShell implements SessionInput {
    */
   setDraft(text: string, editRange?: EditRange): void {
     this.run(this.core.dispatch({ type: 'draft-changed', draft: text, ...(editRange !== undefined ? { editRange } : {}) }))
+  }
+
+  /**
+   * Stand an enclosure beside the draft, in place of any standing one.
+   * @param enclosure - what leaves with the next message; null takes it away.
+   */
+  enclose(enclosure: ComposerEnclosure | null): void {
+    if (this.enclosure === enclosure) return
+    this.enclosure = enclosure
+    this.publish()
+  }
+
+  /**
+   * The standing enclosure, for the send choreography.
+   * @returns the enclosure when it has something to send.
+   */
+  outgoingEnclosure(): ComposerEnclosure | undefined {
+    return this.enclosure?.sends === true ? this.enclosure : undefined
   }
 
   /** Append ordered image ids unless an admission transaction is locked. */
@@ -196,7 +216,7 @@ export class SessionInputShell implements SessionInput {
    * dismisses and the menu tracks frozen.
    */
   submit(mode: InputSubmitMode = 'queue'): void {
-    if (this.snapshot.draft.trim() === '' && this.imageIds.length > 0) {
+    if (this.snapshot.draft.trim() === '' && (this.imageIds.length > 0 || this.enclosure?.sends === true)) {
       if (this.snapshot.phase === 'plain') this.deps.defaultSink('', [...this.imageIds], mode)
       return
     }
@@ -495,7 +515,22 @@ export class SessionInputShell implements SessionInput {
 
   private compose(): InputState {
     const core = this.core.state
-    return { ...core, imageIds: this.imageIds, queue: this.deps.queue?.getSnapshot() ?? EMPTY_QUEUE }
+    const standing = this.enclosure
+    const face = standing === null
+      ? {}
+      : {
+        enclosure: {
+          view: standing.view,
+          sends: standing.sends,
+          ...standing.placeholder === undefined ? {} : { placeholder: standing.placeholder },
+        },
+      }
+    return {
+      ...core,
+      imageIds: this.imageIds,
+      ...face,
+      queue: this.deps.queue?.getSnapshot() ?? EMPTY_QUEUE,
+    }
   }
 
   private publish(): void {

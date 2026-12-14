@@ -120,11 +120,14 @@ describe('LlmRuntime', () => {
       'insufficient_quota',
       'account balance depleted',
       'usage-limit-exceeded',
+      'Codex error: The usage limit has been reached',
+      'Your quota was exceeded',
       'out of credits',
       'OpenAI API error (429): You exceeded your current quota, please check your plan and billing details.',
     ]) expect(isQuotaExceededError(detail)).toBe(true)
     expect(isQuotaExceededError('HTTP 429: rate limit reached')).toBe(false)
     expect(isQuotaExceededError('quota resets in one minute')).toBe(false)
+    expect(isQuotaExceededError('the usage limit is checked when a limit is reached')).toBe(false)
   })
 
   it('errorChain renders the full cause chain of a wrapped transport failure', () => {

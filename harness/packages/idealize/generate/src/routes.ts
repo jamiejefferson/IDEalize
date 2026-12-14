@@ -8,7 +8,11 @@
  * empty key, removes) one backend's key through `ctx.credentials` and
  * refreshes that backend's catalogue. The `/idealize/generate/inputs` route:
  * GET with `?space=` answers the space's chosen media model and the inputs a
- * person may choose for it, read from the model's own schema. The
+ * person may choose for it, read from the model's own schema; with
+ * `&sessionId=` it answers for that chat's own pick. The
+ * `/idealize/generate/picks` route: GET with `?sessionId=` answers the models
+ * one chat uses in place of the defaults; POST records one, or puts the chat
+ * back on the default. The
  * `/idealize/brains/media/example` route: GET with `?backend=&model=` answers
  * one example output the model's service publishes, or null. Loopback-fenced;
  * the mutations demand the `x-idealize-auth` header.
@@ -19,6 +23,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { settingsNamespace } from '@deepseek-ai/dsh-settings'
 import {
   applyMediaSelection,
@@ -26,9 +32,10 @@ import {
   mediaPresetStates,
   parseMediaSelection,
   presetIdForSpace,
-  storedMediaModel,
 } from './media.ts'
+import { CHAT_SLOT, foldChatDefault, foldModelPicks, mediaModelFor, parseModelPick } from './picks.ts'
 import type { ActivityModelsSectionFace, GenerationInputQueries, GenerationKeyQueries, GenerationQueries } from './media.ts'
+import type { GenModelRef } from './types.ts'
 
 /**
  * Twin of `normalizeApiKey` in `@deepseek-ai/dsh-llm` (mirrored by
@@ -63,6 +70,13 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 }
 
+/** Whether the catalogue offers a model for one media preset. */
+function offers(runtime: GenerationQueries, presetId: string, model: GenModelRef): boolean {
+  const preset = MEDIA_PRESETS.find(candidate => candidate.id === presetId)
+  return preset !== undefined && runtime.compatible(preset.requiredCapabilities)
+    .some(entry => entry.backend === model.backend && entry.model.id === model.model)
+}
+
 /**
  * Mount the media preset route and the inputs route while a web server and
  * settings service are composed beside the generation service.
@@ -74,6 +88,58 @@ export function installMediaRoutes(ctx: Context, runtime: GenerationQueries & Ge
   ctx.inject(['webServer', 'settings'], (webCtx) => {
     const section = (): ActivityModelsSectionFace | undefined =>
       webCtx.settings.get(ACTIVITY_NS) as ActivityModelsSectionFace | undefined
+    const chat = (id: string | null): Session | undefined =>
+      id === null || id === '' ? undefined : webCtx.get('sessions')?.get(SessionId(id))
+
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: '/idealize/generate/picks',
+      handler: async (req, res) => {
+        if (req.method === 'GET') {
+          if (refuse(req, res)) return
+          const session = chat(new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('sessionId'))
+          sendJson(res, 200, session === undefined
+            ? { picks: {}, chatDefault: null }
+            : { picks: foldModelPicks(session.events), chatDefault: foldChatDefault(session.events) })
+          return
+        }
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'content-type': 'text/plain', allow: 'GET, POST' }).end('method not allowed')
+          return
+        }
+        if (refuse(req, res, true)) return
+        let body: unknown
+        try {
+          body = JSON.parse(await readBody(req))
+        } catch {
+          sendJson(res, 400, { error: 'invalid JSON' })
+          return
+        }
+        const parsed = parseModelPick(body)
+        if (!parsed.ok) {
+          sendJson(res, 400, { error: parsed.error })
+          return
+        }
+        const session = chat(parsed.sessionId)
+        if (session === undefined) {
+          sendJson(res, 404, { error: 'no such chat is open' })
+          return
+        }
+        const { pick } = parsed
+        // The chat model's own route checks it; a media model is checked against the catalogue here.
+        if (pick.model !== null && pick.slot !== CHAT_SLOT && !offers(runtime, pick.slot, pick.model)) {
+          sendJson(res, 400, { error: `model "${pick.model.backend}/${pick.model.model}" is not a compatible candidate for preset "${pick.slot}"` })
+          return
+        }
+        const held = foldModelPicks(session.events)
+        const standing = foldChatDefault(session.events)
+        const same = pick.scope === 'default'
+          ? !(pick.slot in held) && (pick.slot !== CHAT_SLOT || JSON.stringify(standing) === JSON.stringify(pick.model))
+          : pick.slot in held && JSON.stringify(held[pick.slot]) === JSON.stringify(pick.model)
+        if (!same) session.append('generation/model-pick', pick, { ignorable: true })
+        sendJson(res, 200, { ok: true, picks: foldModelPicks(session.events) })
+      },
+    }), 'idealize-generate: /idealize/generate/picks')
 
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
@@ -84,13 +150,14 @@ export function installMediaRoutes(ctx: Context, runtime: GenerationQueries & Ge
           return
         }
         if (refuse(req, res)) return
-        const space = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('space') ?? ''
+        const query = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams
+        const space = query.get('space') ?? ''
         const presetId = presetIdForSpace(space)
         if (presetId === undefined) {
           sendJson(res, 400, { error: 'space must name a generating space: gallery, soundstage or motion' })
           return
         }
-        const stored = storedMediaModel(section(), presetId)
+        const { model: stored } = mediaModelFor(section(), chat(query.get('sessionId'))?.events, presetId)
         if (stored === null) {
           sendJson(res, 200, { model: null, fields: [] })
           return
@@ -159,11 +226,7 @@ export function installMediaRoutes(ctx: Context, runtime: GenerationQueries & Ge
           return
         }
         if (selection.model !== null) {
-          const chosen = selection.model
-          const preset = MEDIA_PRESETS.find(candidate => candidate.id === selection.id)
-          const offered = preset !== undefined && runtime.compatible(preset.requiredCapabilities)
-            .some(entry => entry.backend === chosen.backend && entry.model.id === chosen.model)
-          if (!offered) {
+          if (!offers(runtime, selection.id, selection.model)) {
             sendJson(res, 400, {
               error: `model "${selection.model.backend}/${selection.model.model}" is not a compatible candidate for preset "${selection.id}"`,
             })

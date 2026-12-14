@@ -115,6 +115,8 @@ import type { Refusals } from './refused.ts'
 import { routeTurn } from './route.ts'
 import { canStepIn, chooseStandIn, FREE_LABEL, MAX_STAND_INS, MAX_UNAVAILABLE, stepInRationale } from './step-in.ts'
 import { SHIPPED_SCORES } from './score-table.ts'
+import { spaceDefault } from './space-default.ts'
+import type { OwnModelSpace } from './space-default.ts'
 import type { ScoreRow } from './score-table.ts'
 import { readLocally } from './tasks.ts'
 import type { TaskReading } from './tasks.ts'
@@ -134,6 +136,8 @@ export type { RoutedModel, RouterEventData, RouterLockEventData, RouterProjectio
 export { routeTurn } from './route.ts'
 export { canStepIn, chooseStandIn, stepInRationale } from './step-in.ts'
 export { SHIPPED_SCORES } from './score-table.ts'
+export { LIGHT_SPEED, spaceDefault } from './space-default.ts'
+export type { OwnModelSpace, SpaceDefaultInput } from './space-default.ts'
 export type { ScoreRow } from './score-table.ts'
 export { alternativesFor } from './alternatives.ts'
 export { askBefore, compareCost, foldCompare, foldMediaKept, keptNote, lastReply } from './compare.ts'
@@ -344,8 +348,9 @@ export function apply(ctx: Context, config: RouterConfig = {}): void {
   let current: () => RouterConfig = () => ({ ...config })
   let bestConnected: () => Promise<{ provider: string; model: string } | undefined> = () => Promise.resolve(undefined)
   let freeEmptyNow: () => Promise<boolean> = () => Promise.resolve(false)
+  let spaceModel: (space: OwnModelSpace) => Promise<{ provider: string; model: string } | undefined> = () => Promise.resolve(undefined)
   // The auto policy reads this through ctx.get(), since the models package sits below the router.
-  ctx.provide('idealizeRouter', { bestConnected: () => bestConnected(), freeEmpty: () => freeEmptyNow() })
+  ctx.provide('idealizeRouter', { bestConnected: () => bestConnected(), freeEmpty: () => freeEmptyNow(), spaceDefault: (space: OwnModelSpace) => spaceModel(space) })
   installSettingsSection(ctx, NS, Config, config, {
     setSource: (source: () => RouterConfig) => {
       current = source
@@ -585,6 +590,13 @@ export function apply(ctx: Context, config: RouterConfig = {}): void {
     freeEmptyNow = async () => {
       await candidates()
       return isFreeEmpty()
+    }
+
+    spaceModel = async (space) => {
+      const choice = spaceDefault(space, {
+        candidates: await usable(), excluded: limits().excluded, weights: criteria().weights, table: await scoreTable(home),
+      })
+      return choice === undefined ? undefined : { provider: choice.provider, model: choice.model }
     }
 
     /** The model Auto falls to when the free tier and the subscription cannot answer. */

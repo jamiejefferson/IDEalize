@@ -72,3 +72,5 @@ Independent: the package produces no request and touches no request prefix.
 - **Read position is per project, not per event.** One number per project says how far the person got; an event read out of order still leaves everything after it unread.
 - **The pane polls.** `@idealize/studio` publishes no client change stream; a 3-second interval is the freshness. A subscription seam would remove the round trips and the interval both.
 - **Deliveries render only through task attention.** The fold's per-event delivery states (`queued`/`delivered`/`acknowledged`/`expired`) are read but not listed as their own section; a delivery only becomes visible when it raises a task's attention. A dedicated delivery ledger is deferred until a consumer needs one.
+
+The backdrop service draws a separate paint and perspective grid for the 3D view. Appearance supplies the settings and the gallery aligns the layers across the chat column.

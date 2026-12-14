@@ -6,7 +6,7 @@ One list of every service IDEalize can connect, and one way to connect them. A p
 
 `GET /idealize/brains/services` serves one array joining two registries that the app already keeps:
 
-- **Chat routes** from `ctx.llm.listConfigurableProviders()`, each connected while its credential resolves. A chat route and a media backend reading the same credential (OpenRouter) share one row, because one key connects both. A route whose only auth is sign-in and that holds no key is left out: it is connected under Subscriptions, where signing in happens, and takes no key. A route that takes a key is always listed, even when sign-in is also on offer; one whose only auth is sign-in (the OAuth face's `keyless` rows) is marked `signIn`, so the route refuses a new key for it and an empty key removes a stray one. Removing any chat key also drops the `apiKeyEnv` this plugin recorded for the route, so nothing reads it as keyed afterwards (14 Sep 2026: a value stored under `OPENAI_CODEX_API_KEY` was sent as a ChatGPT token and every turn on the route failed).
+- **Chat routes** from `ctx.llm.listConfigurableProviders()`, each connected while its credential resolves. A chat route and a media backend reading the same credential (OpenRouter, Google AI Studio) share one row, because one key connects both. A route whose only auth is sign-in and that holds no key is left out: it is connected under Subscriptions, where signing in happens, and takes no key. A route that takes a key is always listed, even when sign-in is also on offer; one whose only auth is sign-in (the OAuth face's `keyless` rows) is marked `signIn`, so the route refuses a new key for it and an empty key removes a stray one. Removing any chat key also drops the `apiKeyEnv` this plugin recorded for the route, so nothing reads it as keyed afterwards (14 Sep 2026: a value stored under `OPENAI_CODEX_API_KEY` was sent as a ChatGPT token and every turn on the route failed).
 - **Generation backends** from `ctx.generation.credentials()`, each saying what it makes — `image`, `video`, `audio` — read from the backend's own `describe()`. A service says what it makes before anyone has given it a key, because that is when the person is deciding whether to.
 
 Rows carry `{id, kind, name, makes, connected}` plus `keyUrl` where the service's key page is known. Connected rows sort first, then by name. Nothing is ranked by how much the app would like a service used.
@@ -38,7 +38,17 @@ A write the launching environment would shadow answers **409** carrying the stor
 
 This package registers the generation backends too, one per row of `MEDIA_SERVICES` in `src/media-directory.ts`. A row holds the service's id and name, the wire shape it answers on, its addresses, the credential its key is stored under, and for a queue service the categories to list and how the key is presented on the wire. fal.ai wants `authorization: Key <token>` where OpenRouter wants a bearer token, which is why the scheme is data rather than a branch in code.
 
-Two adapters cover both known shapes. `createQueueBackend` enqueues a job, polls it and downloads the results; `createImagesBackend` asks for the image inline. A service answering on a third shape needs a third adapter, and that is the real cost of adding one: the table removes the per-service package, not the per-protocol code.
+`createQueueBackend` enqueues a job, polls it and downloads the results; `createImagesBackend` asks for the image inline; `createGoogleBackend` speaks Google's Interactions API. A service answering in another way needs an adapter of its own, and that is the real cost of adding one: the table removes the per-service package, not the per-protocol code.
+
+### Google, on the person's own key
+
+One Google AI Studio key connects Gemini for chat and Nano Banana for pictures (JJ, 14 Dec 2026: "I was thinking it could connect google directly as I have an account there"). The media row carries the chat route's id and credential name, so both are one row in the list. Google has no free tier for pictures, so the account needs billing on; the connection check reads the model list, which answers the same either way.
+
+`createGoogleBackend` (`src/adapters/google.ts`) offers the picture models the key lists. Google's list states no settings or prices, so those come from `GOOGLE_PICTURE_MODELS`, copied from its documentation; a newer model is offered without them. `aspect` and `resolution` become `aspect_ratio` and `image_size`, fitted to what the model publishes, and a setting Google has no field for is left out because the API refuses a request naming one. Each picture is its own request, so `count: 3` sends three and a failure among them keeps the others.
+
+Every request sets `store: false`; Google otherwise keeps the request and its pictures for 55 days on a paid account. A request over Google's 20 MB limit uploads its pictures first, names them by address and deletes them afterwards. The key travels in a header, so redirects are refused and an upload address outside the service's own origin is never used.
+
+Google answers 400 to a key it does not know and 429 both for haste and for an empty account, so refusals are classified from the body (`classifyGoogleFailure`).
 
 ### A required field the request did not carry
 
@@ -107,7 +117,7 @@ None: no prompt content, tool schema, or system-prompt section originates here.
 
 - **A service outside the two registries still needs the web-address route** — this package lists what `ctx.llm` and `ctx.generation` already know. Something neither registry carries reaches the app only through the upstream custom-provider card, which is why the Services section keeps that path as its marked advanced route.
 - **`makes` for a chat route is always `chat`** — the LLM directory states no finer capability, so a chat route that also generates images is described by its media row instead.
-- **Two wire shapes only** — a media service that answers on neither the queue nor the inline-images shape needs a new adapter written here before its row can be added. Nothing in the table hints at that until the backend fails.
+- **Three ways of answering only** — a media service that answers like none of the three adapters needs a new adapter written here before its row can be added. Nothing in the table hints at that until the backend fails.
 - **An input schema is read once per endpoint per home and never refreshed** — the disk file has no age check, so an endpoint that gains a literal or a field keeps offering the old set until the file is deleted. The catalogue's timer does not touch it.
 - **A stale catalogue looks current** — the disk cache carries `fetchedAt`, and nothing shows it. A service offline for a week reads exactly like one refreshed a minute ago.
 - **Both tables are hand-kept** — five key pages and thirty-four names today. A service whose key page moves shows a stale link, and a route added to pi-ai's catalogue reads as its id until named; nothing detects either. The packaged landing walk does catch it after the fact: six routes shipped reading as their ids on 4 Sep 2026 (`opencode`, `opencode-go`, the three `xiaomi-token-plan-*` and `zai-coding-cn`) and were named then.

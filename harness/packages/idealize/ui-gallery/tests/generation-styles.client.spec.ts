@@ -1,10 +1,8 @@
 /**
- * The media composer's contract, stated in the strip's own stylesheet: where
- * the strip renders, the chat-model seat beside it goes. A media space's
- * generation model belongs to its brain and is chosen in the Brains pane, and
- * the seat names the CHAT model, which there only drives the tool — so with
- * both on the bar it stated a model twice and one of them was not the one
- * making the picture (JJ, 13 Sep 2026).
+ * The media composer's contract, stated in the strip's own stylesheet: the
+ * strip names the model that makes the picture, so the one chat model allowed
+ * beside it is the chip that says "Chat with". A plain model menu in that seat
+ * would name a second model with nothing to tell them apart (JJ, 13 Sep 2026).
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +24,7 @@ function selectors(): string[] {
 }
 
 describe('GenerationSettings.module.css', () => {
-  it('retires the chat-model seat wherever the strip renders', () => {
+  it('retires a plain model menu wherever the strip renders', () => {
     const rule = selectors().find(value => value.includes('conversation.input.model'))
     expect(rule).toBeDefined()
     // Keyed on the strip's own presence, not on a blank chat: a media chat
@@ -34,7 +32,7 @@ describe('GenerationSettings.module.css', () => {
     expect(rule).toContain('data-gen-settings-space')
     // The seat's wrapper carries an inline `display: contents`, so the rule
     // has to reach what the seat renders rather than the seat itself.
-    // The brain chip sits on the seat and names no model here, so it stays.
+    // The brain chip says what its model is for, so it stays.
     expect(rule).toMatch(/> \*:not\(:global\(\[data-brain-chip\]\)\)$/)
     const body = /\[data-slot='conversation\.input\.model'\]\) > \*:not\(:global\(\[data-brain-chip\]\)\)\s*\{([^{}]*)\}/.exec(css)?.[1] ?? ''
     expect(body).toContain('display: none')

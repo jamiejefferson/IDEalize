@@ -46,6 +46,7 @@ Nothing here prices a generation itself. An endpoint fal has not billed carries 
 
 - `GET /idealize/models` renders the HTML panel (`src/models-page.ts`).
 - `GET /idealize/models/state` returns providers and models (`displayName` resolved through `@idealize/services`' `serviceName`, so a catalogue route reads as its company; `catalogue` says whether the list is the app's `built-in` catalogue or the route's own `configured` one), `readAt`, the current default, the mode, the last auto verdict, the preference weights, and per-provider `auth` and `connected` flags.
+- `GET /idealize/models/space-default?space=studio|3d` returns the chat model a new Studio or 3D chat starts on, as `{provider, model, automatic}`. The person's choice (`defaultStudio`, `default3d` in the `idealize-models` settings) comes first; with none, the router picks one from the connected models and `automatic` is true. It never falls to Chat's default. `null` means nothing is connected. The state response carries both under `spaces`. Adding `space: "studio"` or `space: "3d"` to the default request saves that choice and leaves Chat's default and mode alone; `model: null` clears it.
 - `POST /idealize/models/default` `{provider, model}` writes the default and switches `mode` to `manual`.
 - `POST /idealize/models/mode` `{mode}`; `auto` evaluates immediately.
 - `POST /idealize/models/preferences` `{cost, speed, intelligence}`.

@@ -36,6 +36,7 @@
     "lib/types/space-icons.js",
     "lib/types/space-table.js",
     "assets/icons/*.svg",
+    "assets/blender.py",
     "assets/icons/LICENSE"
   ],
   "license": "MIT",
@@ -50,6 +51,7 @@
     "@deepseek-ai/dsh-session-projection": "workspace:^",
     "@deepseek-ai/dsh-settings": "workspace:^",
     "@deepseek-ai/dsh-system-prompt": "workspace:^",
+    "@deepseek-ai/dsh-tools": "workspace:^",
     "@idealize/generate": "workspace:^",
     "zod": "^4.4.3"
   },

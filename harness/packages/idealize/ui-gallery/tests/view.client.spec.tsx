@@ -17,6 +17,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { GenerationSettings, loadInputs } from '../src/client/GenerationSettings.tsx'
+import { ModelView } from '../src/client/ModelView.tsx'
 import { GalleryView, rawUrl, retryMessage } from '../src/client/GalleryView.tsx'
 import type { GalleryViewProps } from '../src/client/GalleryView.tsx'
 import { studioRows } from '../src/client/contract.ts'
@@ -409,7 +410,7 @@ describe('the generation settings strip', () => {
   it('appears on Images with the fallback aspect and the count at their default when the route is absent', async () => {
     const fetchMock = stubInputs({})
     strip('gallery')
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledWith('/idealize/generate/inputs?space=gallery') })
+    await waitFor(() => { expect(fetchMock).toHaveBeenCalledWith('/idealize/generate/inputs?space=gallery&sessionId=s1') })
     const root = document.querySelector('[data-gallery-settings]')
     expect(root?.getAttribute('data-gen-settings-space')).toBe('gallery')
     expect(document.querySelector<HTMLSelectElement>('[data-gallery-aspect]')?.value).toBe('auto')
@@ -563,23 +564,6 @@ describe('the generation settings strip', () => {
     expect(options('duration')).toEqual(['', '5', '8', '10'])
   })
 
-  it('names no model: the strip is the creation variables alone', async () => {
-    // The space's generation model belongs to its brain and is chosen in the
-    // Brains pane; a picker here stated it a second time beside the composer's
-    // chat-model seat, and the two disagreed (JJ, 13 Sep 2026).
-    stubInputs({ gallery: { fields: [{ name: 'aspect_ratio', label: 'Aspect', kind: 'enum', values: ['auto', '1:1'], default: 'auto' }] } }, { presets: [{
-      id: 'images',
-      model: { backend: 'fal', model: 'fal-ai/nano-banana-2' },
-      candidates: [{ backend: 'fal', model: { id: 'fal-ai/nano-banana-2', name: 'Nano Banana 2' } }],
-    }] })
-    strip('gallery')
-    await waitFor(() => { expect(document.querySelector('[data-gen-settings-space]')).not.toBeNull() })
-    expect(select('generator')).toBeNull()
-    // The creation variables stay: the space's fields, plus Images' count.
-    expect(select('aspect_ratio')).not.toBeNull()
-    expect(select('count')).not.toBeNull()
-  })
-
   it('refetches the fields when the Brains pane reports a model change', async () => {
     const fetchMock = stubInputs({ motion: { fields: [{ name: 'duration', label: 'Duration', kind: 'enum', values: ['5'] }] } })
     strip('motion')
@@ -671,10 +655,10 @@ describe('the settings panel', () => {
   it('says on the closed button which model and settings are in force', async () => {
     const { trigger } = mount('motion', 'a kite [duration 8, aspect 9:16]')
     const summary = (): string => trigger.querySelector('[data-gen-settings-summary]')!.textContent
-    // Auto until the chosen model is read, then its name; each setting with a value follows.
-    expect(summary()).toBe('gallery.settings.auto · gallery.settings.seconds · 9:16')
-    await waitFor(() => { expect(summary()).toBe('Veo · gallery.settings.seconds · 9:16') })
-    expect(trigger.getAttribute('aria-label')).toBe(`gallery.settings.open: ${summary()}`)
+    // The app's pick until the chosen model is read, then its name; each setting moved off its default follows.
+    expect(summary()).toBe('gallery.settings.madeBy gallery.settings.best · gallery.settings.seconds · 9:16')
+    await waitFor(() => { expect(summary()).toBe('gallery.settings.madeBy Veo · gallery.settings.seconds · 9:16') })
+    expect(trigger.getAttribute('aria-label')).toBe('gallery.settings.madeBy Veo, gallery.settings.seconds, 9:16. gallery.settings.open')
     cleanup()
     const images = mount('gallery', 'a boat [3 images]')
     expect(images.trigger.textContent).toContain('× 3')
@@ -697,4 +681,29 @@ describe('Reveal', () => {
     expect(document.querySelector('[data-gallery-reveal="artefact-1"]')?.getAttribute('aria-label')).toBe('gallery.reveal')
     document.removeEventListener('idealize:reveal-artefact', listener)
   })
+})
+
+it('shows 3D follow-ups in order while working and keeps history after a failure', () => {
+  const turns = [turn({ prompt: 'Paint the chair', phase: 'no-generation', reply: 'Which chair?' })]
+  const useSession = (selector: (state: unknown) => unknown) => selector({ views: new Map([['gallery', { rows: [], turns }]]) })
+  const props = { chatId: 'review', useSession, t, stop: vi.fn(), inputActions: { enclose: vi.fn() } } as unknown as Parameters<typeof ModelView>[0]
+  const view = render(<ModelView {...props} />)
+  const log = screen.getByRole('log', { name: 'model.chat' })
+  expect(log.textContent).toBe('Paint the chairWhich chair?')
+  turns.unshift(turn({ startSeq: 20, prompt: 'The one on the left' }))
+  view.rerender(<ModelView {...props} />)
+  expect(screen.getByRole('status').textContent).toBe('gallery.status.thinking')
+  expect(log.querySelector('[data-latest-message]')?.textContent).toBe('The one on the left')
+  turns[0] = turn({
+    startSeq: 20, prompt: 'The one on the left',
+    followUps: [{ seq: 22, messageId: 'extra', text: 'Use blue' }],
+    phase: 'no-generation', reply: 'Painted it blue.',
+  })
+  view.rerender(<ModelView {...props} />)
+  expect(log.querySelector('[data-latest-message]')?.textContent).toBe('Use blue')
+  expect(log.textContent).toBe('Paint the chairWhich chair?The one on the leftUse bluePainted it blue.')
+  turns.unshift(turn({ startSeq: 30, prompt: 'Render it', phase: 'no-generation', endReason: 'error', error: 'Account required' }))
+  view.rerender(<ModelView {...props} />)
+  expect(screen.getByRole('alert').textContent).toBe('Account required')
+  expect(log.textContent).toContain('Use blue')
 })

@@ -152,12 +152,16 @@ export class InputHub implements SessionInputResolver {
     imageIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
   ): void {
-    if (text === '' && imageIds.length === 0) return
     const shell = this.shells.get(session.sessionId)
+    const enclosure = shell?.outgoingEnclosure()
+    if (text === '' && imageIds.length === 0 && enclosure === undefined) return
+    // Off the composer while the message is in flight, so a second press cannot send it twice.
+    if (enclosure !== undefined) shell?.enclose(null)
     // Commit, not an editable clear: undo must not resurrect sent content.
     shell?.commitSend(imageIds)
-    void this.conversation().sendSession(session, text, imageIds, mode).catch(() => {
+    void this.conversation().sendSession(session, enclosure?.wrap(text) ?? text, imageIds, mode).then(() => { enclosure?.sent() }, () => {
       if (this.shells.get(session.sessionId) === shell) {
+        if (enclosure !== undefined) shell?.enclose(enclosure)
         shell?.restoreImages(imageIds)
         if (shell?.snapshot.draft === '') shell.setDraft(text)
         return

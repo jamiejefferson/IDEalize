@@ -44,7 +44,7 @@ describe('the spaces invariant companion', () => {
 
     expect(warn.mock.calls.flat().join('\n')).toContain(
       'invariant violated by "@idealize/spaces": idealize/space recorded \'trajectory\', '
-      + 'which is not one of the declared spaces: chat, terminal, gallery, soundstage, motion',
+      + 'which is not one of the declared spaces: chat, terminal, gallery, soundstage, motion, 3d',
     )
   })
 

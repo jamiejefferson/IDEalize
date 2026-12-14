@@ -122,6 +122,14 @@
   padding: 10px 12px 0;
 }
 
+/* What a view sends along with the next message (notes on a 3D model). It
+   scrolls on its own, so many notes never push the text off the card. */
+.enclosure {
+  max-height: 30vh;
+  padding: 2px 10px 0;
+  overflow-y: auto;
+}
+
 /* Rail seat: the card's top padding (10px) plus this 4px matches DeepSeek
    Chat's spacing above the thumbnails; the card's 12px flex gap owns the space
    below. The rail itself (arrows, hidden scrollbar, card geometry) is the
@@ -335,6 +343,20 @@
 .trailing {
   flex: none;
   gap: 12px;
+}
+
+/* IDEalize: a Studio chat names two models on this row, so its gaps tighten
+   to leave both names readable at the card's full width. */
+.row:has(:global([data-gen-settings-space])) {
+  gap: 6px;
+}
+
+.row:has(:global([data-gen-settings-space])) .tools {
+  gap: 8px;
+}
+
+.row:has(:global([data-gen-settings-space])) .trailing {
+  gap: 6px;
 }
 
 /* Attach circle (figma + control): 28px, selector fill, primary glyph. */

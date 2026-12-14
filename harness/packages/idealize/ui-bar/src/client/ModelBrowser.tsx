@@ -38,7 +38,7 @@ export interface ModelBrowserProps {
   current: string
   /** Who publishes media samples, for the sample caption. */
   sampleSource?: string | undefined
-  /** Offered for a chat model, whose empty choice follows the default model. */
+  /** Offer a way back to no choice of one's own, which leaves the pick to the app. */
   allowDefault?: boolean
   t: Translate
   onApply: (value: string) => void

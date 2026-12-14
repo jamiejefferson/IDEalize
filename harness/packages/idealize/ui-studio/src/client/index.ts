@@ -31,7 +31,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // the `conversation.view` SlotMap merge.
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { StudioView } from './StudioView.tsx'
-import { applyStudioBackdrop, StudioBackdropLayers } from './backdrop.tsx'
+import { applyModelBackdrop, applyStudioBackdrop, StudioBackdropLayers } from './backdrop.tsx'
 import type { StudioViewInjected } from './StudioView.tsx'
 import { createStudioStore } from './store.ts'
 import type { StudioStore } from './store.ts'
@@ -132,13 +132,15 @@ export function apply(ctx: ClientContext): void {
   // The appearance panel's Studio tab draws the view while the service is
   // composed; leaving (or missing) it returns the Studio to the app theme.
   ctx.inject(['appearance'], (scoped) => {
-    const push = (): void => { applyStudioBackdrop(scoped.appearance.studioPaint()) }
+    const push = (): void => { applyStudioBackdrop(scoped.appearance.studioPaint())
+      applyModelBackdrop(scoped.appearance.modelPaint?.(), scoped.appearance.store.getSnapshot().settings?.grid) }
     scoped.effect(() => {
       push()
       const stop = scoped.appearance.store.subscribe(push)
       return () => {
         stop()
         applyStudioBackdrop(undefined)
+        applyModelBackdrop(undefined, undefined)
       }
     }, 'idealize-studio: appearance backdrop')
   })

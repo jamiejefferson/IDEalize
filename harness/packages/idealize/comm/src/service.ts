@@ -1458,10 +1458,11 @@ export class IdealizeComm extends Service {
   /**
    * What a role's chat is composed from: the agent registry, the role's
    * Activity Agent preset (when presets are composed) and the model, the
-   * default selection unless the request names one. Shared by a fresh spawn
+   * default selection unless the request names one. A Studio space (`ownModel`)
+   * starts on Studio's own model instead. Shared by a fresh spawn
    * and a resume so the two never drift.
    */
-  private async composition(role: CommRole | undefined, model: string | undefined, spacePreset?: string): Promise<
+  private async composition(role: CommRole | undefined, model: string | undefined, spacePreset?: string, ownModel?: 'studio'): Promise<
     | { ok: true; agents: Context['agents']; presets: Context['agentPresets'] | undefined; presetId: string | undefined; selection: { provider: string; model: string } }
     | { ok: false; failure: CommResponse }
   > {
@@ -1473,7 +1474,12 @@ export class IdealizeComm extends Service {
     if (agents === undefined || defaultModel === undefined) {
       return { ok: false, failure: failure('agent services unavailable (tree still composing or tearing down)') }
     }
-    const fallback = defaultModel.currentSelection()
+    // A Studio chat starts on Studio's own model, which never follows Chat's. A model the request names belongs to Chat's route.
+    const spaceModels = this.ctx.get('idealizeDefaultModel') as {
+      forSpace?: (space: 'studio') => Promise<{ provider: string; model: string } | undefined>
+    } | undefined
+    const own = ownModel === undefined || model !== undefined ? undefined : await spaceModels?.forSpace?.(ownModel)
+    const fallback = own ?? defaultModel.currentSelection()
     const selection = { provider: fallback.provider, model: model ?? fallback.model }
     const presets = this.ctx.get('agentPresets')
     let presetId: string | undefined
@@ -1629,7 +1635,8 @@ export class IdealizeComm extends Service {
       }
     }
     const brief = (request.body ?? '').trim() || (role === undefined ? '' : ROLE_OPENING[role])
-    const composed = await this.composition(role, request.model, space === undefined ? undefined : spaceById(space).agentPreset)
+    const ownModel = space === undefined || spaceById(space).composition !== 'media' ? undefined : 'studio' as const
+    const composed = await this.composition(role, request.model, space === undefined ? undefined : spaceById(space).agentPreset, ownModel)
     if (!composed.ok) return composed.failure
     const { agents, presets, presetId, selection } = composed
     const sessionId = SessionId(`session-${randomUUID()}`)

@@ -458,3 +458,39 @@ describe('the /idealize/models/work route', () => {
     expect(payload.costConfigured).toBe(false)
   })
 })
+
+it.each(['studio', '3d'] as const)('keeps the %s chat model apart from Chat, and falls to the router\'s pick and never to Chat\'s default', async (space) => {
+  const { ctx, origin } = await boot()
+  const chat = { provider: 'openrouter', model: 'chat' }
+  ctx.settings.register(settingsNamespace('agent-default-model'), z.object({ provider: z.string(), model: z.string() }))
+  await ctx.settings.update(settingsNamespace('agent-default-model'), chat)
+  const save = (body: unknown) => fetch(`${origin}/idealize/models/default`, {
+    method: 'POST', headers: HEADERS, body: JSON.stringify(body),
+  })
+  const read = async () => await (await fetch(`${origin}/idealize/models/space-default?space=${space}`)).json() as unknown
+  const choice = { provider: 'anthropic', model: 'claude' }
+  // No router to ask: nothing is claimed, and Chat's default is not borrowed.
+  expect(await read()).toBeNull()
+  const asked: string[] = []
+  let answer: () => Promise<typeof chat | undefined> = () => Promise.resolve({ provider: 'openai-codex', model: 'gpt-mini' })
+  ctx.provide('idealizeRouter', { spaceDefault: (wanted: string) => { asked.push(wanted); return answer() } } as never)
+  const suggested = { provider: 'openai-codex', model: 'gpt-mini' }
+  expect(await read()).toEqual({ ...suggested, automatic: true, suggested })
+  expect(asked).toEqual([space])
+
+  expect((await save({ space, model: 'claude' })).status).toBe(400)
+  expect((await save({ space, ...choice })).status).toBe(200)
+  // The app's own suggestion travels beside a person's choice, so the chat box can tag it.
+  expect(await read()).toEqual({ ...choice, automatic: false, suggested })
+  const other = space === 'studio' ? '3d' : 'studio'
+  const state = await (await fetch(`${origin}/idealize/models/state`)).json() as { spaces: Record<string, unknown>; default: unknown }
+  expect(state.spaces).toEqual({ [space]: { ...choice, automatic: false }, [other]: { provider: 'openai-codex', model: 'gpt-mini', automatic: true } })
+  expect(state.default).toEqual(chat)
+
+  expect((await save({ space, model: null })).status).toBe(200)
+  expect(await read()).toMatchObject({ automatic: true })
+  answer = () => Promise.reject(new Error('catalogue offline'))
+  expect(await read()).toBeNull()
+  expect((await save({ space: 'motion', ...choice })).status).toBe(400)
+  expect((await fetch(`${origin}/idealize/models/space-default?space=chat`)).status).toBe(400)
+})

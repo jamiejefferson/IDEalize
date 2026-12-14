@@ -245,6 +245,9 @@ const ACTIVITY_AGENTS_PATH = '/idealize/activity/agents'
 
 /** `@idealize/spaces`' selection route: the durable record of a chat's space and brain. */
 const SPACES_SELECT_PATH = '/idealize/spaces/select'
+
+/** The spaces whose chats start on a model of their own, and the setting each reads (`@idealize/models`). */
+const OWN_MODEL_SPACE: Partial<Record<SpaceId, 'studio' | '3d'>> = { 'gallery': 'studio', 'soundstage': 'studio', 'motion': 'studio', '3d': '3d' }
 /** `@idealize/telegram`'s status route; the Studio card's second line reads it. */
 const TELEGRAM_STATUS_PATH = '/idealize/telegram/status'
 /** How long to wait between attempts at recording a space on a chat the host is still resuming. */
@@ -390,8 +393,27 @@ export function apply(ctx: ClientContext): void {
   // Markdown named in a chat opens here rather than in the OS default app
   // (JJ, 30 Sep 2026: "md file links in the chat should open in the file
   // viewer inside idealize"): links and inline-code paths in the prose, tool
-  // rows, produced-file chips, and paths in a terminal chat's output.
-  const chatFileViewer: ChatFileViewer = { shows: viewsInBar, open: openFile }
+  // rows and produced-file chips. A terminal chat's output names every kind of
+  // file, so it asks which exist (JJ, 14 Dec 2026): those open in the viewer,
+  // and a kind the viewer has no preview for opens in its own application.
+  const post = (route: string, body: unknown, signal?: AbortSignal): Promise<Response> => fetch(`/idealize/bar/${route}`, {
+    method: 'POST',
+    headers: { 'x-idealize-auth': '1', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    ...(signal === undefined ? {} : { signal }),
+  })
+  const openers = async (paths: readonly string[]): Promise<((() => void) | undefined)[]> => {
+    const response = await post('locate', { paths }, AbortSignal.timeout(2000))
+    if (!response.ok) throw new Error(`locate: ${String(response.status)}`)
+    const { files } = await response.json() as { files: ('viewer' | 'application' | null)[] }
+    return paths.map((path, index) => {
+      if (files[index] === 'viewer') return () => { openFile(path) }
+      if (files[index] !== 'application') return undefined
+      // Refused (a type the system would run) or unclaimed: the viewer still names the file.
+      return () => { void post('open', { path }).then((opened) => { if (!opened.ok) openFile(path) }, () => { openFile(path) }) }
+    })
+  }
+  const chatFileViewer: ChatFileViewer = { shows: viewsInBar, open: openFile, openers }
   ctx.provide('chatFileViewer', chatFileViewer)
 
   // Requests the Brains pane picks up when it next renders: the welcome
@@ -1276,6 +1298,14 @@ export function apply(ctx: ClientContext): void {
       }
     }
 
+    /** Put one preset on a chat and nothing else: no model, and no change to what new chats open on. */
+    const mountPreset = async (preset: string, session: PillSessionSummary): Promise<boolean> => {
+      const response = await api.agentPresets.select({ sessionId: session.id as SessionId, agentPreset: preset })
+      if (!response.result.ok) return false
+      sessionsFace.noteAgentPreset(session.id as SessionId, response.result.value.agentPreset)
+      return true
+    }
+
     /**
      * Make one brain current for the chat about to launch.
      *
@@ -1293,9 +1323,7 @@ export function apply(ctx: ClientContext): void {
         await host.face().select(brain, session)
         return face.hooks.activityPills.getSnapshot().error === null
       }
-      const response = await api.agentPresets.select({ sessionId: session.id as SessionId, agentPreset: brain })
-      if (!response.result.ok) return false
-      sessionsFace.noteAgentPreset(session.id as SessionId, response.result.value.agentPreset)
+      if (!await mountPreset(brain, session)) return false
       // The preset carries no model. The brain's chosen model is a `models`
       // entry the activity controller applies for its own brains; every other
       // brain's is applied here, or the chat runs on the deployment default.
@@ -1341,7 +1369,38 @@ export function apply(ctx: ClientContext): void {
           // inside that window hands this very chat back instead of minting
           // one (4 Sep 2026; the 28 Aug fix closed the steady state only).
           const configured = workspacesFace.noteSessionConfigured(target as SessionId)
-          if (!await selectBrain(brain, model, session)) { configured(); return false }
+          // Studio and 3D keep a chat model of their own, so the brain's stored model is not applied there.
+          const ownModel = OWN_MODEL_SPACE[space]
+          const composed = ownModel === undefined
+            ? await selectBrain(brain, model, session)
+            : await mountPreset(brain, session)
+          if (!composed) { configured(); return false }
+          if (ownModel !== undefined) {
+            try {
+              const response = await fetch(`/idealize/models/space-default?space=${ownModel}`)
+              if (!response.ok) { configured(); return false }
+              // Null while nothing is connected: the chat opens, and its composer says what is missing.
+              const chosen = await response.json() as BrainModel | null
+              if (chosen !== null) {
+                const choice = { provider: chosen.provider, model: chosen.model }
+                const directory = modelDirectories()?.directoryFor(target)
+                if (directory !== undefined) await directory.select(choice)
+                else {
+                  const selected = await api.sessions.selectModel({ sessionId: target as SessionId, ...choice })
+                  if (!selected.result.ok) { configured(); return false }
+                }
+                // The chat follows the space's default from here, until a model is picked inside it.
+                await fetch('/idealize/generate/picks', {
+                  method: 'POST',
+                  headers: { 'x-idealize-auth': '1', 'content-type': 'application/json' },
+                  body: JSON.stringify({ sessionId: target, slot: 'chat', scope: 'default', model: { backend: choice.provider, model: choice.model } }),
+                }).catch(() => undefined)
+              }
+            } catch {
+              configured()
+              return false
+            }
+          }
           // The seed reads the `space` projection, which still names the space
           // a relaunched blank chat is leaving until the record below reaches
           // it. Telling the seed first is what stops it taking the chat back.

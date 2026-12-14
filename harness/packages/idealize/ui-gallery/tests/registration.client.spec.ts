@@ -112,7 +112,7 @@ describe('the Gallery client artifact', { timeout: 30_000 }, () => {
     const views = ctx.get('conversationViews') as ConversationViewRegistry
     // Three ring entries over one Definition: Image, Sound and Video are the same grid
     // showing one history, so Sound and Video need no package of their own.
-    expect(slots.entries('conversation.view').map(entry => entry.options.id)).toEqual(['gallery', 'soundstage', 'motion'])
+    expect(slots.entries('conversation.view').map(entry => entry.options.id)).toEqual(['gallery', 'soundstage', 'motion', '3d'])
     expect(events.entries().length).toBeGreaterThan(0)
     expect(views.entries()).toHaveLength(1)
 

@@ -96,7 +96,7 @@ interface TileNeeds { line: string; action: string; fix: () => void }
 
 /** One view: its name, what it is for, what it runs on, and either nothing more or what it is missing. */
 function ViewTile({ view, icon, name, purpose, runsOn, selected, needs, onStart }: {
-  view: 'chat' | 'coding' | 'studio'
+  view: 'chat' | 'coding' | 'studio' | '3d'
   icon: SpaceId
   name: string
   purpose: string
@@ -215,6 +215,7 @@ export function HeroBrains(props: HeroBrainsProps) {
     ? { line: t('launcher.tile.cliMissing', { cli: cli.label }), action: t('launcher.card.setUp'), fix: () => { spaces.addKey() } }
     : undefined
 
+  const modelPreset = viewPreset(roster.find(entry => entry.id === '3d'))
   const studioPreset = viewPreset(studio)
   const studioNeeds: TileNeeds | undefined = studio?.models === 'none' && keyRecovers(studio) ? connect('openrouter') : undefined
 
@@ -270,6 +271,18 @@ export function HeroBrains(props: HeroBrainsProps) {
             selected={false}
             needs={studioNeeds}
             onStart={() => { launch(STUDIO_ENTRY, studioPreset.id) }}
+          />
+        )}
+        {modelPreset !== undefined && (
+          <ViewTile
+            view="3d"
+            icon="3d"
+            name={t('launcher.3d')}
+            purpose={t('launcher.tile.3d')}
+            runsOn=""
+            selected={false}
+            needs={undefined}
+            onStart={() => { launch('3d', modelPreset.id) }}
           />
         )}
       </div>

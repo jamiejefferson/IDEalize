@@ -1,0 +1,540 @@
+/* The 3D view: the model fills the chat column's whole box, and the chat sits
+   over it in a column of its own (JJ, 14 Dec 2026). The title strip and the
+   message box belong to the conversation frame, so the rules below move them
+   into that column. The repeated attributes outweigh the frame's own rules
+   whichever stylesheet loads last. `--model-sheet` is the sheet's height in a narrow window,
+   written by ModelView.tsx. */
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) {
+  --model-width: 340px;
+  --model-gap: 16px;
+
+  isolation: isolate;
+}
+
+.view.view {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  color: var(--idealize-backdrop-open-ink, var(--dsw-alias-label-tertiary));
+  transition: opacity 240ms ease;
+}
+
+.stage[data-working] { opacity: 0.45; }
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.stage canvas:active { cursor: grabbing; }
+
+/* Everything over the stage lets a drag through to the model, and takes the pointer only where it has something to press. */
+.over,
+.pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.over { container-type: normal; }
+
+.over button,
+.over input,
+.note,
+.menu,
+.notice { pointer-events: auto; }
+
+/* ── The chat's column ─────────────────────────────────────────────────── */
+
+.column {
+  position: absolute;
+  top: var(--model-gap);
+  bottom: var(--model-gap);
+  left: var(--model-gap);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: var(--model-width);
+  padding-top: var(--dsh-session-header-height, 56px);
+  padding-bottom: var(--dsh-composer-height, 152px);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 18px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.08);
+}
+
+.messages {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 6px 18px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 21px;
+  outline: none;
+}
+
+.question {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--dsw-specific-bubble);
+}
+
+.thinking { color: var(--dsw-alias-label-secondary); }
+.failed { color: var(--dsw-alias-state-error-primary); }
+
+.updated {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.updated svg { color: var(--dsw-alias-state-success-primary, #1a7f37); }
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global(header[data-view]) {
+  top: calc(var(--model-gap) + 1px);
+  right: auto;
+  left: calc(var(--model-gap) + 1px);
+  box-sizing: border-box;
+  width: calc(var(--model-width) - 2px);
+  padding: 16px 18px 10px;
+  border-radius: 18px 18px 0 0;
+  background: none;
+  backdrop-filter: none;
+  mask-image: none;
+}
+
+/* The column is a third of the usual width, so the name takes a line of its
+   own and where the chat lives drops below it at label size. */
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global(header[data-view]) :global(div:has(> [data-session-title])) {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) auto 1fr;
+  gap: 2px 10px;
+}
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global(header[data-view]) :global([data-session-title]) { display: contents; }
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global(header[data-view]) :global([data-session-title-part='name']) {
+  grid-column: 1 / -1;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 28px;
+}
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global(header[data-view]) :global([data-session-title] > span),
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global(header[data-view]) :global([data-session-title] > span *) {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 18px;
+}
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view) :global([data-composer-seat]) {
+  --dsh-composer-side-clearance: 10px;
+
+  right: auto;
+  bottom: var(--model-gap);
+  left: var(--model-gap);
+  width: var(--model-width);
+  background: none;
+}
+
+/* ── Notes in the message box ──────────────────────────────────────────── */
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cardOpen {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0 8px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardOpen strong { display: block; font-weight: 600; }
+.cardOpen span { min-width: 0; overflow-wrap: anywhere; }
+
+.cardRemove {
+  flex: none;
+  width: 32px;
+  height: 34px;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.number,
+.pin {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--dsw-alias-brand-primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.number { flex: none; width: 20px; height: 20px; font-size: 11px; }
+
+/* ── Pins and the note box on the model ────────────────────────────────── */
+
+/* `--x` and `--y` are where the part is, as shares of the stage. */
+.pins > [data-model-at] {
+  position: absolute;
+  top: calc(var(--y, 0) * 100%);
+  left: calc(var(--x, 0) * 100%);
+}
+
+.pin {
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  padding: 0;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  font: 700 12px/1 inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pin[data-behind] { opacity: 0.4; }
+
+.draft { z-index: 2; }
+
+/* Beside the pin, held inside the free part of the stage: the column's width on the left, the bars above and below. */
+.draft { position: static !important; }
+
+.draft > .pin {
+  position: absolute;
+  top: calc(var(--y, 0) * 100%);
+  left: calc(var(--x, 0) * 100%);
+}
+
+.note {
+  position: absolute;
+  top: clamp(64px, calc(var(--y, 0) * 100% - 40px), calc(100% - 260px));
+  left: clamp(calc(var(--model-width) + 2 * var(--model-gap)), calc(var(--x, 0) * 100% + 26px), calc(100% - 316px));
+  box-sizing: border-box;
+  width: 300px;
+  padding: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.16);
+  font-size: 14px;
+}
+
+.noteTitle { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
+
+.note textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  outline: none;
+  background: var(--dsw-alias-bg-base);
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
+  resize: none;
+}
+
+.note textarea:focus { border-color: var(--dsw-alias-brand-primary); }
+
+.noteActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.quiet,
+.primary {
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quiet { padding: 0 4px; background: none; color: var(--dsw-alias-label-secondary); }
+.primary { padding: 0 14px; background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-base); }
+.primary:disabled { opacity: 0.35; cursor: default; }
+
+/* ── The bars over the stage ───────────────────────────────────────────── */
+
+.top,
+.foot {
+  position: absolute;
+  right: var(--model-gap);
+  left: calc(var(--model-width) + 2 * var(--model-gap));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.top { top: var(--model-gap); z-index: 3; }
+.foot { bottom: var(--model-gap); justify-content: space-between; }
+.gap { flex: 1; }
+
+.capsule,
+.standing,
+.working,
+.timeline {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 18px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.07);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.capsule { cursor: pointer; }
+.capsule:hover:not(:disabled) { background: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)), var(--dsw-alias-bg-base); }
+.capsule:disabled { cursor: default; color: var(--dsw-alias-label-tertiary); }
+.strong { background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-base); }
+.strong:hover:not(:disabled) { background: var(--dsw-alias-label-primary); opacity: 0.88; }
+
+.capsule:focus-visible,
+.pin:focus-visible,
+.menuRow:focus-visible,
+.handle:focus-visible,
+.quiet:focus-visible,
+.primary:focus-visible,
+.cardOpen:focus-visible,
+.cardRemove:focus-visible,
+.timeline button:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+
+.standing { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; }
+.standing i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
+.standing[data-model-state='on'] i { background: var(--dsw-alias-state-success-primary, #1a7f37); }
+.standing[data-model-state='wait'] i { background: var(--dsw-alias-state-warn-label, #a15c07); }
+
+.working i {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+  border-top-color: var(--dsw-alias-label-primary);
+  border-radius: 50%;
+  animation: model-turn 800ms linear infinite;
+}
+
+.working button {
+  margin-right: -6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+@keyframes model-turn { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .working i { animation-duration: 3s; }
+  .stage { transition: none; }
+}
+
+.menuSeat { position: relative; flex: none; }
+.menuSeat > .capsule[data-model-menu='more'] { width: 36px; padding: 0; justify-content: center; }
+
+.menu {
+  position: absolute;
+  top: 42px;
+  right: 0;
+  width: max-content;
+  min-width: 220px;
+  max-width: 300px;
+  padding: 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.16);
+}
+
+.menuRow {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuRow small { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
+.menuRow:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.menuRow:disabled { cursor: default; }
+.menuRow:disabled span { color: var(--dsw-alias-label-tertiary); }
+
+.hint { color: var(--idealize-backdrop-open-ink, var(--dsw-alias-label-secondary)); }
+
+.timeline { flex: 1; gap: 12px; max-width: 640px; padding: 0 14px 0 6px; }
+.timeline button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-base); cursor: pointer; }
+.timeline input { flex: 1; min-width: 60px; accent-color: var(--dsw-alias-label-primary); }
+.timeline span { font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.notice {
+  position: absolute;
+  top: 64px;
+  right: var(--model-gap);
+  display: flex;
+  gap: 10px;
+  max-width: 380px;
+  padding: 10px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.notice button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+
+/* ── Before there is a model ───────────────────────────────────────────── */
+
+.start,
+.loading {
+  position: absolute;
+  inset: 0 0 0 calc(var(--model-width) + 2 * var(--model-gap));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--idealize-backdrop-open-ink, var(--dsw-alias-label-primary));
+  text-align: center;
+}
+
+.start h2 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 36px; }
+.start p { margin: 0 0 8px; font-size: 15px; line-height: 22px; }
+
+/* ── A narrow window: the chat is a sheet below the model ──────────────── */
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view[data-model-narrow]) { --model-width: 100%; }
+
+.view[data-model-narrow] .column {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--model-sheet, 48%);
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+}
+
+.handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: 18px;
+  border: 0;
+  background: none;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.handle::after { content: ''; position: absolute; top: 7px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: var(--dsw-alias-border-l3, var(--dsw-alias-border-l2)); }
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view[data-model-narrow]) :global(header[data-view]) {
+  top: calc(100% - var(--model-sheet, 48%) + 6px);
+  left: 0;
+  width: 100%;
+}
+
+:global([data-idealize-surface='chat'][data-idealize-surface][data-phase]):has(.view[data-model-narrow]) :global([data-composer-seat]) {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+}
+
+.view[data-model-narrow] .top,
+.view[data-model-narrow] .foot { left: var(--model-gap); }
+.view[data-model-narrow] .foot { bottom: calc(var(--model-sheet, 48%) + 12px); }
+.view[data-model-narrow] .start,
+.view[data-model-narrow] .loading { inset: 0 0 var(--model-sheet, 48%); }
+
+.view[data-model-narrow] .note {
+  top: clamp(64px, calc(var(--y, 0) * 100% - 40px), calc(100% - var(--model-sheet, 48%) - 190px));
+  left: clamp(var(--model-gap), calc(var(--x, 0) * 100% + 26px), calc(100% - 316px));
+}

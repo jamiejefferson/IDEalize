@@ -76,3 +76,9 @@ Independent: the tag is at most about a dozen tokens of user-message text, prese
 - **A turn's prompt is the first user message after its start.** A steering message sent mid-turn is not shown; the turn row shows what opened it.
 - **Archive moves, never deletes.** Deleting a generated file is left to the Finder or the Files view; a delete verdict would need its own confirmation and its own disposition value.
 - **The fallback vocabularies are fixed.** A space whose model publishes no schema offers the values listed above; any other value goes in the prompt as prose, or into the tag by hand (a typed value the menu lacks is shown as an extra option).
+
+## 3D — review a linked scene
+
+The conversation above the composer shows your messages and replies in order. You can scroll back while the model works. A new comment brings that message into view.
+
+Drag to orbit and scroll to zoom. Select a part and add a note. Each note remembers the viewing position and playback time. Send notes to request changes in the same chat. Draft notes keep the current preview open while Blender publishes updates. Refresh from Blender publishes the changes in the linked window. Open GLB previews a local file. Add to scene imports it into Blender.

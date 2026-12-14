@@ -11,8 +11,9 @@
  * for a switch. The controls sat on the row itself until 26 Nov 2026, where
  * they ran past the card's edge and were cut off. The model picker is here
  * because the person may change the model at any time inside a chat (JJ, 24
- * Nov 2026); "Auto" leaves the choice to the app. The composer's chat-model
- * seat stays retired on a media view, so the model is still named once.
+ * Nov 2026). A pick holds for this chat, and "All Studio chats" turns it into the
+ * default Models shows (JJ, 14 Dec 2026). The button reads "Made by" its
+ * model, because the chat model sits on the same row and reads "Chat with".
  *
  * The fields come from `GET /idealize/generate/inputs?space=`, refetched when
  * the view changes and when the Brains pane raises `idealize:brains-changed`
@@ -30,7 +31,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import type React from 'react'
 import type { GenerationField, GenerationInputs, GenerationSelection, GenerationStrip } from './contract.ts'
-import { applySettingsTag, GALLERY_COUNTS, readSettingsTag, valueOf } from './settings-tag.ts'
+import { applySettingsTag, GALLERY_COUNTS, defaultOf, readSettingsTag, valueOf } from './settings-tag.ts'
 import type { GalleryKey } from './locales.ts'
 import { AttachedNotes } from './AttachedNotes.tsx'
 import css from './GenerationSettings.module.css'
@@ -49,6 +50,9 @@ export type GenerationView = typeof GENERATION_VIEWS[number]
  * the client bundle purity gate forbids the value import).
  */
 export const INPUTS_ROUTE = '/idealize/generate/inputs'
+
+/** The host route holding the models one chat uses in place of the defaults (restated, as above). */
+export const PICKS_ROUTE = '/idealize/generate/picks'
 
 /** The document event the Brains pane raises after a model change (restated: this package must not import `@idealize/ui-bar`). */
 const BRAINS_CHANGED_EVENT = 'idealize:brains-changed'
@@ -126,11 +130,12 @@ function isField(value: unknown): value is GenerationField {
 /**
  * Fetch the active model's inputs for one space.
  * @param space - the view id.
+ * @param sessionId - the chat, whose own pick of model is read first; left out, the default's inputs.
  * @returns the fields, or an empty list when the route is absent, refuses, or publishes no schema.
  */
-export async function loadInputs(space: GenerationView): Promise<readonly GenerationField[]> {
+export async function loadInputs(space: GenerationView, sessionId?: string): Promise<readonly GenerationField[]> {
   try {
-    const response = await fetch(`${INPUTS_ROUTE}?space=${space}`)
+    const response = await fetch(`${INPUTS_ROUTE}?space=${space}${sessionId === undefined ? '' : `&sessionId=${encodeURIComponent(sessionId)}`}`)
     if (!response.ok) return []
     const body = await response.json() as Partial<GenerationInputs>
     return Array.isArray(body.fields) ? body.fields.filter(isField) : []
@@ -154,9 +159,16 @@ export interface StudioModel {
   price?: string
 }
 
-/** One kind's models and the stored choice (null while the app picks). */
+/** A model by the service that runs it, or null while the app picks for each request. */
+export type StudioChoice = { backend: string; model: string } | null
+
+/** One kind's models and the choice in force. */
 export interface StudioModels {
-  chosen: { backend: string; model: string } | null
+  chosen: StudioChoice
+  /** Whether the choice was made in this chat; false while the chat follows the default in Models. */
+  own: boolean
+  /** The default in Models. */
+  standing: StudioChoice
   models: readonly StudioModel[]
 }
 
@@ -186,44 +198,60 @@ function toStudioModel(value: unknown): StudioModel | undefined {
   return row
 }
 
-/**
- * Fetch one kind's models and the stored choice.
- * @param space - the view id.
- * @returns the models in name order, or an empty list when the route is absent or refuses.
- */
-export async function loadStudioModels(space: GenerationView): Promise<StudioModels> {
+/** Wire boundary: one stored choice as either route serialised it. */
+function toChoice(value: unknown): StudioChoice {
+  const stored = value as { backend?: unknown; model?: unknown } | null | undefined
+  return typeof stored?.backend === 'string' && typeof stored.model === 'string' ? { backend: stored.backend, model: stored.model } : null
+}
+
+/** A chat's own picks by slot; a slot it never picked is absent. */
+async function loadPicks(sessionId: string): Promise<Record<string, unknown>> {
   try {
-    const response = await fetch(MEDIA_ROUTE)
-    if (!response.ok) return { chosen: null, models: [] }
-    const body = await response.json() as { presets?: unknown }
-    const presets = Array.isArray(body.presets) ? body.presets as { id?: unknown; model?: unknown; candidates?: unknown }[] : []
-    const preset = presets.find(one => one.id === MEDIA_PRESET_BY_VIEW[space])
-    if (preset === undefined) return { chosen: null, models: [] }
-    const stored = preset.model as { backend?: unknown; model?: unknown } | null | undefined
-    const chosen = typeof stored?.backend === 'string' && typeof stored.model === 'string'
-      ? { backend: stored.backend, model: stored.model }
-      : null
-    const models = (Array.isArray(preset.candidates) ? preset.candidates : [])
-      .flatMap((entry) => { const row = toStudioModel(entry); return row === undefined ? [] : [row] })
-      .sort((a, b) => a.name.localeCompare(b.name))
-    return { chosen, models }
+    const response = await fetch(`${PICKS_ROUTE}?sessionId=${encodeURIComponent(sessionId)}`)
+    if (!response.ok) return {}
+    const { picks } = await response.json() as { picks?: unknown }
+    return typeof picks === 'object' && picks !== null ? picks as Record<string, unknown> : {}
   } catch {
-    return { chosen: null, models: [] }
+    return {}
   }
 }
 
 /**
- * Store one kind's model, or clear it so the app picks.
+ * Fetch one kind's models and the choice a chat runs on.
  * @param space - the view id.
- * @param model - the choice, or null for the app's pick.
- * @returns whether the route accepted it.
+ * @param sessionId - the chat; left out, the default alone is read.
+ * @returns the models in name order, or an empty list when the route is absent or refuses.
  */
-export async function storeStudioModel(space: GenerationView, model: { backend: string; model: string } | null): Promise<boolean> {
+export async function loadStudioModels(space: GenerationView, sessionId?: string): Promise<StudioModels> {
+  const nothing: StudioModels = { chosen: null, own: false, standing: null, models: [] }
   try {
-    const response = await fetch(MEDIA_ROUTE, {
+    const [response, picks] = await Promise.all([
+      fetch(MEDIA_ROUTE),
+      sessionId === undefined ? Promise.resolve<Record<string, unknown>>({}) : loadPicks(sessionId),
+    ])
+    if (!response.ok) return nothing
+    const body = await response.json() as { presets?: unknown }
+    const presets = Array.isArray(body.presets) ? body.presets as { id?: unknown; model?: unknown; candidates?: unknown }[] : []
+    const slot = MEDIA_PRESET_BY_VIEW[space]
+    const preset = presets.find(one => one.id === slot)
+    if (preset === undefined) return nothing
+    const standing = toChoice(preset.model)
+    const own = slot in picks
+    const models = (Array.isArray(preset.candidates) ? preset.candidates : [])
+      .flatMap((entry) => { const row = toStudioModel(entry); return row === undefined ? [] : [row] })
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return { chosen: own ? toChoice(picks[slot]) : standing, own, standing, models }
+  } catch {
+    return nothing
+  }
+}
+
+async function post(route: string, body: unknown): Promise<boolean> {
+  try {
+    const response = await fetch(route, {
       method: 'POST',
       headers: { 'x-idealize-auth': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ id: MEDIA_PRESET_BY_VIEW[space], model }),
+      body: JSON.stringify(body),
     })
     return response.ok
   } catch {
@@ -231,11 +259,30 @@ export async function storeStudioModel(space: GenerationView, model: { backend: 
   }
 }
 
+/** Where a pick holds: this chat alone, or every Studio chat that has not picked its own. */
+export type StudioScope = 'chat' | 'all'
+
+/**
+ * Store the model for one kind.
+ * @param space - the view id.
+ * @param model - the choice, or null for the app's pick.
+ * @param scope - this chat, or the default in Models; under `all` this chat goes back to following the default.
+ * @param sessionId - the chat the pick was made in.
+ * @returns whether the host accepted it.
+ */
+export async function storeStudioModel(
+  space: GenerationView, model: StudioChoice, scope: StudioScope, sessionId: string,
+): Promise<boolean> {
+  const slot = MEDIA_PRESET_BY_VIEW[space]
+  if (scope === 'chat') return post(PICKS_ROUTE, { sessionId, slot, scope: 'chat', model })
+  return await post(MEDIA_ROUTE, { id: slot, model }) && await post(PICKS_ROUTE, { sessionId, slot, scope: 'default' })
+}
+
 /** The panel's width in pixels, restated from the stylesheet so its place can keep it on screen. */
 const PANEL_WIDTH = 300
 
 /** How each service is written in the picker; any other backend shows its id. */
-const SERVICE_NAMES: Readonly<Record<string, string>> = { openrouter: 'OpenRouter', fal: 'fal' }
+const SERVICE_NAMES: Readonly<Record<string, string>> = { openrouter: 'OpenRouter', fal: 'fal', google: 'Google' }
 
 /**
  * Split a kind's models by the service that runs them, in first-seen order.
@@ -370,7 +417,7 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
     if (space === null) return
     let live = true
     const load = (): void => {
-      void loadInputs(space).then((fields) => {
+      void loadInputs(space, sessionId).then((fields) => {
         if (live) setSchema({ space, fields })
       })
     }
@@ -380,7 +427,7 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
       live = false
       document.removeEventListener(BRAINS_CHANGED_EVENT, load)
     }
-  }, [space])
+  }, [space, sessionId])
 
   // This kind's models and the one chosen, read with the schema and again
   // after a change, so the picker and the settings beside it stay in step.
@@ -389,7 +436,7 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
     if (space === null) return
     let live = true
     const load = (): void => {
-      void loadStudioModels(space).then((next) => {
+      void loadStudioModels(space, sessionId).then((next) => {
         if (live) setCatalogue({ space, ...next })
       })
     }
@@ -399,16 +446,23 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
       live = false
       document.removeEventListener(BRAINS_CHANGED_EVENT, load)
     }
-  }, [space])
+  }, [space, sessionId])
 
-  const onModel = useCallback((value: string) => {
+  // Every opening starts on this chat alone, so a pick never changes other chats unasked.
+  const [scope, setScope] = useState<StudioScope>('chat')
+  useEffect(() => { if (open) setScope('chat') }, [open])
+
+  const store = useCallback((model: StudioChoice, where: StudioScope) => {
     if (space === null) return
-    const slash = value.indexOf('/')
-    const next = value === '' ? null : { backend: value.slice(0, slash), model: value.slice(slash + 1) }
-    void storeStudioModel(space, next).then((stored) => {
+    void storeStudioModel(space, model, where, sessionId).then((stored) => {
       if (stored) document.dispatchEvent(new CustomEvent(BRAINS_CHANGED_EVENT))
     })
-  }, [space])
+  }, [space, sessionId])
+
+  const onModel = useCallback((value: string) => {
+    const slash = value.indexOf('/')
+    store(value === '' ? null : { backend: value.slice(0, slash), model: value.slice(slash + 1) }, scope)
+  }, [store, scope])
 
   const chosen = catalogue?.chosen ?? null
   const chosenKey = chosen === null ? '' : `${chosen.backend}/${chosen.model}`
@@ -441,19 +495,29 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
 
   if (space === null) return null
 
-  // What the closed trigger says: the model, then each setting that has a value.
-  const chosenName = chosen === null
-    ? t('gallery.settings.auto')
-    : catalogue?.models.find(one => one.backend === chosen.backend && one.model === chosen.model)?.name ?? chosen.model
-  const summary = [
-    chosenName,
+  const nameOf = (choice: StudioChoice): string => choice === null
+    ? t('gallery.settings.best')
+    : catalogue?.models.find(one => one.backend === choice.backend && one.model === choice.model)?.name ?? choice.model
+  const chosenName = nameOf(chosen)
+  // What the closed trigger says after the model: each setting moved off its default.
+  const changed = [
     ...fields.flatMap((field) => {
       const value = valueOf(field, selection)
-      if (value === '') return []
+      if (value === '' || value === defaultOf(field)) return []
       return [field.kind === 'boolean' ? (value === 'true' ? fieldLabel(field, space, t) : '') : optionLabel(field, value, t)]
     }).filter(part => part !== ''),
     ...strip.counts !== undefined && selection.count > 1 ? [`× ${String(selection.count)}`] : [],
-  ].join(' · ')
+  ]
+  const followDefault = async (): Promise<void> => {
+    if (await post(PICKS_ROUTE, { sessionId, slot: MEDIA_PRESET_BY_VIEW[space], scope: 'default' })) {
+      document.dispatchEvent(new CustomEvent(BRAINS_CHANGED_EVENT))
+    }
+  }
+  const onScope = (next: StudioScope): void => {
+    setScope(next)
+    // "All" reads as a statement about the model on show, so it takes effect at once.
+    if (next === 'all') store(chosen, next)
+  }
 
   /** One control by the field's kind; the label and the data attributes are shared. */
   const control = (field: GenerationField, value: string): React.ReactNode => {
@@ -543,12 +607,17 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
         className={css.trigger}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`${t('gallery.settings.open')}: ${summary}`}
+        aria-label={`${t('gallery.settings.madeBy')} ${[chosenName, ...changed].join(', ')}. ${t('gallery.settings.open')}`}
         title={t('gallery.settings.hint')}
         data-gen-settings-open=""
         onClick={() => { setOpen(current => !current) }}
       >
-        <span className={css.summary} data-gen-settings-summary="">{summary}</span>
+        <span className={css.summary} data-gen-settings-summary="">
+          <span className={css.madeBy}>{t('gallery.settings.madeBy')}</span>
+          {' '}
+          <strong className={css.maker} data-studio-maker="">{chosenName}</strong>
+          {changed.map(part => ` · ${part}`)}
+        </span>
         <svg className={open ? css.chevronOpen : css.chevron} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -574,7 +643,7 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
                 onChange={(event) => { onModel(event.target.value) }}
                 data-studio-model=""
               >
-                <option value="">{t('gallery.settings.auto')}</option>
+                <option value="">{t('gallery.settings.bestOption')}</option>
                 {chosenKey !== '' && !catalogue.models.some(one => `${one.backend}/${one.model}` === chosenKey) && (
                   <option value={chosenKey}>{catalogue.chosen?.model}</option>
                 )}
@@ -589,6 +658,36 @@ export function GenerationSettings({ useStore, useInput, inputActions, actions, 
                 ))}
               </select>
             </label>
+          )}
+          {catalogue !== null && catalogue.space === space && catalogue.models.length > 0 && (
+            <div className={css.scopeBlock}>
+              <div className={css.scope} role="radiogroup" aria-label={t('gallery.scope')} data-studio-scope="">
+                {(['chat', 'all'] as const).map(option => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={scope === option}
+                    className={scope === option ? css.kindOn : css.kind}
+                    data-scope={option}
+                    onClick={() => { onScope(option) }}
+                  >
+                    {t(option === 'chat' ? 'gallery.scope.chat' : 'gallery.scope.all')}
+                  </button>
+                ))}
+              </div>
+              <p className={css.hint} data-studio-scope-note="">
+                {catalogue.own ? t('gallery.scope.own') : t('gallery.scope.following')}
+                {catalogue.own && (
+                  <>
+                    {' '}
+                    <button type="button" className={css.link} data-studio-follow="" onClick={() => { void followDefault() }}>
+                      {t('gallery.scope.follow', { model: nameOf(catalogue.standing) })}
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
           )}
           {fields.map(field => (
             <label key={field.name} className={css.control} data-gen-setting-kind={field.kind}>

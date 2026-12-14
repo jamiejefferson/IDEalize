@@ -17,6 +17,12 @@ DIST="${DIST:-$(cd "$(dirname "$0")/.." && pwd)/dsh-plugin-desktop/dist/mac-arm6
 SESSIONS="$HOME/Library/Application Support/IDEalize V1/harness/sessions"
 LOG="$HOME/Library/Logs/idealize-land-local.log"
 PROC="IDEalize V1.app/Contents/MacOS/IDEalize V1"
+ENGINE="$APP/Contents/Resources/freellmapi/server.mjs"
+# The free-tokens engine runs from the same executable and 1.0.18 could leave it running
+# after the app had gone, so it must not count as the app.
+app_running() {
+  ps -axo command= | awk -v p="$APP/Contents/MacOS/" -v e="$ENGINE" 'index($0, p) == 1 && !index($0, e) { found = 1 } END { exit !found }'
+}
 
 [ -f "$DIST/Contents/Info.plist" ] || { echo "No packaged app at $DIST. Run yarn package:dir first."; exit 1; }
 # A proof build keeps its debugging switches open, so it stays a test copy.
@@ -26,7 +32,7 @@ if [ "${1:-}" != "--detached" ]; then
   active=$(find "$SESSIONS" -type f -mmin -5 2>/dev/null | sed "s|$SESSIONS/||; s|/session-.*||" | sort -u)
   # Terminal chats write nothing under sessions/, so an agent working in one is found by its process.
   # ps, not pgrep: pgrep leaves out its own ancestors, and this script usually runs from a chat inside the app.
-  app_pid=$(ps -axo pid=,ppid=,command= | awk -v p="$PROC" '$2 == 1 && index($0, p) && !seen { print $1; seen = 1 }')
+  app_pid=$(ps -axo pid=,ppid=,command= | awk -v p="$PROC" -v e="$ENGINE" '$2 == 1 && index($0, p) && !index($0, e) && !seen { print $1; seen = 1 }')
   if [ -n "$app_pid" ]; then
     for shell in $(pgrep -P "$app_pid" || true); do
       for child in $(pgrep -P "$shell" || true); do
@@ -53,8 +59,9 @@ run() { if [ -n "${DRY_RUN:-}" ]; then echo "dry-run: $*"; else "$@"; fi; }
 
 run osascript -e "tell application \"$APP\" to quit"
 if [ -z "${DRY_RUN:-}" ]; then
-  for _ in $(seq 1 30); do pgrep -f "$PROC" >/dev/null || break; sleep 1; done
-  if pgrep -f "$PROC" >/dev/null; then echo "App did not quit within 30s. Bundle untouched."; exit 1; fi
+  for _ in $(seq 1 30); do app_running || break; sleep 1; done
+  if app_running; then echo "App did not quit within 30s. Bundle untouched."; exit 1; fi
+  pkill -f "$ENGINE" || true
 fi
 
 # Copy beside the old bundle first, so a failed copy never leaves /Applications empty.

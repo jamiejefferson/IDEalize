@@ -385,6 +385,14 @@ export interface ChatFileViewer {
    * @param path - Absolute path, or one the Host resolves (`~/…`).
    */
   open(path: string): void
+  /**
+   * How to open each path, for a surface that reads file names out of plain
+   * text and has to ask which are real (the terminal's output).
+   * @param paths - Absolute paths, or ones the Host resolves (`~/…`).
+   * @returns One entry per path, in order: its opener, or undefined when it is
+   * not an existing file this viewer may reach.
+   */
+  openers?(paths: readonly string[]): Promise<readonly ((() => void) | undefined)[]>
 }
 
 declare module '@deepseek-ai/cordis' {

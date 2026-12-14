@@ -225,6 +225,17 @@ export interface StudioAppearanceSettings {
   tweaks: Record<string, BackdropTweaks>
 }
 
+export const GRID_RANGES = {
+  opacity: {min:0, max:100, step:1},
+  spacing: {min:25, max:180, step:1},
+  width: {min:0.25, max:3, step:0.25},
+  horizon: {min:10, max:85, step:1},
+  centre: {min:0, max:100, step:1},
+  depth: {min:1, max:14, step:0.25},
+  fade: {min:0, max:95, step:1},
+} as const
+export const GRID_DEFAULTS = { colour: '', opacity: 16, spacing: 78, width: 1, horizon: 48, centre: 50, depth: 5, fade: 35 }
+
 /** The Studio section as it ships: the White backdrop (JJ, 26 Nov 2026). */
 export const STUDIO_DEFAULTS: StudioAppearanceSettings = Object.freeze({
   backdrop: 'white',
@@ -323,6 +334,8 @@ export interface AppearanceSettings {
   terminal: TerminalAppearanceSettings
   /** The Studio view's own appearance. */
   studio: StudioAppearanceSettings
+  model: StudioAppearanceSettings
+  grid: typeof GRID_DEFAULTS
   /** Per-surface overrides. */
   surfaces: Record<SurfaceId, SurfaceAppearance>
   /** Composer card opacity 0.3–1. */
@@ -382,6 +395,8 @@ export const APPEARANCE_DEFAULTS: AppearanceSettings = Object.freeze({
   action: EMPTY_ACTION,
   terminal: TERMINAL_DEFAULTS,
   studio: STUDIO_DEFAULTS,
+  model: STUDIO_DEFAULTS,
+  grid: GRID_DEFAULTS,
   surfaces: Object.freeze({
     sessions: EMPTY_SURFACE,
     files: EMPTY_SURFACE,
@@ -477,6 +492,17 @@ export const AppearanceSettingsSchema: z<AppearanceSettings> = z.object({
   groundHex: z.string().default(''),
   action: ActionSchema.default({ ...EMPTY_ACTION }),
   terminal: TerminalSchema.default({ ...TERMINAL_DEFAULTS }),
+  model: StudioSchema.default({ ...STUDIO_DEFAULTS }),
+  grid: z.object({
+    colour: z.string().default(''),
+    opacity: z.number().min(0).max(100).default(16),
+    spacing: z.number().min(25).max(180).default(78),
+    width: z.number().min(0.25).max(3).default(1),
+    horizon: z.number().min(10).max(85).default(48),
+    centre: z.number().min(0).max(100).default(50),
+    depth: z.number().min(1).max(14).default(5),
+    fade: z.number().min(0).max(95).default(35),
+  }).default({ ...GRID_DEFAULTS }),
   studio: StudioSchema.default({ ...STUDIO_DEFAULTS }),
   surfaces: z.object({
     sessions: SurfaceSchema.default({ ...EMPTY_SURFACE }),

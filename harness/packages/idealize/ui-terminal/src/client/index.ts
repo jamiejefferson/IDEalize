@@ -220,12 +220,12 @@ export function apply(ctx: ClientContext): void {
       seen = new Set(next)
     })
   }, 'idealize-terminal: archived chats close their shells')
-  // Markdown paths in a terminal chat's output open in the app's file viewer
+  // Files named in a terminal chat's output open in the app's file viewer
   // while one is composed in; it is read per hover, so it may come and go.
   ctx.effect(() => {
     setTerminalFileViewer(() => ctx.get('chatFileViewer'))
     return () => { setTerminalFileViewer(() => undefined) }
-  }, 'idealize-terminal: Markdown paths open in the file viewer')
+  }, 'idealize-terminal: named files open in the file viewer')
   const t = ctx.locale.bind(NS)
   const slots = ctx.slots as unknown as ErasedSlots
   // The host session service merges the same name into Context in this

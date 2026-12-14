@@ -48,6 +48,7 @@ export const KEY_PAGES: Readonly<Record<string, string>> = {
   anthropic: 'https://console.anthropic.com/settings/keys',
   deepseek: 'https://platform.deepseek.com/api_keys',
   fal: 'https://fal.ai/dashboard/keys',
+  google: 'https://aistudio.google.com/apikey',
   openai: 'https://platform.openai.com/api-keys',
   openrouter: 'https://openrouter.ai/keys',
 }

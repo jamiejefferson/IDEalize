@@ -21,6 +21,7 @@ import SessionStore from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import HttpServer from '@deepseek-ai/dsh-host-webserver'
+import { findBlender } from '../src/blender.ts'
 import * as Spaces from '../src/index.ts'
 import { SELECT_PATH } from '../src/index.ts'
 
@@ -178,7 +179,7 @@ describe('@idealize/spaces composition', () => {
     expect(JSON.parse((await post(port, SELECT_PATH, { space: 'chat' })).body))
       .toEqual({ error: 'sessionId is required' })
     expect(JSON.parse((await post(port, SELECT_PATH, { sessionId, space: 'trajectory' })).body))
-      .toEqual({ error: 'space must be one of: chat, terminal, gallery, soundstage, motion, studio' })
+      .toEqual({ error: 'space must be one of: chat, terminal, gallery, soundstage, motion, 3d, studio' })
     expect(JSON.parse((await post(port, SELECT_PATH, { sessionId, space: 'chat', brain: '' })).body))
       .toEqual({ error: 'brain must be an agent preset id' })
     expect(JSON.parse((await post(port, SELECT_PATH, { sessionId, space: 'chat', brain: 'coding', instructions: 7 })).body))
@@ -220,4 +221,26 @@ describe('@idealize/spaces composition', () => {
     expect(await post(port, SELECT_PATH, { sessionId: String(session.header.id), space: 'chat' }))
       .toMatchObject({ status: 404 })
   })
+})
+
+it('finds Blender in either Applications folder, and says when there is none', () => {
+  expect(findBlender(path => path.startsWith('/Applications/'))).toBe('/Applications/Blender.app/Contents/MacOS/Blender')
+  expect(findBlender(path => path.startsWith(`${process.env.HOME ?? ''}/Applications/`))).toContain(`${process.env.HOME ?? ''}/Applications/Blender.app`)
+  expect(findBlender(() => false)).toBeUndefined()
+})
+
+it('keeps Blender files private to a linked 3D session and rejects unsafe actions', async () => {
+  const { ctx, port } = await loadComposition()
+  const id = String(ctx.sessions.create().header.id)
+  const path = '/idealize/blender'
+  const request = { id, action: 'status' }
+  expect((await post(port,path,request)).status).toBe(403)
+  await post(port,SELECT_PATH,{ sessionId:id,space:'3d' })
+  expect((await post(port,path,request,{ host:'localhost' })).status).toBe(403)
+  expect(JSON.parse((await post(port,path,request)).body)).toEqual({ busy:false, installed:findBlender() !== undefined })
+  expect((await post(port,path,{ id,action:'preview',version:'../../invalid' })).status).toBe(400)
+  expect((await post(port,path,{ id,action:'edit' })).status).toBe(400)
+  expect((await post(port,path,{ id,action:'import' })).status).toBe(400)
+  await post(port,SELECT_PATH,{ sessionId:id,space:'chat' })
+  expect((await post(port,path,request)).status).toBe(403)
 })

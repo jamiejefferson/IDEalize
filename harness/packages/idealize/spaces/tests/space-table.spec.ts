@@ -18,9 +18,9 @@ import {
 } from '../src/space-table.ts'
 
 describe('the declared space table', () => {
-  it('declares the six spaces in chooser order, one row each, Studio last and unlaunchable', () => {
-    expect(SPACES.map(space => space.id)).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion', 'studio'])
-    expect(LAUNCHABLE_SPACE_IDS).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion'])
+  it('declares the seven spaces in chooser order, one row each, Studio last and unlaunchable', () => {
+    expect(SPACES.map(space => space.id)).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion', '3d', 'studio'])
+    expect(LAUNCHABLE_SPACE_IDS).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion', '3d'])
     expect(spaceById('studio')).toMatchObject({ launchable: false, composition: 'standard' })
     expect(SPACES.map(space => space.id)).toEqual([...SPACE_IDS])
     for (const id of SPACE_IDS) expect(spaceById(id).id).toBe(id)
@@ -44,13 +44,14 @@ describe('the declared space table', () => {
       ['gallery', 'images'],
       ['soundstage', 'sound'],
       ['motion', 'motion'],
+      ['3d', undefined],
       ['studio', undefined],
     ])
   })
 
   it('gives Chat, Terminal and Studio the standard composition and the media spaces the media one', () => {
     expect(SPACES.filter(space => space.composition === 'standard').map(space => space.id))
-      .toEqual(['chat', 'terminal', 'studio'])
+      .toEqual(['chat', 'terminal', '3d', 'studio'])
     expect(SPACES.filter(space => space.composition === 'media').map(space => space.id))
       .toEqual(['gallery', 'soundstage', 'motion'])
   })

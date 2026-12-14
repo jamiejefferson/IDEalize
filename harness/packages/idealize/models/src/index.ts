@@ -19,7 +19,11 @@
  *   browser shows: name, description, release date (OpenRouter's directory),
  *   context window, what it reads, whether it takes tools and reasons, and
  *   its effective token price with the price's source.
- * - POST /idealize/models/default — {provider, model} becomes the default (switches mode to manual).
+ * - POST /idealize/models/default — {provider, model} becomes the default (switches mode to manual). With
+ *   `space: 'studio' | '3d'` it becomes that space's own chat model and Chat's default stays; `model: null` clears it.
+ * - GET  /idealize/models/space-default?space=studio|3d — the model a new chat in that space starts on:
+ *   the person's choice, else the router's pick, marked `automatic`; null when no model is connected.
+ *   `suggested` is the router's pick either way.
  * - POST /idealize/models/mode — {mode: 'manual'|'auto'}; auto evaluates at once.
  * - POST /idealize/models/preferences — {cost, speed, intelligence} weights.
  * - GET  /idealize/models/usage?scope=<project path> — month-to-date and
@@ -149,7 +153,28 @@ const REHOME_EVERY_MS = 15_000
 const FREE_PROVIDER = 'freetokens'
 
 /** Auto-selection preference weights (relative, not percentages), mode, and the monthly token budget. */
+/** One model on one route. */
+export interface ModelChoice { provider: string; model: string }
+
+/** The spaces whose chat model is set apart from Chat's. */
+export type OwnModelSpace = 'studio' | '3d'
+
+/** The setting each of those spaces keeps its choice under. */
+const SPACE_SETTING = { 'studio': 'defaultStudio', '3d': 'default3d' } as const satisfies Record<OwnModelSpace, keyof ModelsConfig>
+
+const isOwnModelSpace = (value: unknown): value is OwnModelSpace => value === 'studio' || value === '3d'
+
+/** What a new chat in one of those spaces starts on, and whether the app chose it. */
+export interface SpaceModel extends ModelChoice { automatic: boolean }
+
 export interface ModelsConfig {
+  /** The model new 3D chats start on; unset, the router picks one from the connected models. Never Chat's default. */
+  default3d?: ModelChoice | null
+  /**
+   * The chat model new Studio chats start on, which briefs the image, video or
+   * sound model; unset, the router picks a light one. Never Chat's default.
+   */
+  defaultStudio?: ModelChoice | null
   /** Weight for the free-first axis; the heaviest of the three decides the auto choice, ties favouring cost. */
   cost?: number
   /** Weight for response speed; when it leads, a `-mini` subscription variant is preferred. */
@@ -189,6 +214,8 @@ const SubscriptionPlanSchema = z.object({
 })
 
 export const Config: z<ModelsConfig> = z.object({
+  default3d: z.union([z.object({ provider: z.string().required(), model: z.string().required() }), z.const(null)]),
+  defaultStudio: z.union([z.object({ provider: z.string().required(), model: z.string().required() }), z.const(null)]),
   cost: z.number().min(0).max(100).default(34),
   speed: z.number().min(0).max(100).default(33),
   intelligence: z.number().min(0).max(100).default(33),
@@ -254,7 +281,8 @@ export function apply(ctx: Context, config: ModelsConfig): void {
   let poke: () => void = () => {}
   let reconsider: () => Promise<void> = () => Promise.resolve()
   // Saving a key reads this through ctx.get(), so the brains are ready by the time the save answers.
-  ctx.provide('idealizeDefaultModel', { reconsider: () => reconsider() })
+  let forSpace: (space: OwnModelSpace) => Promise<SpaceModel | undefined> = () => Promise.resolve(undefined)
+  ctx.provide('idealizeDefaultModel', { reconsider: () => reconsider(), forSpace: (space: OwnModelSpace) => forSpace(space) })
   installSettingsSection(ctx, NS, Config, config, {
     setSource: (source: () => ModelsConfig) => {
       current = source
@@ -322,6 +350,20 @@ export function apply(ctx: Context, config: ModelsConfig): void {
     reconsider = () => rehome().catch((error: unknown) => {
       webCtx.logger.warn(`idealize-models: could not move the default model: ${String(error)}`)
     })
+
+    const suggestFor = async (space: OwnModelSpace): Promise<ModelChoice | undefined> => {
+      const router = webCtx.get('idealizeRouter') as { spaceDefault?: (space: OwnModelSpace) => Promise<ModelChoice | undefined> } | undefined
+      return await router?.spaceDefault?.(space).catch((error: unknown) => {
+        webCtx.logger.warn(`idealize-models: could not pick a model for ${space}: ${String(error)}`)
+        return undefined
+      })
+    }
+    forSpace = async (space) => {
+      const chosen = current()[SPACE_SETTING[space]]
+      if (chosen !== undefined && chosen !== null) return { provider: chosen.provider, model: chosen.model, automatic: false }
+      const picked = await suggestFor(space)
+      return picked === undefined ? undefined : { ...picked, automatic: true }
+    }
 
     webCtx.effect(() => {
       // The first pass waits out the mount window (provider directory and
@@ -435,6 +477,7 @@ export function apply(ctx: Context, config: ModelsConfig): void {
       const fallback = webCtx.settings.get(AGENT_DEFAULT_MODEL_SETTINGS_NAMESPACE) as AgentDefaultModelSettings | undefined
       sendJson(res, 200, {
         providers,
+        spaces: { 'studio': await forSpace('studio') ?? null, '3d': await forSpace('3d') ?? null },
         readAt: new Date().toISOString(),
         default: fallback === undefined ? undefined : { provider: fallback.provider, model: fallback.model },
         mode: current().mode ?? 'manual',
@@ -487,10 +530,44 @@ export function apply(ctx: Context, config: ModelsConfig): void {
       sendJson(res, 200, { providers: providers.filter(provider => provider.models.length > 0) })
     })
 
+    // Read at each Studio and 3D launch, so it never asks a remote catalogue.
+    register('/idealize/models/space-default', false, async (req, res) => {
+      const space = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('space')
+      if (!isOwnModelSpace(space)) {
+        sendJson(res, 400, { error: 'space must be studio or 3d' })
+        return
+      }
+      const standing = await forSpace(space)
+      if (standing === undefined) {
+        sendJson(res, 200, null)
+        return
+      }
+      const suggested = standing.automatic ? standing : await suggestFor(space)
+      sendJson(res, 200, {
+        ...standing,
+        ...suggested === undefined ? {} : { suggested: { provider: suggested.provider, model: suggested.model } },
+      })
+    })
+
     register('/idealize/models/default', true, async (req, res) => {
-      const body = JSON.parse(await readBody(req)) as { provider?: unknown; model?: unknown }
+      const body = JSON.parse(await readBody(req)) as { provider?: unknown; model?: unknown; space?: unknown }
+      const space = body.space
+      if (space !== undefined && !isOwnModelSpace(space)) {
+        sendJson(res, 400, { error: 'space must be studio or 3d' })
+        return
+      }
+      if (space !== undefined && body.model === null) {
+        await webCtx.settings.update(NS, { [SPACE_SETTING[space]]: null })
+        sendJson(res, 200, { ok: true })
+        return
+      }
       if (typeof body.provider !== 'string' || body.provider === '' || typeof body.model !== 'string' || body.model === '') {
         sendJson(res, 400, { error: 'provider and model are required' })
+        return
+      }
+      if (space !== undefined) {
+        await webCtx.settings.update(NS, { [SPACE_SETTING[space]]: { provider: body.provider, model: body.model } })
+        sendJson(res, 200, { ok: true })
         return
       }
       await webCtx.settings.update(AGENT_DEFAULT_MODEL_SETTINGS_NAMESPACE, {

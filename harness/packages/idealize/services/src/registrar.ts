@@ -16,6 +16,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@idealize/generate'
 import type { GenerationBackend, GenModelInfo } from '@idealize/generate'
+import { createGoogleBackend } from './adapters/google.ts'
 import { createImagesBackend } from './adapters/images.ts'
 import { createQueueBackend } from './adapters/queue.ts'
 import { readCatalogCache, readInputSchemaCache, writeCatalogCache, writeInputSchemaCache } from './adapters/catalog-cache.ts'
@@ -57,6 +58,7 @@ function backendFor(
     ...options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl },
   }
   if (row.adapter === 'images') return createImagesBackend(shared)
+  if (row.adapter === 'google') return createGoogleBackend(shared)
   if (row.queueUrl === undefined || row.categories === undefined || row.auth === undefined) {
     // A queue row without its endpoints cannot be talked to at all, and a
     // backend that fails on first use would say so far from the cause.

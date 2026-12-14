@@ -34,6 +34,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: the ui-conversation SlotMap merge (the view ring + input seats).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { registerGalleryConversation } from './definition.ts'
+import { ModelView } from './ModelView.tsx'
 import { GenerationSettings } from './GenerationSettings.tsx'
 import { GalleryView, retryMessage } from './GalleryView.tsx'
 import type { GalleryViewInjected } from './GalleryView.tsx'
@@ -157,6 +158,17 @@ export function apply(ctx: ClientContext): void {
   })
 
   const verbs = galleryVerbs(sessions)
+  ctx.slots.inject('conversation.view', () => ctx.slots.register({
+    name: 'conversation.view',
+    id: '3d',
+    order: 9,
+    locale: NS,
+    label: () => t('view.3d'),
+    inject: (sessionId: SessionId) => ({
+      chatId: String(sessionId),
+      stop: () => { void sessions.binding(sessionId)?.session.cancel() },
+    }),
+  }, ModelView))
 
   // Literal `name`/`id` on both register calls: the generated client slot
   // catalog reads occupancy off these call sites, so a seat filled through a

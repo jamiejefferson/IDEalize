@@ -19,6 +19,7 @@ import {
 } from '../src/client/BrainChip.tsx'
 import { BrainNotice, type BrainNoticeProps } from '../src/client/BrainNotice.tsx'
 import type { BrainOption, BrainSwitcherState } from '../src/client/brain-switcher.ts'
+import { followedMove, type OwnModelState } from '../src/client/own-model.ts'
 import { en, zh } from '../src/client/locales.ts'
 
 const t = makeTranslate(en, commonEn) as unknown as BrainChipProps['t']
@@ -77,6 +78,7 @@ interface MountOptions {
   block?: unknown
   locked?: boolean
   app?: string
+  ownModel?: BrainChipProps['ownModel']
 }
 
 function faceFor(options: MountOptions) {
@@ -134,6 +136,7 @@ function faceFor(options: MountOptions) {
       return Promise.resolve()
     }),
     terminalApp: vi.fn(() => Promise.resolve(options.app ?? 'Claude Code')),
+    ...options.ownModel === undefined ? {} : { ownModel: options.ownModel },
     t,
   }
 }
@@ -246,9 +249,84 @@ describe('the chip', () => {
     expect(unknown.view.container.querySelector('[data-brain-chip-app]')?.textContent).toBe('Terminal')
   })
 
-  it('stands down in a Studio chat, whose box names the model that does the making', async () => {
-    const { view } = await mountChip({ space: 'gallery' })
-    expect(view.container.querySelector('[data-brain-chip]')).toBeNull()
+  it('reads Chat with its model in a Studio chat, and the bare name in a 3D one', async () => {
+    const studio = await mountChip({ space: 'gallery' })
+    expect(studio.trigger().textContent).toBe('Chat withClaude Sonnet 5')
+    expect(studio.trigger().getAttribute('aria-label')).toBe('Chat with Claude Sonnet 5. Model settings')
+    cleanup()
+    const scene = await mountChip({ space: '3d' })
+    expect(scene.trigger().textContent).toBe('Claude Sonnet 5')
+  })
+})
+
+describe('a Studio or 3D chat’s own model', () => {
+  const HAIKU_ROW = { provider: 'openrouter', model: 'anthropic/claude-haiku-4.5' }
+  const now = { provider: 'openrouter', model: 'anthropic/claude-sonnet-5' }
+  const state = (over: Partial<OwnModelState> = {}): OwnModelState =>
+    ({ picked: false, follows: null, standing: { ...now, automatic: true }, suggested: HAIKU_ROW, ...over })
+  const scopeButton = (scope: string): HTMLButtonElement => document.querySelector(`[data-scope="${scope}"]`)!
+  const faceOf = (over: Partial<OwnModelState> = {}) => ({ read: vi.fn(async () => state(over)), record: vi.fn(async () => {}) })
+
+  it('says what the model is for, tags the suggested one, and leaves the router’s settings out', async () => {
+    const { open } = await mountChip({ space: 'motion', ownModel: faceOf() })
+    await open()
+    expect(panel()!.textContent).toContain('Chat model for StudioIt writes the brief. A light model does this well.')
+    expect(modelRow(HAIKU_ROW).querySelector('[data-chip-suggested]')?.textContent).toBe('Suggested')
+    expect(document.querySelectorAll('[data-chip-suggested]')).toHaveLength(1)
+    expect(document.querySelector('[data-router-mode]')).toBeNull()
+    expect(scopeButton('default').textContent).toBe('All Studio chats')
+  })
+
+  it('keeps a pick to this chat unless told otherwise', async () => {
+    const ownModel = faceOf()
+    const { open, selectModel } = await mountChip({ space: 'gallery', ownModel })
+    await open()
+    expect(scopeButton('chat').getAttribute('aria-checked')).toBe('true')
+    await act(async () => { fireEvent.click(modelRow(HAIKU_ROW)); await Promise.resolve() })
+    expect(selectModel).toHaveBeenCalledWith(HAIKU_ROW)
+    expect(ownModel.record.mock.calls).toEqual([['s1', 'studio', 'chat', HAIKU_ROW]])
+  })
+
+  it('makes the model on show the default as soon as All is pressed', async () => {
+    const ownModel = faceOf()
+    const { open, selectModel } = await mountChip({ space: '3d', ownModel })
+    await open()
+    expect(scopeButton('default').textContent).toBe('All 3D chats')
+    await act(async () => { fireEvent.click(scopeButton('default')); await Promise.resolve() })
+    expect(ownModel.record.mock.calls).toEqual([['s1', '3d', 'default', now]])
+    expect(selectModel).not.toHaveBeenCalled()
+  })
+
+  it('lists a suggested model the chat’s company does not sell', async () => {
+    const flash = { provider: 'google', model: 'gemini-flash' }
+    const { open } = await mountChip({ space: 'gallery', ownModel: faceOf({ suggested: flash }) })
+    await open()
+    expect(modelRow(flash).textContent).toBe('gemini-flashSuggested')
+  })
+
+  it('moves a chat that follows the default when the default changes, and leaves every other chat alone', async () => {
+    const next = { ...HAIKU_ROW, automatic: false }
+    const following = faceOf({ follows: now, standing: next })
+    const { selectModel } = await mountChip({ space: 'gallery', ownModel: following })
+    await settle()
+    expect(selectModel).toHaveBeenCalledWith(HAIKU_ROW)
+    expect(following.record).toHaveBeenCalledWith('s1', 'studio', 'follow', HAIKU_ROW)
+    for (const over of [
+      { picked: true, follows: null, standing: next },
+      { follows: null, standing: next },
+      { follows: { provider: 'x', model: 'moved-since' }, standing: next },
+      { follows: now, standing: { ...next, automatic: true } },
+      { follows: now, standing: { ...now, automatic: false } },
+    ]) expect(followedMove(state(over), now)).toBeNull()
+  })
+
+  it('shows none of it in an ordinary chat', async () => {
+    const ownModel = faceOf()
+    const { open } = await mountChip({ ownModel })
+    await open()
+    expect(document.querySelector('[data-chip-own]')).toBeNull()
+    expect(document.querySelector('[data-chip-scope]')).toBeNull()
+    expect(ownModel.read).not.toHaveBeenCalled()
   })
 })
 

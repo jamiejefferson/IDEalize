@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Models pane: what runs each of the three views (Coding, Chat, Studio)
+// The Models pane: what runs each view
 // with each row's state and its one action, the four ways to add another
 // model with the editor each opens, the Studio models approved to run without
 // asking, and the key flows the pane has always carried (connect a service,
@@ -18,7 +18,8 @@ import type {} from '../src/client/index.ts'
 const t = makeTranslate(en, commonEn)
 
 interface Provider { provider: string; displayName: string; auth: 'oauth' | 'apiKey' | 'free'; connected: boolean; models: string[] }
-interface State { default: { provider: string; model: string } | null; providers: Provider[] }
+interface SpaceModel { provider: string; model: string; automatic: boolean }
+interface State { spaces?: Record<string, SpaceModel | null>; default: { provider: string; model: string } | null; providers: Provider[] }
 
 const STATE: State = {
   default: { provider: 'openrouter', model: 'anthropic/claude-sonnet-5' },
@@ -70,6 +71,8 @@ let launchesPayload: typeof LAUNCHES
 let servicesList: Service[]
 /** The fal models the media route lists; fal's catalogue is public, so they list without a key. */
 let falCandidates: string[]
+let mediaDefaults: Record<string, { backend: string; model: string } | null> = {}
+let pictureModels: { backend: string; model: { id: string; name: string } }[] = []
 /** What GET /idealize/generate/approved answers: a list, or the 404 of a host without the route. */
 let approvedPayload: typeof APPROVED | 404
 /** The status POST /idealize/generate/approved answers with. */
@@ -95,6 +98,8 @@ function install(): void {
   launchesPayload = LAUNCHES
   servicesList = SERVICES
   falCandidates = []
+  mediaDefaults = {}
+  pictureModels = []
   approvedPayload = APPROVED
   approvedPostStatus = 200
   gatewayPayload = { configured: false, connected: false, services: [] }
@@ -106,7 +111,16 @@ function install(): void {
     if (url === '/idealize/models/state') return Promise.resolve(json(statePayload))
     if (url === '/idealize/models/details') return Promise.resolve(json(DETAILS))
     if (url === '/idealize/models/default') {
-      statePayload = { ...statePayload, default: sent({ url, init }) as State['default'] }
+      const choice = sent({ url, init }) as { space?: string; provider: string; model: string | null }
+      statePayload = choice.space !== undefined
+        ? {
+          ...statePayload,
+          spaces: {
+            ...statePayload.spaces,
+            [choice.space]: choice.model === null ? PICKED : { provider: choice.provider, model: choice.model, automatic: false },
+          },
+        }
+        : { ...statePayload, default: choice as State['default'] }
       return Promise.resolve(json({ ok: true }))
     }
     if (url === '/idealize/terminal/launches') return Promise.resolve(json(launchesPayload))
@@ -114,9 +128,16 @@ function install(): void {
       launchesPayload = { ...launchesPayload, default: (sent({ url, init }) as { command: string }).command }
       return Promise.resolve(json(launchesPayload))
     }
+    if (url === '/idealize/brains/media' && posting) {
+      const { id, model } = sent({ url, init }) as { id: string; model: { backend: string; model: string } | null }
+      mediaDefaults[id] = model
+      return Promise.resolve(json({ ok: true, id, model }))
+    }
     if (url === '/idealize/brains/media') {
       return Promise.resolve(json({
-        presets: [{ id: 'images', candidates: falCandidates.map(id => ({ backend: 'fal', model: { id, name: id } })) }],
+        presets: ['images', 'motion', 'sound'].map(id => ({
+          id, model: mediaDefaults[id] ?? null, candidates: id === 'images' ? [...falCandidates.map(name => ({ backend: 'fal', model: { id: name, name } })), ...pictureModels] : [],
+        })),
       }))
     }
     if (url === '/idealize/brains/gateway') return Promise.resolve(json(gatewayPayload))
@@ -163,8 +184,11 @@ const host: BrainsPanelHost = {
   followBrain: async () => undefined,
 }
 
+/** What the host picks for Studio and 3D while the person has chosen nothing. */
+const PICKED: SpaceModel = { provider: 'openrouter', model: 'google/gemini-3-flash', automatic: true }
+
 /** One view's row. */
-const viewOf = (view: RenderResult, id: 'coding' | 'chat' | 'studio'): HTMLElement =>
+const viewOf = (view: RenderResult, id: 'coding' | 'chat' | '3d' | 'studio' | 'studioChat' | 'images' | 'motion' | 'sound'): HTMLElement =>
   view.container.querySelector<HTMLElement>(`[data-view="${id}"]`)!
 const mainOf = (row: HTMLElement): string => row.querySelector('[data-view-main]')?.textContent ?? ''
 const noteOf = (row: HTMLElement): string => row.querySelector('[data-view-note]')?.textContent ?? ''
@@ -221,7 +245,7 @@ describe('the Models pane', () => {
       const row = viewOf(await mount(), 'coding')
       expect(mainOf(row)).toBe('Claude Code, on your subscription')
       expect(noteOf(row)).toBe('Included in the plan you already pay for.')
-      expect(stateOf(row)).toBe('Installed')
+      expect(stateOf(row)).toBe('')
       expect(row.dataset.viewStatus).toBe('installed')
     })
 
@@ -276,7 +300,7 @@ describe('the Models pane', () => {
       await waitFor(() => { expect(mainOf(viewOf(view, 'chat'))).toBe('Claude Sonnet 5, through OpenRouter') })
       const row = viewOf(view, 'chat')
       expect(noteOf(row)).toBe('Billed by OpenRouter for what you use.')
-      expect(stateOf(row)).toBe('Connected')
+      expect(stateOf(row)).toBe('')
     })
 
     it('says the free route costs nothing', async () => {
@@ -284,7 +308,7 @@ describe('the Models pane', () => {
       const row = viewOf(await mount(), 'chat')
       expect(mainOf(row)).toBe('Best free model, through Free tokens')
       expect(noteOf(row)).toBe('At no cost.')
-      expect(stateOf(row)).toBe('Connected')
+      expect(stateOf(row)).toBe('')
     })
 
     it('says the organisation pays on a gateway route', async () => {
@@ -329,46 +353,133 @@ describe('the Models pane', () => {
     })
   })
 
+  it.each([
+    { row: '3d', space: '3d', automatic: 'IDEalize chose this for building scenes.', chosen: 'Billed by OpenRouter for what you use.' },
+    { row: 'studioChat', space: 'studio', automatic: 'Writes the brief for the others. IDEalize chose a light one.', chosen: 'Writes the brief for the others. Billed by OpenRouter for what you use.' },
+  ] as const)('keeps the $row model apart from Chat, and hands the pick back to the app', async ({ row: id, space, automatic, chosen }) => {
+    statePayload = { ...statePayload, spaces: { 'studio': PICKED, '3d': PICKED } }
+    const view = await mount()
+    const chat = mainOf(viewOf(view, 'chat'))
+    const row = viewOf(view, id)
+    const picked = mainOf(row)
+    expect(picked).not.toBe(chat)
+    expect(picked).toContain('through OpenRouter')
+    expect(noteOf(row)).toBe(`${automatic} Billed by OpenRouter for what you use.`)
+    const change = () => fireEvent.click(within(row).getByRole('button', { name: 'Change' }))
+    change()
+    const option = await waitFor(() => {
+      const item = document.querySelector('[data-browser-row="openrouter openai/gpt-6"]')
+      expect(item).toBeTruthy()
+      return item!
+    })
+    // Nothing is chosen yet, so there is no choice to hand back.
+    expect(document.querySelector('[data-browser-default]')).toBeNull()
+    fireEvent.click(option)
+    fireEvent.click(document.querySelector('[data-browser-apply]')!)
+    await waitFor(() => { expect(mainOf(row)).toBe('GPT-6, through OpenRouter') })
+    expect(noteOf(row)).toBe(chosen)
+    expect(mainOf(viewOf(view, 'chat'))).toBe(chat)
+    change()
+    expect(document.querySelector('[data-browser-default]')!.textContent).toBe('Let IDEalize choose')
+    fireEvent.click(document.querySelector('[data-browser-default]')!)
+    await waitFor(() => { expect(mainOf(row)).toBe(picked) })
+    expect(sent(posts('/idealize/models/default')[1]!)).toEqual({ space, model: null })
+  })
+
+  it('says so when no model is connected for Studio or 3D', async () => {
+    const view = await mount()
+    expect(mainOf(viewOf(view, 'studioChat'))).toBe('No chat model is chosen.')
+    expect(noteOf(viewOf(view, 'studioChat'))).toBe('')
+    expect(stateOf(viewOf(view, '3d'))).toBe('Needs a key')
+  })
+
   describe('Studio', () => {
-    it('runs on OpenRouter alone without a fal key, and opens fal\'s key field from Add key', async () => {
+    const lines = (view: RenderResult): string[] => [...viewOf(view, 'studio').querySelectorAll('[data-view]')].map(row => `${row.querySelector('strong')?.textContent}: ${mainOf(row as HTMLElement)}`)
+    const keysOffered = (view: RenderResult): (string | undefined)[] =>
+      [...viewOf(view, 'studio').querySelectorAll<HTMLElement>('[data-studio-add]')].map(row => row.dataset.studioAdd)
+
+    it('holds one default each for chat, pictures, video and sound, under one name', async () => {
+      statePayload = { ...statePayload, spaces: { 'studio': PICKED, '3d': PICKED } }
+      const view = await mount()
+      expect(lines(view)).toEqual([
+        'Chat: google/gemini-3-flash, through OpenRouter',
+        'Pictures: Best for each request', 'Video: Best for each request', 'Sound: Best for each request',
+      ].map(line => line.replace('google/gemini-3-flash', mainOf(viewOf(view, 'studioChat')).split(',')[0]!)))
+      expect(view.container.querySelectorAll('[data-view="studioChat"]')).toHaveLength(1)
+      // Four lines, each with a Change of its own.
+      expect(within(viewOf(view, 'studio')).getAllByRole('button', { name: 'Change' })).toHaveLength(4)
+    })
+
+    it('stores a default for pictures alone, says who runs it, and hands the pick back to the app', async () => {
+      pictureModels = [
+        { backend: 'openrouter', model: { id: 'google/nano-banana-3', name: 'Nano Banana 3' } },
+        { backend: 'google', model: { id: 'gemini-nano-banana-3', name: 'Nano Banana 3 Direct' } },
+      ]
+      falCandidates = ['fal-ai/flux']
+      servicesList = [...SERVICES, { id: 'google', kind: 'chat' as const, name: 'Google AI Studio', makes: ['image'], connected: true } as (typeof SERVICES)[number]]
+      const view = await mount()
+      const row = viewOf(view, 'images')
+      const choose = async (value: string): Promise<void> => {
+        fireEvent.click(within(row).getByRole('button', { name: 'Change' }))
+        const option = await waitFor(() => {
+          const item = document.querySelector(`[data-model-browser="image"] [data-browser-row="${value}"]`)
+          expect(item).toBeTruthy()
+          return item!
+        })
+        // fal has no key, so its model could not run and is not offered.
+        expect(document.querySelector('[data-browser-row="fal fal-ai/flux"]')).toBeNull()
+        fireEvent.click(option)
+        fireEvent.click(document.querySelector('[data-browser-apply]')!)
+      }
+      await choose('openrouter google/nano-banana-3')
+      await waitFor(() => { expect([mainOf(row), noteOf(row)]).toEqual(['Nano Banana 3', 'Through OpenRouter.']) })
+      expect(view.getByRole('status').textContent).toBe('Pictures now default to Nano Banana 3.')
+      expect(sent(posts('/idealize/brains/media')[0]!)).toEqual({ id: 'images', model: { backend: 'openrouter', model: 'google/nano-banana-3' } })
+      expect(mainOf(viewOf(view, 'motion'))).toBe('Best for each request')
+      await choose('google gemini-nano-banana-3')
+      await waitFor(() => { expect(noteOf(row)).toBe('Direct from Google, on your account.') })
+      fireEvent.click(within(row).getByRole('button', { name: 'Change' }))
+      fireEvent.click(document.querySelector('[data-browser-default]')!)
+      await waitFor(() => { expect(mainOf(row)).toBe('Best for each request') })
+      expect(sent(posts('/idealize/brains/media')[2]!)).toEqual({ id: 'images', model: null })
+    })
+
+    it('speaks up only on the line whose model has no key', async () => {
+      mediaDefaults = { images: { backend: 'fal', model: 'fal-ai/flux' } }
+      pictureModels = [{ backend: 'openrouter', model: { id: 'pic', name: 'Pic' } }]
+      const view = await mount()
+      await waitFor(() => { expect(stateOf(viewOf(view, 'images'))).toBe('Needs a key') })
+      expect(stateOf(viewOf(view, 'chat'))).toBe('')
+    })
+
+    it('offers each missing service its own key field, and drops it once connected', async () => {
+      servicesList = [...SERVICES, { id: 'google', kind: 'media' as const, name: 'Google', makes: ['image'], connected: false } as (typeof SERVICES)[number]]
       const view = await mount()
       const row = viewOf(view, 'studio')
-      expect(mainOf(row)).toBe('Image, video and sound models on OpenRouter')
-      expect(noteOf(row)).toBe('Add a fal key for access to more image, sound and video models.')
-      expect(stateOf(row)).toBe('No fal key')
-      fireEvent.click(within(row).getByRole('button', { name: 'Add key' }))
+      expect(keysOffered(view)).toEqual(['fal', 'google'])
+      expect(row.querySelector('[data-studio-add="google"]')?.textContent).toContain('make pictures on your own Google account')
+      expect(row.querySelector('[data-studio-billed]')?.textContent).toBe('Billed by OpenRouter for what you use.')
+      fireEvent.click(within(row).getByRole('button', { name: 'Add a key for fal.ai' }))
       fireEvent.change(within(row).getByLabelText('Your fal.ai key'), { target: { value: 'fal-key' } })
       fireEvent.click(within(row).getByRole('button', { name: 'Connect' }))
-      await waitFor(() => { expect(stateOf(viewOf(view, 'studio'))).toBe('Connected') })
+      await waitFor(() => { expect(keysOffered(view)).toEqual(['google']) })
       expect(sent(posts('/idealize/brains/services')[0]!)).toEqual({ id: 'fal', kind: 'media', apiKey: 'fal-key' })
-      expect(mainOf(viewOf(view, 'studio'))).toBe('Image, video and sound models on OpenRouter and fal')
-      expect(noteOf(viewOf(view, 'studio'))).toBe('Billed by OpenRouter and fal for what you use.')
-      expect(within(viewOf(view, 'studio')).queryByRole('button')).toBeNull()
+      expect(viewOf(view, 'studio').querySelector('[data-studio-billed]')?.textContent).toBe('Billed by OpenRouter, fal.ai for what you use.')
     })
 
     it('counts the fal models only when the media route lists them', async () => {
       falCandidates = ['fal-ai/veo', 'fal-ai/flux', 'fal-ai/flux']
       const view = await mount()
       await waitFor(() => {
-        expect(noteOf(viewOf(view, 'studio'))).toBe('Add a fal key for access to 2 more image, sound and video models.')
+        expect(viewOf(view, 'studio').querySelector('[data-studio-add="fal"]')?.textContent).toContain('Add a fal key for 2 more image, sound and video models.')
       })
     })
 
-    it('asks for an OpenRouter key first when neither service is connected', async () => {
+    it('asks for keys on every line while no service is connected', async () => {
       servicesList = SERVICES.map(row => ({ ...row, connected: false }))
       const view = await mount()
-      const row = viewOf(view, 'studio')
-      expect(stateOf(row)).toBe('Needs a key')
-      fireEvent.click(within(row).getByRole('button', { name: 'Add key' }))
-      expect(within(row).getByLabelText('Your OpenRouter key')).toBeTruthy()
-    })
-
-    it('names fal alone, and asks for OpenRouter, when only fal is connected', async () => {
-      servicesList = SERVICES.map(row => ({ ...row, connected: row.id === 'fal' }))
-      const row = viewOf(await mount(), 'studio')
-      expect(mainOf(row)).toBe('Image, video and sound models on fal')
-      expect(stateOf(row)).toBe('No OpenRouter key')
-      expect(noteOf(row)).toBe('Add an OpenRouter key for access to more image, sound and video models.')
+      expect(keysOffered(view)).toEqual(['openrouter', 'fal'])
+      expect(['images', 'motion', 'sound'].map(id => stateOf(viewOf(view, id as 'images')))).toEqual(['Needs a key', 'Needs a key', 'Needs a key'])
     })
   })
 
@@ -379,7 +490,7 @@ describe('the Models pane', () => {
       const rows = [...view.container.querySelectorAll('[data-models-add-list] > [data-models-add], [data-models-add-list] > [data-gateway]')]
       expect(rows.map(row => [row.querySelector('strong')?.textContent, row.querySelector('small')?.textContent])).toEqual([
         ['Another subscription', 'Codex, Gemini or Kimi, for a second coding tool in the Terminal.'],
-        ['A key from a model company', 'Pay Anthropic, OpenAI or another company directly for Chat, in place of OpenRouter.'],
+        ['A key from a model company', 'Pay a company directly, in place of OpenRouter. A Google key also makes images.'],
         ['Free models', 'Chat at no cost, on the free models IDEalize finds for you.'],
         ['Your company\'s key gateway', 'Use models your organisation pays for, so nothing bills to you.'],
       ])
@@ -639,7 +750,7 @@ describe('the Models pane', () => {
       fireEvent.change(field, { target: { files: [new File([text], 'team.idealizekeys', { type: 'application/json' })] } })
       await waitFor(() => { expect(view.getByRole('status').textContent).toBe('Connected Acme Gateway, fal.ai. Their models are ready to use.') })
       expect(posts('/idealize/brains/services/import')[0]!.init!.body).toBe(text)
-      await waitFor(() => { expect(stateOf(viewOf(view, 'studio'))).toBe('Connected') })
+      await waitFor(() => { expect(viewOf(view, 'studio').querySelector('[data-studio-add="fal"]')).toBeNull() })
     })
 
     it('shows the host\'s reason when a keys file is refused', async () => {

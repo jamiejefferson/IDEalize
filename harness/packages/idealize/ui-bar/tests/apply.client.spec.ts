@@ -206,6 +206,79 @@ describe('ui-bar apply', () => {
     expect(layout.openDeck).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['3d', '3d', 'coding'], ['gallery', 'studio', 'gallery'], ['soundstage', 'studio', 'soundstage'], ['motion', 'studio', 'video'],
+  ])('starts a %s chat on the %s model, whatever model its brain has stored', async (space, setting, brain) => {
+    const { ctx, slots, agentPresets, selectModel } = await bench()
+    declareRoot(slots)
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    agentPresets.select.mockResolvedValue({ result: { ok: true, value: { agentPreset: brain } } } as never)
+    const entry = slots.entries('conversation.hero.launcher')[0] as unknown as {
+      inject: () => {
+        spaces: { load: () => Promise<unknown>; enter: (space: string, brain: string, sessionId: string) => Promise<boolean> }
+      }
+    }
+    const choice = { provider: 'openrouter', model: 'openai/gpt-6' }
+    let answer: () => Response = () => Response.json({ ...choice, automatic: true })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === `/idealize/models/space-default?space=${setting}`
+      ? answer()
+      // The entry the brains era left behind, which named Studio's chat model with nowhere to see it.
+      : Response.json(url === '/idealize/spaces' ? { spaces: [{ id: space, brains: [{ id: brain, model: { provider: 'openai-codex', model: 'gpt-5.6-sol' } }] }] } : {})))
+    try {
+      const { spaces } = entry.inject()
+      await spaces.load()
+      await expect(spaces.enter(space, brain, 'session-1')).resolves.toBe(true)
+      expect(selectModel.mock.calls).toEqual([[{ sessionId: 'session-1', ...choice }]])
+      expect(agentPresets.select).toHaveBeenCalledBefore(selectModel)
+      // Nothing connected: the chat opens, and no model is claimed for it.
+      answer = () => Response.json(null)
+      await expect(spaces.enter(space, brain, 'session-1')).resolves.toBe(true)
+      // The setting cannot be read: the launch stops, so the chat never runs on Chat's model unseen.
+      answer = () => new Response('', { status: 500 })
+      await expect(spaces.enter(space, brain, 'session-1')).resolves.toBe(false)
+      expect(selectModel).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('tells a terminal how each named file opens, and falls back to the deck when its application will not', async () => {
+    const { ctx, slots } = await bench()
+    declareRoot(slots)
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    const viewer = ctx.get('chatFileViewer')!
+    const shown = () => ctx.idealizeBar.state.getSnapshot().file
+    const posts: { url: string; body: unknown }[] = []
+    let open: () => Promise<Response> = () => Promise.resolve(new Response('{}'))
+    let located: Response = new Response(JSON.stringify({ files: ['viewer', 'application', null] }))
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      posts.push({ url, body: JSON.parse(init.body as string) })
+      return url === '/idealize/bar/locate' ? Promise.resolve(located) : open()
+    }))
+    try {
+      const paths = ['/p/a.ts', '/p/b.docx', '/p/gone']
+      const [inDeck, inApp, gone] = await viewer.openers!(paths)
+      expect(posts).toEqual([{ url: '/idealize/bar/locate', body: { paths } }])
+      expect(gone).toBeUndefined()
+      inApp!()
+      await vi.waitFor(() => { expect(posts.at(-1)).toEqual({ url: '/idealize/bar/open', body: { path: '/p/b.docx' } }) })
+      expect(shown()).toBeNull()
+      inDeck!()
+      expect(shown()).toBe('/p/a.ts')
+      open = () => Promise.resolve(new Response('{}', { status: 422 }))
+      inApp!()
+      await vi.waitFor(() => { expect(shown()).toBe('/p/b.docx') })
+      inDeck!()
+      open = () => Promise.reject(new Error('down'))
+      inApp!()
+      await vi.waitFor(() => { expect(shown()).toBe('/p/b.docx') })
+      located = new Response('{}', { status: 500 })
+      await expect(viewer.openers!(paths)).rejects.toThrow('locate: 500')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('marks the chat as configured before the brain write, and lifts the mark when that write fails', async () => {
     const { ctx, slots, order, lift, noteSessionConfigured } = await bench()
     declareRoot(slots)

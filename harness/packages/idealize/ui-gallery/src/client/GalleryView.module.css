@@ -515,7 +515,7 @@ button.well:focus-visible {
 }
 
 /* The title strip lets the backdrop through and keeps blurring what scrolls under it. */
-:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root) :global(header[data-view]) {
+:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root:not([data-gallery-kind='3d'])) :global(header[data-view]) {
   background: transparent;
   --dsw-alias-label-primary: var(--idealize-backdrop-title-ink);
   --dsw-alias-label-secondary: var(--idealize-backdrop-title-ink);
@@ -526,7 +526,7 @@ button.well:focus-visible {
 /* The app's Title card sets the title's colour on the title itself, so the
    strip's ink never reached it and the title stayed dark on Grey and Blue
    (JJ, 26 Nov 2026). On a backdrop the title takes the backdrop's ink. */
-:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root) :global(header[data-view]) :global([data-session-title]) {
+:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root:not([data-gallery-kind='3d'])) :global(header[data-view]) :global([data-session-title]) {
   --dsh-session-title-color: var(--idealize-backdrop-title-ink);
   color: var(--idealize-backdrop-title-ink);
 }
@@ -537,7 +537,7 @@ button.well:focus-visible {
    is see-through, so the seat draws its own copy of the backdrop (below) to
    cover it. The stats line under the box takes the backdrop's secondary text
    colour, which each backdrop sets to read on its own floor. */
-:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root) :global([data-composer-seat]) {
+:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root:not([data-gallery-kind='3d'])) :global([data-composer-seat]) {
   background: none;
   --dsw-alias-label-tertiary: var(--idealize-backdrop-foot-ink);
   --dsw-alias-separator-primary: var(--idealize-backdrop-foot-ink);
@@ -596,7 +596,7 @@ button.well:focus-visible {
    on the panel over every part of the backdrop, a raised fill that text reads
    on, and washes and lines mixed from that text. A control that paints with
    the app's tokens therefore reads on any backdrop without a rule of its own. */
-:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root) :global([data-composer-card]),
+:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root:not([data-gallery-kind='3d'])) :global([data-composer-card]),
 :global(:root[data-idealize-backdrop]) .root > .grid .chatRow,
 :global(:root[data-idealize-backdrop]) .root > .grid .tile,
 :global(:root[data-idealize-backdrop]) .root > .archived .tile {
@@ -621,7 +621,7 @@ button.well:focus-visible {
 }
 
 /* The message box takes the panel's fill, frost and hairline; its shape stays the app's own. */
-:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root) :global([data-composer-card]) {
+:global(:root[data-idealize-backdrop]) :global([data-idealize-surface='chat']):has(.root:not([data-gallery-kind='3d'])) :global([data-composer-card]) {
   -webkit-backdrop-filter: blur(var(--idealize-backdrop-panel-blur));
   backdrop-filter: blur(var(--idealize-backdrop-panel-blur));
   --dsw-specific-input-major: var(--idealize-backdrop-panel);

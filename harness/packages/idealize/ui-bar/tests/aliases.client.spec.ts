@@ -561,6 +561,24 @@ describe("a project's documentation folder", () => {
   }, 30_000)
 })
 
+describe('POST /idealize/bar/locate', () => {
+  it('says which paths are files behind the viewer fence, and what shows each', async () => {
+    const { ctx, workspaces, projects, project, docs, skills, outside, origin } = await boot()
+    await captureFirstRun(ctx, workspaces, { project, projects, docs, skills })
+    const post = (body: unknown, headers: Record<string, string> = { 'x-idealize-auth': '1' }) =>
+      fetch(`${origin}/idealize/bar/locate`, {
+        method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+      })
+    await writeFile(join(project, 'page.tsx'), 'export {}\n')
+    await writeFile(join(project, 'Brief v2.docx'), 'PK')
+    const paths = [join(project, 'page.tsx'), join(project, 'Brief v2.docx'), join(docs, 'CONVENTIONS.md'), join(project, 'gone.md'), project, join(outside, 'secret.txt')]
+    expect(await (await post({ paths })).json()).toEqual({ files: ['viewer', 'application', 'viewer', null, null, null] })
+
+    expect((await post({ paths }, {})).status).toBe(403)
+    for (const bad of [{}, { paths: [1] }, { paths: Array.from({ length: 65 }, () => '/x') }]) expect((await post(bad)).status).toBe(422)
+  }, 30_000)
+})
+
 describe('POST /idealize/bar/open', () => {
   it.runIf(process.platform === 'darwin')('hands a fenced file to the default application and refuses what the system would run', async () => {
     const { ctx, workspaces, projects, project, docs, skills, outside, origin } = await boot()

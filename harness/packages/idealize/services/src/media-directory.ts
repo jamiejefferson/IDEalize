@@ -4,9 +4,9 @@
  * Before this table each service was a package: its endpoints, its categories
  * and the scheme its key is sent under were constants in code, so adding a
  * second service that works the same way meant writing and mounting another
- * plugin. A row here is enough, because the wire shapes the rows point at —
- * {@link createQueueBackend} and {@link createImagesBackend} — are the only
- * two the app has evidence for. A service that answers differently needs a new
+ * plugin. A row here is enough for a service that answers the way one of the
+ * adapters already speaks: {@link createQueueBackend}, {@link createImagesBackend}
+ * or {@link createGoogleBackend}. A service that answers differently needs a new
  * adapter, and that is the honest cost: the table removes the per-service
  * package, not the per-protocol one.
  * @module @idealize/services/media-directory
@@ -16,7 +16,7 @@ import type { QueueCategory } from './adapters/queue-catalog.ts'
 import type { ServiceAuth } from './adapters/queue.ts'
 
 /** Which wire shape a service answers on. */
-export type MediaAdapter = 'queue' | 'images'
+export type MediaAdapter = 'queue' | 'images' | 'google'
 
 /** One media service the app can register a generation backend for. */
 export interface MediaServiceRow {
@@ -94,6 +94,14 @@ export const MEDIA_SERVICES: readonly MediaServiceRow[] = [
     adapter: 'images',
     baseUrl: 'https://openrouter.ai/api/v1',
     apiKeyEnv: 'OPENROUTER_API_KEY',
+  },
+  {
+    // The id and the key name are the chat route's, so one Google key connects chat and pictures as one row.
+    id: 'google',
+    name: 'Google AI Studio',
+    adapter: 'google',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    apiKeyEnv: 'GOOGLE_API_KEY',
   },
 ]
 

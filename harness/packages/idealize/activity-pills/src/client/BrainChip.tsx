@@ -16,8 +16,12 @@
  * "Switch back" reads as Fixed here, and choosing Auto or Ask me unlocks it.
  *
  * A Terminal chat's chip names the command-line app and opens nothing: the app
- * picks its own model. An image, sound or video chat is never routed, so its
- * panel lists the models as one choice and leaves the router's settings out.
+ * picks its own model. A Studio or 3D chat is never routed, so its panel lists
+ * the models as one choice and leaves the router's settings out. Both spaces
+ * keep a chat model apart from Chat's, so the panel also says whether a pick
+ * holds for this chat or for every chat of the space (JJ, 14 Dec 2026). In a
+ * Studio chat the chip reads "Chat with" its model, because the strip beside
+ * it names the model that makes the picture.
  *
  * UNDER A COMPOSER BLOCK THIS CONTROL STAYS LIVE. The composer keeps its model
  * seat unlocked for that, because choosing a model is how a person clears the
@@ -43,6 +47,8 @@ import type {} from '@idealize/spaces/client'
 import type { RoutedModel, RouterChoice, RouterChoices, RouterMode } from '@idealize/router/client'
 import type { ActivityKey } from './locales.ts'
 import type { BrainOption, BrainSessionSummary, BrainSwitcherState } from './brain-switcher.ts'
+import { BRAINS_CHANGED_EVENT, followedMove, OWN_MODEL_SPACE, sameRef } from './own-model.ts'
+import type { OwnModelRef, OwnModelSpace, OwnModelState, PickScope, RecordScope } from './own-model.ts'
 import css from './BrainChip.module.css'
 
 /** One chat's composer block, as far as the chip reads it: raised or not. */
@@ -158,6 +164,11 @@ export interface BrainChipInjected {
   routerChoices?: (sessionId: string, own: { provider: string; model: string } | null) => Promise<ChipChoices | null>
   /** Write the router's mode, slider or unticked models. */
   routerSettings?: (patch: RouterSettingsPatch) => Promise<void>
+  /** A Studio or 3D chat's own model choice and the default behind it; absent where the host keeps neither. */
+  ownModel?: {
+    read(sessionId: string, space: OwnModelSpace): Promise<OwnModelState | null>
+    record(sessionId: string, space: OwnModelSpace, scope: RecordScope, model: OwnModelRef): Promise<void>
+  }
   /** The name of the command-line app a Terminal chat launches; `''` when none is known. */
   terminalApp?: (presetId: string | undefined) => Promise<string>
 }
@@ -182,6 +193,7 @@ const SPACE_LABELS: Readonly<Record<SpaceId, ActivityKey>> = {
   terminal: 'space.terminal',
   gallery: 'space.gallery',
   soundstage: 'space.soundstage',
+  '3d': 'space.3d',
   motion: 'space.motion',
   studio: 'space.studio',
 }
@@ -361,11 +373,12 @@ function SwitchMark(): ReactElement {
 }
 
 /** What one row of the model list shows after its control: the name, the dot on the one answering, and the price. */
-function ModelRowText({ row, t }: { row: RouterChoice; t: Translate }): ReactElement {
+function ModelRowText({ row, t, suggested = false }: { row: RouterChoice; t: Translate; suggested?: boolean }): ReactElement {
   const price = priceLabel(row.price, t)
   return (
     <>
       <span className={css.choiceName}>{readableModel(row.label)}</span>
+      {suggested && <span className={css.suggested} data-chip-suggested="">{t('chip.suggested')}</span>}
       {row.answering && (
         <span className={css.dot} role="img" aria-label={t('chip.answering')} title={t('chip.answering')} data-chip-answering="" />
       )}
@@ -382,7 +395,7 @@ function ModelRowText({ row, t }: { row: RouterChoice; t: Translate }): ReactEle
 export function BrainChip(props: BrainChipProps) {
   const {
     sessionId, locked, available, loadModels, selectModel, renderModelBrowser,
-    router: routerActions, routerChoices, routerSettings, terminalApp, t,
+    router: routerActions, routerChoices, routerSettings, terminalApp, ownModel, t,
   } = props
   const view = useBrainChipView(props)
   const { session, space, current, model, modelName, blocked, routed } = view
@@ -401,14 +414,20 @@ export function BrainChip(props: BrainChipProps) {
   const [app, setApp] = useState('')
   /** Bumped after a write, so the list is read again from the host. */
   const [reads, setReads] = useState(0)
+  /** A Studio or 3D chat's choice and the default behind it. */
+  const [own, setOwn] = useState<OwnModelState | null>(null)
+  /** Where the next pick holds. Every opening starts on this chat alone, so a pick never changes other chats unasked. */
+  const [scope, setScope] = useState<PickScope>('chat')
   const wrap = useRef<HTMLSpanElement | null>(null)
   const panel = useRef<HTMLDivElement | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
 
   const isTerminal = space === 'terminal'
   const routes = space === 'chat'
+  const ownSpace = OWN_MODEL_SPACE[space]
+  const isStudio = ownSpace === 'studio'
   const ownProvider = model?.provider
-  const ownModel = model?.model
+  const ownModelId = model?.model
   const last = routed?.last
   const lastKey = last === undefined ? '' : `${last.outcome}:${last.to.provider}/${last.to.model}`
   const presetId = session?.brain ?? session?.agentPreset
@@ -420,12 +439,41 @@ export function BrainChip(props: BrainChipProps) {
   useEffect(() => {
     if (!available || isTerminal || routerChoices === undefined) return
     let live = true
-    const own = ownProvider === undefined || ownModel === undefined ? null : { provider: ownProvider, model: ownModel }
-    void routerChoices(sessionId, own).then((value) => { if (live) setChoices(value) }, () => undefined)
+    const now = ownProvider === undefined || ownModelId === undefined ? null : { provider: ownProvider, model: ownModelId }
+    void routerChoices(sessionId, now).then((value) => { if (live) setChoices(value) }, () => undefined)
     return () => { live = false }
-  }, [available, isTerminal, routerChoices, sessionId, ownProvider, ownModel, lastKey, open, reads])
+  }, [available, isTerminal, routerChoices, sessionId, ownProvider, ownModelId, lastKey, open, reads])
 
   useEffect(() => { if (open && available) loadModels() }, [open, available, loadModels])
+
+  useEffect(() => { if (open) setScope('chat') }, [open])
+
+  // Read through a ref: the registration hands over a new function on every render.
+  const move = useRef(selectModel)
+  move.current = selectModel
+
+  // A chat that follows its space's default moves with it, so a default changed
+  // in Models or in another chat reaches this one the next time it is on screen.
+  useEffect(() => {
+    if (!available || ownSpace === undefined || ownModel === undefined) return
+    let live = true
+    const read = (): void => {
+      void ownModel.read(sessionId, ownSpace).then(async (state) => {
+        if (!live || state === null) return
+        setOwn(state)
+        const now = ownProvider === undefined || ownModelId === undefined ? null : { provider: ownProvider, model: ownModelId }
+        const next = followedMove(state, now)
+        if (next === null || !await move.current(next)) return
+        await ownModel.record(sessionId, ownSpace, 'follow', next)
+      }, () => undefined)
+    }
+    read()
+    document.addEventListener(BRAINS_CHANGED_EVENT, read)
+    return () => {
+      live = false
+      document.removeEventListener(BRAINS_CHANGED_EVENT, read)
+    }
+  }, [available, ownSpace, ownModel, sessionId, ownProvider, ownModelId, reads])
 
   useEffect(() => {
     if (!isTerminal || terminalApp === undefined) return
@@ -483,12 +531,6 @@ export function BrainChip(props: BrainChipProps) {
 
   if (!available || session === undefined) return null
 
-  // A Studio chat's box names the model that makes the picture, video or
-  // sound, in the strip beside the kind toggle. A second model name here
-  // crowded that strip off the row and read as the one doing the making
-  // (JJ, 13 Sep 2026: "its also shown twice - one of them being wrong").
-  if (MEDIA_SPACES.has(space)) return null
-
   if (isTerminal) {
     return (
       <span className={css.wrap} data-brain-chip="" data-space={space}>
@@ -533,16 +575,42 @@ export function BrainChip(props: BrainChipProps) {
       models: choices.models.map(one => (one.provider === row.provider && one.model === row.model ? { ...one, allowed } : one)),
     })
   }
+  /** Say whose model this is now: this chat's, or every chat's of the space. */
+  const record = async (where: PickScope, chosen: OwnModelRef): Promise<void> => {
+    if (ownSpace !== undefined) await ownModel?.record(session.id, ownSpace, where, { provider: chosen.provider, model: chosen.model })
+  }
+  const chooseScope = (next: PickScope): void => {
+    setScope(next)
+    // "All" reads as a statement about the model on show, so it takes effect at once.
+    if (next === 'default' && model !== null) void record(next, model).then(() => { setReads(count => count + 1) })
+  }
   /** Put the chat on one model, and let go of whatever the router last did with it. */
-  const pick = (row: RouterChoice): void => {
+  const pick = (row: Pick<RouterChoice, 'provider' | 'model' | 'answering'>): void => {
     if (row.answering) return
     void selectModel({ provider: row.provider, model: row.model }).then(async (accepted) => {
       if (!accepted) return
+      await record(scope, row)
       if (last?.outcome === 'switched') await routerActions?.drop(session.id)
       else if (last?.outcome === 'offer') await routerActions?.stay(session.id)
       setReads(count => count + 1)
     })
   }
+
+  // The company's models, with the suggested one and the default first where the company does not sell them.
+  const nameOf = (ref: OwnModelRef): string =>
+    directory.groups.find(group => group.id === ref.provider)?.models.find(one => one.id === ref.model)?.name ?? ref.model
+  const suggested = own?.suggested ?? null
+  const standing = own?.standing ?? null
+  const listed = choices?.models ?? []
+  const rows: readonly RouterChoice[] = ownSpace === undefined
+    ? listed
+    : [
+      ...[suggested, sameRef(suggested, standing) ? null : standing].flatMap(ref =>
+        ref === null || listed.some(row => sameRef(row, ref))
+          ? []
+          : [{ provider: ref.provider, model: ref.model, label: nameOf(ref), price: null, allowed: true, answering: sameRef(ref, model) }]),
+      ...listed,
+    ]
 
   const reasoning = model === null
     ? undefined
@@ -612,9 +680,15 @@ export function BrainChip(props: BrainChipProps) {
           )}
         </div>
       )}
-      {choices !== null && choices.models.length > 0 && (
+      {ownSpace !== undefined && (
+        <div className={css.heading} data-chip-own={ownSpace}>
+          <strong>{t(isStudio ? 'chip.studio.title' : 'chip.3d.title')}</strong>
+          <span>{t(isStudio ? 'chip.studio.detail' : 'chip.3d.detail')}</span>
+        </div>
+      )}
+      {rows.length > 0 && (
         <div className={css.section} role={ticks ? 'group' : 'radiogroup'} aria-label={t('chip.models')} data-chip-models="">
-          {choices.models.map(row => (ticks && routerSettings !== undefined
+          {rows.map(row => (ticks && routerSettings !== undefined
             ? (
               <label key={routeKeyOf(row)} className={css.choice} data-chip-model={routeKeyOf(row)}>
                 <input
@@ -639,9 +713,28 @@ export function BrainChip(props: BrainChipProps) {
                 onClick={() => { pick(row) }}
               >
                 <span className={row.answering ? css.radioOn : css.radio} aria-hidden="true" />
-                <ModelRowText row={row} t={t} />
+                <ModelRowText row={row} t={t} suggested={sameRef(row, suggested)} />
               </button>
             )))}
+        </div>
+      )}
+      {ownSpace !== undefined && ownModel !== undefined && (
+        <div className={css.section}>
+          <div className={css.scope} role="radiogroup" aria-label={t('chip.scope')} data-chip-scope="">
+            {(['chat', 'default'] as const).map(option => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={scope === option}
+                className={scope === option ? css.segmentOn : css.segment}
+                data-scope={option}
+                onClick={() => { chooseScope(option) }}
+              >
+                {t(option === 'chat' ? 'chip.scope.chat' : isStudio ? 'chip.scope.studio' : 'chip.scope.3d')}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {reasoning !== undefined && (
@@ -685,11 +778,12 @@ export function BrainChip(props: BrainChipProps) {
         data-brain-chip-blocked={blocked ? '' : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={suffix === '' ? t('chip.triggerPlain', { model: answering }) : t('chip.trigger', { model: answering, mode: suffix })}
+        aria-label={isStudio ? t('chip.triggerStudio', { model: answering }) : suffix === '' ? t('chip.triggerPlain', { model: answering }) : t('chip.trigger', { model: answering, mode: suffix })}
         disabled={seatLocked}
         onClick={() => { setOpen(value => !value) }}
       >
         {moved && !blocked && <SwitchMark />}
+        {isStudio && <span className={css.prefix} data-chip-prefix="">{t('chip.chatWith')}</span>}
         <span className={css.name} data-chip-name="">{answering}</span>
         {amber !== undefined
           ? <span className={css.model}>{amber}</span>
@@ -703,7 +797,10 @@ export function BrainChip(props: BrainChipProps) {
         onClose: () => { setBrowsing(false) },
         onApply: (choice) => {
           setBrowsing(false)
-          void selectModel(choice).then(() => { setReads(count => count + 1) }, () => undefined)
+          void selectModel(choice).then(async (accepted) => {
+            if (accepted) await record(scope, choice)
+            setReads(count => count + 1)
+          }, () => undefined)
         },
       })}
     </span>

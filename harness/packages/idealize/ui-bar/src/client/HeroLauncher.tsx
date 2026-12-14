@@ -152,6 +152,7 @@ export const SPACE_LABELS: Record<SpaceId, BarKey> = {
   terminal: 'launcher.terminal',
   gallery: 'launcher.gallery',
   soundstage: 'launcher.soundstage',
+  '3d': 'launcher.3d',
   motion: 'launcher.motion',
   studio: 'launcher.studio',
 }

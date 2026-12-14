@@ -17,6 +17,8 @@ interface Probe {
   forbiddenIsInconclusive?: true
   /** Reads a credit figure out of the answer, for a service that states one. */
   outOfCredit?: (body: unknown) => boolean
+  /** Reads a refused key out of a 400, for a service that answers one where others answer 401. */
+  refusedIn?: (body: string) => boolean
 }
 
 const bearer = (key: string): Record<string, string> => ({ authorization: `Bearer ${key}` })
@@ -46,6 +48,12 @@ const PROBES: Readonly<Record<string, Probe>> = {
     url: 'https://rest.alpha.fal.ai/users/current',
     headers: key => ({ authorization: `Key ${key}` }),
     forbiddenIsInconclusive: true,
+  },
+  // The list proves the key. It answers the same whether or not billing is on, which pictures need.
+  google: {
+    url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+    headers: key => ({ 'x-goog-api-key': key }),
+    refusedIn: body => body.includes('API_KEY_INVALID'),
   },
 }
 
@@ -78,6 +86,7 @@ export async function checkKey(id: string, key: string, fetchImpl: typeof fetch 
     if (response.status === 402) return 'no-credit'
     // Asked to slow down: the check learned nothing about the key, and must not read as a fault.
     if (response.status === 429) return 'untested'
+    if (response.status === 400 && probe.refusedIn?.(await response.text()) === true) return 'refused'
     if (!response.ok) return 'failed'
     const body: unknown = probe.outOfCredit === undefined ? undefined : await response.json().catch(() => undefined)
     return probe.outOfCredit?.(body) === true ? 'no-credit' : 'working'

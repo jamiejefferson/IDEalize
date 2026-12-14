@@ -5,6 +5,7 @@
  * conversation wiring layer alone sees the full SessionInput. InputMachine
  * (machine.ts) is package-private and never exported.
  */
+import type { ReactNode } from 'react'
 import type { ClientContext, SnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type {
@@ -13,6 +14,28 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { QueueRow } from '../contract/queue.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
+
+/** What the composer shows for an enclosure: the part of it that renders. */
+export interface ComposerEnclosureFace {
+  /** Drawn inside the composer card, above the text. */
+  readonly view?: ReactNode
+  /** Replaces the composer's own placeholder while the enclosure stands. */
+  readonly placeholder?: string
+  /** Whether the enclosure is something to send by itself, so Send works with nothing typed. */
+  readonly sends: boolean
+}
+
+/**
+ * IDEalize: what a view sends along with the person's next message, such as
+ * the notes on a 3D model. One Send carries both. An unsent enclosure stays
+ * with its session; a slash command leaves it where it is.
+ */
+export interface ComposerEnclosure extends ComposerEnclosureFace {
+  /** The outgoing text: what the person typed (empty when nothing) with the enclosure's own part. */
+  wrap(text: string): string
+  /** The host admitted the message. */
+  sent(): void
+}
 
 /** Browser-runtime identity of one unsent image draft. */
 export type DraftAttachmentId = Branded<'DraftAttachmentId'>
@@ -81,6 +104,8 @@ export interface InputActions {
   pruneImages(ids: readonly DraftAttachmentId[]): void
   /** Enter submission (adjudication / claim transaction / default sink inside). */
   submit(): void
+  /** Stand something beside the draft that leaves with the next message; null takes it away. */
+  enclose(enclosure: ComposerEnclosure | null): void
 }
 
 /** One surfaced notice (command results, adjudication failures). seq keys re-render of repeats. */
@@ -219,6 +244,8 @@ export interface InputState {
   readonly occurrences: readonly Occurrence[]
   /** Live paste-match attempt (absent when no paste is matchable). */
   readonly paste?: PasteAttemptState
+  /** What a view sends along with the next message, as the composer shows it. */
+  readonly enclosure?: ComposerEnclosureFace
   /** Read-only transient inbox projection (`session/queue`, including pending steering). */
   readonly queue: readonly QueuedMessage[]
 }

@@ -212,13 +212,13 @@ describe('GET /idealize/spaces on a real composition', () => {
     const { port } = await boot({ fixture: true })
     const all = await roster(port)
 
-    expect(all.map(space => space.id)).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion'])
+    expect(all.map(space => space.id)).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion', '3d'])
     // The core preset and the five activity brains work in Chat, and all but
     // Free in Terminal (Free's route is a chat route); each media brain works
     // in its own space. The shipped `standard` composition they all derive from is not a
     // brain and is not counted, so the tiles read what the product offers.
     expect(all.map(space => [space.id, space.brainCount])).toEqual([
-      ['chat', 6], ['terminal', 5], ['gallery', 1], ['soundstage', 1], ['motion', 1],
+      ['chat', 6], ['terminal', 5], ['gallery', 1], ['soundstage', 1], ['motion', 1], ['3d', 6],
     ])
     expect(entry(all, 'chat').brains.map(brain => brain.name).sort())
       .toEqual(['Admin', 'Coding', 'Design', 'Free', 'IDEalize', 'Writing'])
@@ -237,7 +237,7 @@ describe('GET /idealize/spaces on a real composition', () => {
     const { port } = await boot({ fixture: false })
     const all = await roster(port)
 
-    expect(all.map(space => space.id)).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion'])
+    expect(all.map(space => space.id)).toEqual(['chat', 'terminal', 'gallery', 'soundstage', 'motion', '3d'])
     for (const id of ['gallery', 'soundstage', 'motion']) {
       expect(entry(all, id)).toMatchObject({ models: 'none', reason: 'no-backend' })
       expect(typeof entry(all, id).recovery).toBe('string')
@@ -306,7 +306,7 @@ describe('GET /idealize/spaces on a real composition', () => {
     // reassigned to Gallery; Terminal loses Free as well; the stored override
     // proves a chat model resolves.
     expect(all.map(space => [space.id, space.brainCount])).toEqual([
-      ['chat', 4], ['terminal', 3], ['gallery', 2], ['soundstage', 1], ['motion', 1],
+      ['chat', 4], ['terminal', 3], ['gallery', 2], ['soundstage', 1], ['motion', 1], ['3d', 4],
     ])
     expect(entry(all, 'chat').brains.map(brain => brain.id).sort()).toEqual(['admin', 'coding', 'core', 'free'])
     // The stored override reaches the brain row that carries it.
@@ -350,7 +350,7 @@ describe('GET /idealize/spaces on a real composition', () => {
     // Only the shipped source preset is on the roster, and it is not a brain,
     // so every space serves an empty list and a zero count — and still a tile.
     expect(all.map(space => [space.id, space.brainCount])).toEqual([
-      ['chat', 0], ['terminal', 0], ['gallery', 0], ['soundstage', 0], ['motion', 0],
+      ['chat', 0], ['terminal', 0], ['gallery', 0], ['soundstage', 0], ['motion', 0], ['3d', 0],
     ])
     expect(all.every(space => space.brains.length === 0)).toBe(true)
     for (const id of ['gallery', 'soundstage', 'motion']) {

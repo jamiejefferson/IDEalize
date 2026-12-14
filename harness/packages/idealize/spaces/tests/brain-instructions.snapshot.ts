@@ -184,3 +184,25 @@ describe('the brain instructions assembled snapshot', () => {
     expect(result.stderr).toBe('')
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 })
+
+it('adds Blender only after the chat enters 3D', async () => {
+  await runLoaderSmoke({
+    label: '3D space tool and prompt',
+    tempDirPrefix: 'idealize-3d-',
+    binScript: switchDriver,
+    libBinScript: switchDriver,
+    configPath: switchConfig,
+    binArgs: [switchConfig, DESIGN_BRAIN, DESIGN_VOICE, '3d'],
+    tsconfigPath,
+    env: { DSH_SNAPSHOT_FILE: replayOverride, DSH_SNAPSHOT_OVERRIDE: replayOverride },
+    inspect: async runCwd => {
+      const { text } = await readSessionLog(runCwd)
+      const [first, second] = systemPrompts(text)
+      expect(first).not.toContain('blender_scene')
+      expect(second).toContain('This is a 3D chat. Use blender_scene for modelling and animation requests. Open the live scene with inspect first. Apply review notes to the named parts, then verify the result. Never substitute instructions or shell scripts for a scene edit.')
+      const headers = text.split('\n').filter(line => line.includes('"type":"request/header"'))
+      expect(headers[0]).not.toContain('blender_scene')
+      expect(headers[1]).toContain('"name":"blender_scene"')
+    },
+  })
+}, LOADER_SMOKE_TEST_TIMEOUT_MS)

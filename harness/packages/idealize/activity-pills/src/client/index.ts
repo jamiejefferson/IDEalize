@@ -30,6 +30,7 @@ import { BrainChip } from './BrainChip.tsx'
 import type {
   BrainChipInjected, ChipBrowserRequest, ChipChoices, ChipDirectorySource, ComposerBlockSource, ModelChoice, RouterSettingsPatch,
 } from './BrainChip.tsx'
+import { readOwnModel, recordOwnModel } from './own-model.ts'
 import { BrainNotice } from './BrainNotice.tsx'
 import { ComposerOverflow } from './ComposerOverflow.tsx'
 import {
@@ -341,6 +342,9 @@ export function apply(ctx: ClientContext): void {
     return cliName(presetId, await response.json() as TerminalLaunchTable)
   }
 
+  /** One object for every chat, so the chip's effects see the same one on each render. */
+  const ownModel = { read: readOwnModel, record: recordOwnModel }
+
   const chipInjected = (sessionId: SessionId): BrainChipInjected => {
     const directory = models()?.directoryFor(sessionId)
     const available = directory !== undefined && sessions.subagentAddress(sessionId) === undefined
@@ -373,6 +377,7 @@ export function apply(ctx: ClientContext): void {
       routerChoices,
       routerSettings,
       terminalApp,
+      ownModel,
     }
   }
 

@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto'
 import { get as httpGet, request as httpRequest } from 'node:http'
 import type { IncomingHttpHeaders } from 'node:http'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -390,6 +390,41 @@ describe('@idealize/artefacts composition', () => {
     expect(kept.storage.relPath).toBe(record.storage.relPath)
     expect((await readFile(join(projectDir, kept.storage.relPath))).equals(PNG_BYTES)).toBe(true)
     expect(request_.session.events.at(-1)?.data).toMatchObject({ artefactId: record.id, disposition: 'kept', relPath: record.storage.relPath })
+  })
+
+  it('finds a renamed file by its content, and the record, the route and the producing chat follow it', async () => {
+    const { ctx, projectDir, port } = await loadComposition()
+    const workspace = await ctx.workspaceRegistry.create(projectDir)
+    const request_ = createRequest(ctx, projectDir, workspace.id)
+    const record = await ctx.artefacts.create(request_)
+    const images = join(workspace.path, 'Images')
+    expect(await ctx.artefacts.locate(record.id)).toBe(join(workspace.path, record.storage.relPath))
+    expect(request_.session.events.at(-1)?.type).toBe('artefact/created')
+
+    // A file of the same size with other bytes, and a copy in a hidden folder, are not the picture.
+    await writeFile(join(images, 'a-decoy.png'), Buffer.alloc(PNG_BYTES.byteLength, 1))
+    await mkdir(join(images, '.hidden'))
+    await writeFile(join(images, '.hidden', 'copy.png'), PNG_BYTES)
+    await mkdir(join(images, 'walls'))
+    await rename(join(workspace.path, record.storage.relPath), join(images, 'walls', 'db2bg.png'))
+
+    expect((await request(port, `/idealize/artefacts/raw?id=${record.id}`)).body.equals(PNG_BYTES)).toBe(true)
+    expect(ctx.artefacts.get(record.id)?.storage.relPath).toBe('Images/walls/db2bg.png')
+    expect(request_.session.events.at(-1)?.data).toEqual({
+      artefactId: record.id, disposition: 'kept', relPath: 'Images/walls/db2bg.png', sourceTask: record.sourceTask,
+    })
+
+    // Renamed again, then archived: the file moves from where it is now.
+    await rename(join(images, 'walls', 'db2bg.png'), join(images, 'final.png'))
+    expect((await ctx.artefacts.setDisposition(record.id, 'archived')).storage.relPath).toBe('Images/Archive/final.png')
+
+    // Deleted: the refusal says what happened, the route reads as missing, and the settings can still be looked up.
+    await rm(join(images, 'Archive', 'final.png'))
+    await expect(ctx.artefacts.locate(record.id)).rejects.toThrow('Images/Archive/final.png is gone, and no file in Images/ holds the same content')
+    expect((await request(port, `/idealize/artefacts/raw?id=${record.id}`)).status).toBe(404)
+    expect(await createArtefactsGetTool(ctx.artefacts).execute({ id: String(record.id) }, {} as never))
+      .toMatchObject({ path: join(images, 'Archive', 'final.png'), settings: { prompt: 'a fish' } })
+    await expect(ctx.artefacts.locate(ArtefactId('nope'))).rejects.toThrow("unknown artefact 'nope'")
   })
 
   it('fences the disposition route: POST only, loopback, the auth header, a checked body, a known record', async () => {

@@ -392,3 +392,48 @@
 .dismiss:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(31, 35, 40, 0.05));
 }
+
+/* A Studio or 3D chat's panel opens by saying what its chat model does. */
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px 4px;
+}
+
+.heading strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.heading span {
+  color: var(--dsw-alias-label-secondary, #56595d);
+}
+
+.heading + .section {
+  border-top: 0;
+}
+
+/* This chat | All Studio chats. */
+.scope {
+  composes: segmented;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.suggested {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #0969da) 10%, transparent);
+  color: var(--dsw-alias-brand-primary, #0969da);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+/* "Chat with", before the model a Studio chat talks to. */
+.prefix {
+  flex: none;
+  color: var(--dsw-alias-label-secondary, #56595d);
+}
