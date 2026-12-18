@@ -41,6 +41,12 @@ export interface GenerationCount {
   count: number
   /** The media type of the artefacts, from the first one seen. */
   mediaType: string
+  /**
+   * The provider's published price for them, summed, where each artefact
+   * recorded the price it was made at (3D sketches do), so the Budget tab can
+   * set it beside what fal billed.
+   */
+  published?: { cost: number; currency: string }
 }
 
 /** Local counts per backend, then per endpoint (the artefact's `provenance.model`). */
@@ -60,10 +66,26 @@ export function emptyGenerationPeriods(): GenerationPeriods {
   return { month: {}, year: {} }
 }
 
-function addCount(into: PeriodGenerations, provider: string, model: string, mediaType: string): void {
+function addCount(
+  into: PeriodGenerations, provider: string, model: string, mediaType: string, price: { amount: number; currency: string } | undefined,
+): void {
   const byModel = into[provider] ??= {}
   const entry = byModel[model] ??= { count: 0, mediaType }
   entry.count += 1
+  if (price === undefined) return
+  if (entry.published === undefined) entry.published = { cost: 0, currency: price.currency }
+  // A second currency cannot be added to the first; the row keeps the first.
+  if (entry.published.currency === price.currency) entry.published.cost += price.amount
+}
+
+/** The per-item price an artefact recorded when it was made, when it recorded one. */
+function recordedPrice(settings: unknown): { amount: number; currency: string } | undefined {
+  const price = (settings as { price?: { amount?: unknown; currency?: unknown; unit?: unknown; from?: unknown } } | null | undefined)?.price
+  if (typeof price?.amount !== 'number' || !Number.isFinite(price.amount) || price.amount < 0) return undefined
+  // A figure from research, used while fal's own list was unread, is not fal's published price.
+  if (price.from === 'researched') return undefined
+  if (typeof price.currency !== 'string' || price.unit !== undefined) return undefined
+  return { amount: price.amount, currency: price.currency }
 }
 
 /**
@@ -86,16 +108,18 @@ export function foldGenerations(
     // A stored log is a durable boundary: a record written before the
     // provenance fields existed carries none, whatever the current type says,
     // and it names no endpoint to count against.
-    const { provenance, mediaType } = event.data.record as {
+    const { provenance, mediaType, settings } = event.data.record as {
       mediaType?: string
       provenance?: { provider?: string; model?: string }
+      settings?: unknown
     }
     const provider = provenance?.provider
     const model = provenance?.model
     if (provider === undefined || model === undefined) continue
     const kind = mediaType ?? ''
-    addCount(into.year, provider, model, kind)
-    if (event.time >= monthStart) addCount(into.month, provider, model, kind)
+    const price = recordedPrice(settings)
+    addCount(into.year, provider, model, kind, price)
+    if (event.time >= monthStart) addCount(into.month, provider, model, kind, price)
   }
   return into
 }
@@ -312,6 +336,8 @@ export interface GenerationRow {
   count: number
   /** What fal billed this month, with discounts applied. */
   billed?: { quantity: number; unit: string; cost: number; currency: string }
+  /** The published price of this month's artefacts, where they recorded it. */
+  published?: { cost: number; currency: string }
 }
 
 /** Billed totals per currency: fal may bill one account in one currency, so this is usually one entry. */
@@ -352,6 +378,7 @@ export function generationRows(
         model,
         mediaType: entry.mediaType,
         count: entry.count,
+        ...entry.published === undefined ? {} : { published: { ...entry.published } },
         ...line === undefined ? {} : { billed: { quantity: line.quantity, unit: line.unit, cost: line.cost, currency: line.currency } },
       })
     }

@@ -71,6 +71,7 @@ import { IconSkillOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { viewsInBar } from './chat-viewer.ts'
 import { MinimodeButton } from './MinimodeButton.tsx'
 import { PauseControl, type PauseControlInjected } from './PauseControl.tsx'
+import { UsageMeter } from './UsageMeter.tsx'
 import { PauseStore, type PauseAction } from './pause-store.ts'
 import type { ArchivedChat } from './archived-chats.ts'
 import { DrawerPanel, type AppearanceHost, type DrawerPanelInjected, type TerminalHost } from './DrawerPanel.tsx'
@@ -147,6 +148,7 @@ export { SchedulePane } from './SchedulePane.tsx'
 export type { ScheduleHost, SchedulePaneProps } from './SchedulePane.tsx'
 export { StudioCard } from './StudioCard.tsx'
 export { PauseControl } from './PauseControl.tsx'
+export { UsageMeter } from './UsageMeter.tsx'
 export type { PauseControlInjected, PauseControlProps } from './PauseControl.tsx'
 export { httpPauseTransport, PAUSE_PATH, PauseStore } from './pause-store.ts'
 export type { PauseAction, PausePhase, PauseState, PauseTransport, PauseView, ShellToOpen } from './pause-store.ts'
@@ -607,6 +609,15 @@ export function apply(ctx: ClientContext): void {
     label: 'Mini mode',
     locale: NS,
   }, MinimodeButton))
+
+  // The usage meter sits above Pause all agents at the sidebar foot (1.1 Stage B, board 03).
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action',
+    id: 'idealize-usage',
+    order: 5,
+    label: 'Subscription limits',
+    locale: NS,
+  }, UsageMeter))
 
   // Pause all agents sits at the sidebar foot (feedback 495cec0a; JJ,
   // 30 Oct 2026: "sidebar, at the bottom"). One store per window, following

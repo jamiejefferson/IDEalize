@@ -42,12 +42,13 @@ import type {} from '@deepseek-ai/dsh-shell-env'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { IdealizeComm } from './service.ts'
 import { IdealizePause } from './pause-service.ts'
+import { installDirector } from './director/host.ts'
 import { CommStore, commStorePath } from './store.ts'
 import { COMM_COMMANDS, COMM_TURNS, COMMANDS_SECTION } from './wire.ts'
 import type { CommCommand, CommRequest, CommTurn } from './wire.ts'
 import { foldSpace } from '@idealize/spaces'
 
-export { chatBriefMessage, IdealizeComm, foldExchanges, MAIL_NOTICE, STUDIO_MAIL_NOTICE, WAKE_NOTICE } from './service.ts'
+export { chatBriefMessage, clipEnd, clipStart, IdealizeComm, foldExchanges, MAIL_NOTICE, noticeLabel, STUDIO_MAIL_NOTICE, WAKE_NOTICE } from './service.ts'
 export type { ChatBriefSource, RosterEntry } from './service.ts'
 export { carryOnLine, fallbackNotesFolder, parsePauseDocument, PauseController, PauseFile, pauseDocumentPath, pauseNotePath, saveNotesLine, wrapUpLine } from './pause.ts'
 export type {
@@ -55,6 +56,13 @@ export type {
   ShellToOpen, TerminalLineOutcome, TerminalPauseLines, WorkingChat,
 } from './pause.ts'
 export { HostPauseWorld, IdealizePause } from './pause-service.ts'
+export { Director } from './director/director.ts'
+export type { Answer as DirectorAnswer, ChatView as DirectorChatView, DirectorPorts } from './director/director.ts'
+export { ALWAYS_YOURS, applySettingsPatch, directorCommand, directorRoute, directorView } from './director/host.ts'
+export { DEFAULT_SETTINGS as DIRECTOR_DEFAULT_SETTINGS, DirectorStore, directorStorePath, parseDirectorState } from './director/store.ts'
+export type { DirectorSettings, DirectorState, Proposal as DirectorProposal } from './director/store.ts'
+export { DIRECTOR_ROLE, needsPerson, parseVerdict, STEP_KIND_LABELS, STEP_KINDS } from './director/decide.ts'
+export type { Lesson as DirectorLesson, StepKind } from './director/decide.ts'
 export type { IdealizePauseOptions } from './pause-service.ts'
 export { NoteLog, noteLogPath } from './note-log.ts'
 export type { NoteLogEntry } from './note-log.ts'
@@ -63,6 +71,8 @@ export type { RateVerdict, RateWindow } from './rate-limit.ts'
 export { CommStore, commStorePath, parseCommState } from './store.ts'
 export type { CommRole, CommState } from './store.ts'
 export { resolveTarget } from './resolve.ts'
+export { claudeConversationId, claudeExchanges, claudeLogPath, foldClaudeLog } from './claude-log.ts'
+export type { ClaudeExchanges } from './claude-log.ts'
 export { pickName, poolFor } from './names.ts'
 export { NAME_POOLS } from './name-pools.ts'
 export { agentNameProjectionDefinition, foldAgentName } from './projection.ts'
@@ -72,8 +82,8 @@ export type { RoleConfig } from './roles.ts'
 export { DEFAULT_COMM_CONFIG } from './config.ts'
 export type { CommConfig } from './config.ts'
 export type { Resolution, SessionRecord } from './resolve.ts'
-export { chatNameFromTask, clockTime, COMM_COMMANDS, COMM_TURNS, COMMANDS_SECTION, NOTE_AUTHORITY_RULE, TRUNCATION_WARNING, Wire } from './wire.ts'
-export type { CommCommand, CommExchange, CommMessage, CommRequest, CommResponse, CommRung, CommSessionInfo, CommTurn, StudioTaskRow } from './wire.ts'
+export { ago, chatNameFromTask, clockTime, COMM_COMMANDS, COMM_TURNS, COMMANDS_SECTION, NOTE_AUTHORITY_RULE, TRUNCATION_WARNING, Wire } from './wire.ts'
+export type { CommAgentReport, CommCommand, CommExchange, CommMessage, CommRequest, CommResponse, CommRung, CommSessionInfo, CommTurn, StudioTaskRow } from './wire.ts'
 
 export const name = 'idealize-comm'
 
@@ -206,6 +216,9 @@ export function apply(ctx: Context, config: CommConfig = DEFAULT_COMM_CONFIG): v
     onChange: () => {},
   })
   ctx.plugin(IdealizeComm, { store, config: () => current() })
+  ctx.inject(['idealizeComm'], (directorCtx) => {
+    installDirector(directorCtx, directorCtx.idealizeComm, dshHome)
+  })
   ctx.plugin(IdealizePause)
 
   ctx.inject(['sessionProjections'], (projectionCtx) => {

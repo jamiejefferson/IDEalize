@@ -73,6 +73,9 @@ let servicesList: Service[]
 let falCandidates: string[]
 let mediaDefaults: Record<string, { backend: string; model: string } | null> = {}
 let pictureModels: { backend: string; model: { id: string; name: string } }[] = []
+/** The 3D models fal lists for sketches, with their prices. */
+let sketchModels: { backend: string; model: { id: string; name: string; price?: unknown; requiredInputs?: string[] } }[] = []
+let finishModels: typeof sketchModels = []
 /** What GET /idealize/generate/approved answers: a list, or the 404 of a host without the route. */
 let approvedPayload: typeof APPROVED | 404
 /** The status POST /idealize/generate/approved answers with. */
@@ -100,6 +103,8 @@ function install(): void {
   falCandidates = []
   mediaDefaults = {}
   pictureModels = []
+  sketchModels = []
+  finishModels = []
   approvedPayload = APPROVED
   approvedPostStatus = 200
   gatewayPayload = { configured: false, connected: false, services: [] }
@@ -135,8 +140,11 @@ function install(): void {
     }
     if (url === '/idealize/brains/media') {
       return Promise.resolve(json({
-        presets: ['images', 'motion', 'sound'].map(id => ({
-          id, model: mediaDefaults[id] ?? null, candidates: id === 'images' ? [...falCandidates.map(name => ({ backend: 'fal', model: { id: name, name } })), ...pictureModels] : [],
+        presets: ['images', 'motion', 'sound', 'sketch', 'finish'].map(id => ({
+          id, model: mediaDefaults[id] ?? null,
+          candidates: id === 'images'
+            ? [...falCandidates.map(name => ({ backend: 'fal', model: { id: name, name } })), ...pictureModels]
+            : id === 'sketch' ? sketchModels : id === 'finish' ? finishModels : [],
         })),
       }))
     }
@@ -188,7 +196,7 @@ const host: BrainsPanelHost = {
 const PICKED: SpaceModel = { provider: 'openrouter', model: 'google/gemini-3-flash', automatic: true }
 
 /** One view's row. */
-const viewOf = (view: RenderResult, id: 'coding' | 'chat' | '3d' | 'studio' | 'studioChat' | 'images' | 'motion' | 'sound'): HTMLElement =>
+const viewOf = (view: RenderResult, id: 'coding' | 'chat' | '3d' | '3dChat' | 'sketch' | 'finish' | 'studio' | 'studioChat' | 'images' | 'motion' | 'sound'): HTMLElement =>
   view.container.querySelector<HTMLElement>(`[data-view="${id}"]`)!
 const mainOf = (row: HTMLElement): string => row.querySelector('[data-view-main]')?.textContent ?? ''
 const noteOf = (row: HTMLElement): string => row.querySelector('[data-view-note]')?.textContent ?? ''
@@ -354,7 +362,7 @@ describe('the Models pane', () => {
   })
 
   it.each([
-    { row: '3d', space: '3d', automatic: 'IDEalize chose this for building scenes.', chosen: 'Billed by OpenRouter for what you use.' },
+    { row: '3dChat', space: '3d', automatic: 'IDEalize chose this for building scenes.', chosen: 'Billed by OpenRouter for what you use.' },
     { row: 'studioChat', space: 'studio', automatic: 'Writes the brief for the others. IDEalize chose a light one.', chosen: 'Writes the brief for the others. Billed by OpenRouter for what you use.' },
   ] as const)('keeps the $row model apart from Chat, and hands the pick back to the app', async ({ row: id, space, automatic, chosen }) => {
     statePayload = { ...statePayload, spaces: { 'studio': PICKED, '3d': PICKED } }
@@ -386,11 +394,65 @@ describe('the Models pane', () => {
     expect(sent(posts('/idealize/models/default')[1]!)).toEqual({ space, model: null })
   })
 
+  it('offers sketch models with their price a shape, cheapest first, and stores the pick (board 08)', async () => {
+    const shape = (amount: number) => ({ currency: 'USD', unit: 'request', unitPrice: amount })
+    sketchModels = [
+      { backend: 'fal', model: { id: 'tripo3d/p2/text-to-3d', name: 'Tripo P2', price: shape(1) } },
+      { backend: 'fal', model: { id: 'tripo3d/h3.1/text-to-3d', name: 'Tripo H3.1', price: shape(0.1) } },
+      { backend: 'fal', model: { id: 'tripo3d/p1/text-to-3d', name: 'Tripo P1', price: shape(0.3) } },
+      { backend: 'fal', model: { id: 'fal-ai/hunyuan3d/v3/text-to-3d', name: 'Hunyuan3D v3' } },
+      { backend: 'fal', model: { id: 'tripo3d/h3.1/image-to-3d', name: 'Tripo H3.1 from a picture', requiredInputs: ['image'] } },
+    ]
+    const view = await mount()
+    const row = viewOf(view, 'sketch')
+    await waitFor(() => { expect(mainOf(row)).toBe('Tripo H3.1, about $0.10') })
+    expect(noteOf(row)).toBe('Plain shapes, on your fal key.')
+    // fal has no key in this pane, so the sketch would not run.
+    expect(stateOf(row)).toBe('Needs a key')
+    // The 3D block holds its chat model, its sketch model and its finish model, one Change each.
+    expect([...viewOf(view, '3d').querySelectorAll('[data-view]')].map(one => (one as HTMLElement).dataset.view)).toEqual(['3dChat', 'sketch', 'finish'])
+    fireEvent.click(within(row).getByRole('button', { name: 'Change' }))
+    const offered = (): (string | undefined)[] => [...row.querySelectorAll<HTMLElement>('[data-sketch-model]')].map(one => one.dataset.sketchModel)
+    await waitFor(() => { expect(offered()).toEqual(['tripo3d/p1/text-to-3d', 'tripo3d/h3.1/text-to-3d', 'tripo3d/p2/text-to-3d']) })
+    expect(row.querySelector('[data-sketch-model="tripo3d/p1/text-to-3d"]')?.textContent).toBe('Tripo P1Through fal.ai, about $0.30 a shape')
+    expect(within(row).getByRole('radiogroup', { name: 'Default for sketches' })).toBeTruthy()
+    fireEvent.click(row.querySelector('[data-sketch-other]')!)
+    // Other models lists the rest; a model that needs a picture is never a default for words.
+    await waitFor(() => { expect(offered()).toContain('fal-ai/hunyuan3d/v3/text-to-3d') })
+    expect(offered()).not.toContain('tripo3d/h3.1/image-to-3d')
+    fireEvent.click(row.querySelector('[data-sketch-model="tripo3d/p1/text-to-3d"] input')!)
+    await waitFor(() => { expect(sent(posts('/idealize/brains/media')[0]!)).toEqual({ id: 'sketch', model: { backend: 'fal', model: 'tripo3d/p1/text-to-3d' } }) })
+    await waitFor(() => { expect(mainOf(row)).toBe('Tripo P1, about $0.30') })
+  })
+
+  it('offers painting models for a finish, Meshy 7 by default, and stores the pick (board 08)', async () => {
+    const each = (amount: number) => ({ currency: 'USD', unit: 'request', unitPrice: amount })
+    finishModels = [
+      { backend: 'fal', model: { id: 'meshy/v6/retexture', name: 'Meshy 6 Retexture', price: each(0.2), requiredInputs: ['model'] } },
+      { backend: 'fal', model: { id: 'meshy/v7/retexture', name: 'Meshy 7 Retexture', price: each(0.3), requiredInputs: ['model'] } },
+      { backend: 'fal', model: { id: 'hitem3d/hi3d/texture', name: 'Hi3D Texture', requiredInputs: ['model'] } },
+    ]
+    const view = await mount()
+    const row = viewOf(view, 'finish')
+    await waitFor(() => { expect(mainOf(row)).toBe('Meshy 7 Retexture, about $0.30') })
+    expect(noteOf(row)).toBe('Paints a chosen shape, keeping its shape, on your fal key.')
+    fireEvent.click(within(row).getByRole('button', { name: 'Change' }))
+    const offered = (): (string | undefined)[] => [...row.querySelectorAll<HTMLElement>('[data-sketch-model]')].map(one => one.dataset.sketchModel)
+    await waitFor(() => { expect(offered()).toEqual(['meshy/v7/retexture', 'meshy/v6/retexture']) })
+    expect(row.querySelector('[data-sketch-model="meshy/v6/retexture"]')?.textContent).toBe('Meshy 6 RetextureThrough fal.ai, about $0.20 a finish')
+    expect(within(row).getByRole('radiogroup', { name: 'Default for finishes' })).toBeTruthy()
+    fireEvent.click(row.querySelector('[data-sketch-other]')!)
+    await waitFor(() => { expect(offered()).toContain('hitem3d/hi3d/texture') })
+    fireEvent.click(row.querySelector('[data-sketch-model="meshy/v6/retexture"] input')!)
+    await waitFor(() => { expect(sent(posts('/idealize/brains/media')[0]!)).toEqual({ id: 'finish', model: { backend: 'fal', model: 'meshy/v6/retexture' } }) })
+    await waitFor(() => { expect(mainOf(row)).toBe('Meshy 6 Retexture, about $0.20') })
+  })
+
   it('says so when no model is connected for Studio or 3D', async () => {
     const view = await mount()
     expect(mainOf(viewOf(view, 'studioChat'))).toBe('No chat model is chosen.')
     expect(noteOf(viewOf(view, 'studioChat'))).toBe('')
-    expect(stateOf(viewOf(view, '3d'))).toBe('Needs a key')
+    expect(stateOf(viewOf(view, '3dChat'))).toBe('Needs a key')
   })
 
   describe('Studio', () => {

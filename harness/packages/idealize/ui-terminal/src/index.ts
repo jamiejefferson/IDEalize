@@ -49,6 +49,8 @@ import { LAUNCHES_PATH, launchCommandFor, type TerminalCliOption, type TerminalL
 import { QUIET_MS, TerminalActivity } from './activity.ts'
 import { programOf, TerminalNudges } from './nudge.ts'
 import { takesTurnHooks, TerminalTurns, type TerminalTurn, withTurnHooks, writeTurnHooks } from './turns.ts'
+import { ownStatusLine, reachedLimit, statusLineTag, usageFeedFolder, usageStatusLine, writeUsageFeed } from './usage-feed.ts'
+import { ensureCodexTrust, takesCodexHooks, withCodexHooks } from './codex-turns.ts'
 import { TerminalDeliveries, type TerminalDelivery } from './delivery.ts'
 import { PromptLines } from './client/prompt-line.ts'
 import { resolveSessionTitleLlmConfig, suggestSessionTitle } from '@deepseek-ai/dsh-session-title-llm'
@@ -61,7 +63,10 @@ export { claudeConversationExists, CONVERSATION_CHANNELS, conversationId, withCo
 export type { ConversationChannel } from './conversation.ts'
 export { AGENT_PROGRAMS, isAgentProgram, programOf, showsChoice, TerminalNudges } from './nudge.ts'
 export type { NudgeOutcome } from './nudge.ts'
-export { takesTurnHooks, TerminalTurns, TURN_HOOKS, TURN_HOOKS_FILE, withTurnHooks, writeTurnHooks } from './turns.ts'
+export { FAILED_TURNS, takesTurnHooks, TerminalTurns, TURN_HOOKS, TURN_HOOKS_FILE, withTurnHooks, writeTurnHooks } from './turns.ts'
+export { ownStatusLine, reachedLimit, USAGE_FEED_SCRIPT, usageFeedFolder, usageFeedScript, usageStatusLine, writeUsageFeed } from './usage-feed.ts'
+export type { ReachedLimit } from './usage-feed.ts'
+export { CODEX_TURN_EVENTS, codexTrustHash, codexTrustKey, ensureCodexTrust, takesCodexHooks, withCodexHooks } from './codex-turns.ts'
 export type { TerminalTurn } from './turns.ts'
 export { ANSWER_START_MS, TerminalDeliveries } from './delivery.ts'
 export type { DeliveryHandle, TerminalDelivery } from './delivery.ts'
@@ -154,6 +159,13 @@ export function skipsPrompts(command: string): boolean {
 /** A launch command the write route accepts: one line, bounded, no control characters. */
 const acceptableCommand = (command: unknown): command is string =>
   typeof command === 'string' && command.length <= 200 && !/[\x00-\x1f\x7f]/.test(command)
+
+/**
+ * What a chat stopped at the usage limit shows above its terminal: which
+ * window and when it resets, each absent when no reading says. `null` clears
+ * the notice.
+ */
+export type LimitNotice = { window?: 'session' | 'week'; resetsAt?: number } | null
 
 /** Events one embedded terminal emits (restated from the desktop plugin). */
 export type EmbeddedTerminalEvent =
@@ -445,7 +457,7 @@ export function apply(ctx: Context, config?: Config): void {
    */
   const typedLaunch = async (terminal: DesktopTerminalLike, command: string, cwd: string): Promise<string> => {
     if (current().appendKnowledge === false) return command
-    const hooked = await withHooks(command)
+    const hooked = await withHooks(command, cwd)
     if (promptChannel(command) === undefined) return hooked
     try {
       const probe = (name: string): unknown => (ctx as unknown as { get(name: string): unknown }).get(name)
@@ -463,11 +475,34 @@ export function apply(ctx: Context, config?: Config): void {
       return hooked
     }
   }
-  /** A Claude Code launch with its turn hooks; any other command, or a failed write, as given. */
-  const withHooks = async (command: string): Promise<string> => {
+  /**
+   * A Claude Code launch with its turn hooks and the usage meter's status
+   * line (`usage-feed.ts`); any other command, or a failed write, as given.
+   * A failed status line still leaves the hooks.
+   */
+  const withHooks = async (command: string, cwd: string): Promise<string> => {
+    if (takesCodexHooks(command)) {
+      try {
+        await ensureCodexTrust()
+        return withCodexHooks(command)
+      } catch (error) {
+        ctx.logger.warn(`idealize-ui-terminal: the Codex launch goes without its turn hooks: ${String(error)}`)
+        return command
+      }
+    }
     if (!takesTurnHooks(command)) return command
+    const turns = join(resolveDshHome(), 'idealize', 'terminal-turns')
+    let statusLine: ReturnType<typeof usageStatusLine> | undefined
+    let tag: string | undefined
     try {
-      return withTurnHooks(command, await writeTurnHooks(join(resolveDshHome(), 'idealize', 'terminal-turns')))
+      const own = await ownStatusLine(cwd)
+      statusLine = usageStatusLine(await writeUsageFeed(turns, usageFeedFolder(resolveDshHome())), own)
+      tag = own === undefined ? undefined : statusLineTag(own)
+    } catch (error) {
+      ctx.logger.warn(`idealize-ui-terminal: the launch goes without the usage meter's status line: ${String(error)}`)
+    }
+    try {
+      return withTurnHooks(command, await writeTurnHooks(turns, statusLine, tag))
     } catch (error) {
       ctx.logger.warn(`idealize-ui-terminal: the launch goes without its turn hooks: ${String(error)}`)
       return command
@@ -508,6 +543,15 @@ export function apply(ctx: Context, config?: Config): void {
   // What each terminal's agent says about its own turns, where it says
   // anything (a Claude Code launch's hooks, see `turns.ts`).
   const turns = new TerminalTurns()
+  /** The notice each terminal stopped at the usage limit shows, and who is watching for it. */
+  const limitNotices = new Map<string, Exclude<LimitNotice, null>>()
+  const limitWatchers = new Map<string, Set<(notice: LimitNotice) => void>>()
+  /** Show or clear a terminal's limit notice in every window watching it. */
+  const announceLimit = (id: string, notice: LimitNotice): void => {
+    if (notice !== null) limitNotices.set(id, notice)
+    else if (!limitNotices.delete(id)) return
+    for (const watcher of limitWatchers.get(id) ?? []) watcher(notice)
+  }
   /**
    * A terminal agent finished: the done chime, and the line the harness
    * agents post for themselves in the group chat. A terminal agent cannot be
@@ -631,7 +675,15 @@ export function apply(ctx: Context, config?: Config): void {
       const terminal = terminalOf(sessionId)
       if (terminal === undefined) return false
       const waited = turns.waiting(terminal.id)
+      const limited = turns.limited(terminal.id)
       const ranForMs = turns.report(terminal.id, turn, Date.now())
+      // The hook says only that the turn ended at a limit; the newest usage
+      // reading says which one and when it resets.
+      if (turn === 'limit') {
+        void reachedLimit(usageFeedFolder(resolveDshHome())).then((limit) => {
+          if (turns.limited(terminal.id)) announceLimit(terminal.id, limit ?? {})
+        })
+      } else if (limited && !turns.limited(terminal.id)) announceLimit(terminal.id, null)
       // A wait starting or ending reaches the chat's row at once; only the
       // first report of a wait raises a notice.
       if (waited !== turns.waiting(terminal.id)) waitingChanged(terminal.id)
@@ -723,6 +775,7 @@ export function apply(ctx: Context, config?: Config): void {
         activity.closed(terminal.id)
         // A shell closed under a waiting agent takes the wait with it; the row must not keep its bell.
         if (turns.answered(terminal.id)) waitingChanged(terminal.id)
+        announceLimit(terminal.id, null)
         turns.forget(terminal.id)
         nudges.closed(terminal.id)
         deliveries.closed(terminal.id)
@@ -886,7 +939,7 @@ export function apply(ctx: Context, config?: Config): void {
         'cache-control': 'no-cache',
         connection: 'keep-alive',
       })
-      const send = (event: EmbeddedTerminalEvent | { kind: 'replay'; data: string }): void => {
+      const send = (event: EmbeddedTerminalEvent | { kind: 'replay'; data: string } | { kind: 'limit'; limit: LimitNotice }): void => {
         res.write(`data: ${JSON.stringify(event)}\n\n`)
       }
       send({ kind: 'replay', data: terminal.replay() })
@@ -895,11 +948,21 @@ export function apply(ctx: Context, config?: Config): void {
         res.end()
         return
       }
+      const notice = limitNotices.get(id)
+      if (notice !== undefined) send({ kind: 'limit', limit: notice })
+      const watcher = (limit: LimitNotice): void => { send({ kind: 'limit', limit }) }
+      const watchers = limitWatchers.get(id) ?? new Set()
+      watchers.add(watcher)
+      limitWatchers.set(id, watchers)
       const detach = terminal.subscribe((event) => {
         send(event)
         if (event.kind === 'exit') res.end()
       })
-      req.on('close', detach)
+      req.on('close', () => {
+        detach()
+        watchers.delete(watcher)
+        if (watchers.size === 0 && limitWatchers.get(id) === watchers) limitWatchers.delete(id)
+      })
     })
 
     /**

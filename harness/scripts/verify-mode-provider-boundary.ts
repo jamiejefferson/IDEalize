@@ -290,7 +290,7 @@ function publishedModelIds(root: string, packages: Map<string, WorkspacePackage>
 const CLI_LAUNCHER_IDS = new Set(['claude-code'])
 
 /** A file name such as `claude-turns.json` shares a family's prefix and names no model. */
-const FILE_NAME = /\.(?:json|ya?ml|toml|md|txt|log)$/i
+const FILE_NAME = /\.(?:json|ya?ml|toml|md|txt|log|sh)$/i
 
 /**
  * The settings surfaces inside mode packages. The gate's rule is that only
@@ -302,6 +302,8 @@ const SETTINGS_SURFACES = new Set([
   'packages/idealize/ui-bar/src/client/BrainsPanel.tsx',
   'packages/idealize/ui-bar/src/client/HeroBrains.tsx',
   'packages/idealize/ui-bar/src/client/model-browser.ts',
+  // The Studio's model picker groups models under the service that runs them.
+  'packages/idealize/ui-gallery/src/client/GenerationSettings.tsx',
 ])
 
 /** Whether a literal names a model in a catalogue. */

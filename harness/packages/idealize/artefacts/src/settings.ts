@@ -20,6 +20,8 @@ export interface ArtefactFolderSettings {
   sounds: string
   /** Where `video/*` artefacts save. */
   video: string
+  /** Where `model/*` artefacts (3D models) save. */
+  models: string
   /** Where anything else saves. */
   other: string
   /** The subfolder, under each kind's folder, that archived files move into. */
@@ -31,6 +33,7 @@ export const ARTEFACT_FOLDER_DEFAULTS: ArtefactFolderSettings = {
   images: 'Images',
   sounds: 'Sounds',
   video: 'Video',
+  models: 'Models',
   other: 'Artefacts',
   archive: 'Archive',
 }
@@ -50,6 +53,7 @@ export const ArtefactFolderSettingsSchema: z<ArtefactFolderSettings> = z.object(
   images: folder(ARTEFACT_FOLDER_DEFAULTS.images),
   sounds: folder(ARTEFACT_FOLDER_DEFAULTS.sounds),
   video: folder(ARTEFACT_FOLDER_DEFAULTS.video),
+  models: folder(ARTEFACT_FOLDER_DEFAULTS.models),
   other: folder(ARTEFACT_FOLDER_DEFAULTS.other),
   archive: folder(ARTEFACT_FOLDER_DEFAULTS.archive),
 })
@@ -65,5 +69,6 @@ export function folderFor(settings: ArtefactFolderSettings, mediaType: string): 
   if (kind.startsWith('image/')) return settings.images
   if (kind.startsWith('audio/')) return settings.sounds
   if (kind.startsWith('video/')) return settings.video
+  if (kind.startsWith('model/')) return settings.models
   return settings.other
 }

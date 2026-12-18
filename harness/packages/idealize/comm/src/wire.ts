@@ -21,6 +21,7 @@ export type CommCommand =
   | 'post'
   | 'chat'
   | 'transcript'
+  | 'agents'
   | 'setStatus'
   | 'focus'
   | 'reveal'
@@ -37,23 +38,24 @@ export type CommCommand =
   | 'synthesis'
   | 'turn'
   | 'people'
+  | 'director'
 
 /**
  * What a terminal agent's own hooks report about its turns: its session
  * opening, a prompt starting a turn, the turn ending, the session closing,
- * and the agent stopping to wait for the person (a permission prompt or a
- * question).
+ * the agent stopping to wait for the person (a permission prompt or a
+ * question), and the turn ending at the subscription's usage limit.
  */
-export type CommTurn = 'open' | 'start' | 'stop' | 'close' | 'wait'
+export type CommTurn = 'open' | 'start' | 'stop' | 'close' | 'wait' | 'limit'
 
 /** Every turn report the wire accepts. */
-export const COMM_TURNS: readonly CommTurn[] = ['open', 'start', 'stop', 'close', 'wait']
+export const COMM_TURNS: readonly CommTurn[] = ['open', 'start', 'stop', 'close', 'wait', 'limit']
 
 /** Every command the wire accepts; `parseRequest` refuses anything else. */
 export const COMM_COMMANDS: readonly CommCommand[] = [
   'ping', 'list', 'notify', 'send', 'inbox', 'peek', 'notes', 'rung', 'board',
-  'spawn', 'post', 'chat', 'transcript', 'setStatus', 'focus', 'reveal',
-  'task', 'progress', 'blocked', 'need', 'done', 'studio', 'handoff', 'accept', 'reject', 'decide', 'synthesis', 'turn', 'people',
+  'spawn', 'post', 'chat', 'transcript', 'agents', 'setStatus', 'focus', 'reveal',
+  'task', 'progress', 'blocked', 'need', 'done', 'studio', 'handoff', 'accept', 'reject', 'decide', 'synthesis', 'turn', 'people', 'director',
 ]
 
 /** One request, JSON over `POST /idealize/comm`. Field names match V0's IPCRequest. */
@@ -128,6 +130,31 @@ export interface CommExchange {
   answer?: string
 }
 
+/**
+ * One open chat as `agents` reports it: who it is, whether it is working, and
+ * the last thing it was asked with the end of what it said back.
+ */
+export interface CommAgentReport {
+  id: string
+  /** The chat's agent name, once assigned. */
+  name?: string
+  /** The chat's task title. */
+  title: string
+  projectPath?: string
+  /** `working` while its agent runs a turn (a Terminal chat's CLI included), else `idle`. */
+  state: 'working' | 'idle'
+  /** The status label the chat set for itself, when it set one. */
+  status?: string
+  /** Notes waiting in its inbox. */
+  unread: number
+  /** ISO-8601 instant of its last activity, when known. */
+  lastActive?: string
+  /** The last thing it was asked, clipped. */
+  asked?: string
+  /** The end of its latest reply (or, while working, its latest progress line), clipped. */
+  latest?: string
+}
+
 /** One session as `list` reports it. */
 export interface CommSessionInfo {
   id: string
@@ -172,6 +199,8 @@ export interface CommResponse {
   /** notes: this chat's own lines of the note log, oldest first. */
   notes?: NoteLogEntry[]
   exchanges?: CommExchange[]
+  /** agents: every open chat the caller may read, by project. */
+  agents?: CommAgentReport[]
   rungs?: CommRung[]
   tasks?: StudioTaskRow[]
   /** studio: the latest published synthesis, when one exists. */
@@ -283,6 +312,23 @@ export function clockTime(iso: string): string {
   const date = new Date(iso)
   const pad = (value: number): string => String(value).padStart(2, '0')
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+/**
+ * How long ago an instant was, the way a person says it: "just now",
+ * "12 min ago", "3 h ago", else the day it fell on.
+ * @param iso - the instant.
+ * @param now - the clock (tests pin it).
+ * @returns the phrase.
+ */
+export function ago(iso: string, now: number = Date.now()): string {
+  const then = Date.parse(iso)
+  if (Number.isNaN(then)) return iso
+  const minutes = Math.floor((now - then) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${String(minutes)} min ago`
+  if (minutes < 24 * 60) return `${String(Math.floor(minutes / 60))} h ago`
+  return new Date(then).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 /**

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { commHostPath } from './index.ts'
-import { clockTime, COMM_TURNS, Wire } from './wire.ts'
+import { ago, clockTime, COMM_TURNS, Wire } from './wire.ts'
 import type { CommRequest, CommResponse, CommTurn } from './wire.ts'
 
 const args = process.argv.slice(2)
@@ -124,10 +124,15 @@ COMMANDS:
   spawn --coordinator [--path DIR]      start (or surface) DIR's Project Coordinator; prints its id
   spawn --studio                        print the running Studio Coordinator's id; a chat can't start it or brief it (use send)
   transcript <session> [--last N] [--json]  read a recent Q&A from a chat in this project
+  agents [--path DIR] [--json]          what every open chat is doing: its last request and the end of its latest reply (the Studio manager sees every project)
+  director [status|look|on|off|lessons] the Director: proposes replies to stopped chats for the person to approve
+  director send|skip [ID]               answer the open proposal (the person or the Studio manager only)
+  director change [ID] <text> [--scope chat|project|everywhere]   send other words and keep them as a rule
+  director forget <RULE>                drop a rule
   reveal <path> [--open]                show a file in the app's file panel; --open asks the person to open it
   status <text>                         set this chat's status label
   focus <session>                       ask the person to look at a chat
-  post <text>                           post to the project's group chat on the Studio timeline (everyone sees it; nobody is invoked)
+  post <text>                           post to the project's group chat on the Studio timeline (everyone sees it; nobody is invoked); \`post -\` reads several lines from stdin
   chat [--last N]                       read the project's recent group-chat messages
   task <goal> --to <session>            assign a Studio task to a chat; prints its id
   progress <taskId> [note]              report the task working, with what changed
@@ -352,6 +357,52 @@ async function main(): Promise<void> {
       return
     }
 
+    case 'director': {
+      const flags = new Flags(rest)
+      const [action = 'status', ...args] = flags.positionals
+      // A proposal id is 8 hex characters; anything else after change is the text.
+      const id = args[0] !== undefined && /^[0-9a-f]{8}$/.test(args[0]) ? args.shift() : undefined
+      const text = args.join(' ')
+      const scope = flags.values.get('scope')
+      const resp = await send({
+        command: 'director',
+        body: action,
+        ...id === undefined ? action === 'forget' && text !== '' ? { target: text } : {} : { target: id },
+        ...action === 'change' && text !== '' ? { title: text } : {},
+        ...scope === undefined ? {} : { name: scope },
+      })
+      if (!resp.ok) fail(resp.error ?? 'director failed')
+      out(resp.info ?? 'ok')
+      return
+    }
+
+    case 'agents': {
+      const flags = new Flags(rest, ['json'])
+      const path = flags.values.get('path')
+      const resp = await send({ command: 'agents', ...path === undefined ? {} : { path: resolve(path) } })
+      if (!resp.ok) fail(resp.error ?? 'agents failed')
+      const agents = resp.agents ?? []
+      if (flags.bools.has('json')) {
+        printJson(agents)
+      } else if (agents.length === 0) {
+        out('(no other chats are open)')
+      } else {
+        for (const agent of agents) {
+          const who = agent.name === undefined ? agent.title : `${agent.name} · ${agent.title}`
+          const project = agent.projectPath === undefined ? '' : ` — ${basename(agent.projectPath)}`
+          const when = agent.lastActive === undefined ? '' : `, last active ${ago(agent.lastActive)}`
+          const unread = agent.unread > 0 ? `, ${String(agent.unread)} unread` : ''
+          out(`${who}${project} [${agent.state}${when}${unread}]`)
+          if (agent.status !== undefined) out(`  status: ${agent.status}`)
+          if (agent.asked !== undefined) out(`  asked: ${agent.asked}`)
+          if (agent.latest !== undefined) out(`  latest: ${agent.latest.replace(/\n+/g, '\n          ')}`)
+          if (agent.asked === undefined && agent.latest === undefined) out('  (nothing readable from this chat yet)')
+          out('')
+        }
+      }
+      return
+    }
+
     case 'list': {
       const flags = new Flags(rest, ['json'])
       const resp = await send({ command: 'list' })
@@ -419,7 +470,10 @@ async function main(): Promise<void> {
 
     case 'post': {
       if (rest.length === 0) fail('usage: idealize post <text>')
-      const resp = await send({ command: 'post', body: rest.join(' ') })
+      // `-` reads the post from stdin, so a post of several lines keeps its line breaks.
+      const body = rest.length === 1 && rest[0] === '-' ? readFileSync(0, 'utf8').trim() : rest.join(' ')
+      if (body === '') fail('usage: idealize post <text>')
+      const resp = await send({ command: 'post', body })
       if (!resp.ok) fail(resp.error ?? 'post failed')
       out(resp.info ?? 'posted')
       return

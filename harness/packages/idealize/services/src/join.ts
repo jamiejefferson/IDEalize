@@ -27,7 +27,7 @@ export interface MediaCandidate {
   /** The credential environment name this backend resolves its key from. */
   env: string
   connected: boolean
-  artefacts: readonly ('image' | 'video' | 'audio')[]
+  artefacts: readonly ('image' | 'video' | 'audio' | 'model')[]
 }
 
 /**

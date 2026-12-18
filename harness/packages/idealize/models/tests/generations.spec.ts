@@ -77,6 +77,34 @@ describe('foldGenerations', () => {
     })
   })
 
+  it('sums the published price each 3D sketch recorded, so the Budget tab sets it beside what fal billed', () => {
+    const sketch = (time: number, price: unknown): SessionEvent => ({
+      type: 'artefact/created',
+      time,
+      data: { record: { provenance: { provider: 'fal', model: 'tripo3d/h3.1/text-to-3d' }, mediaType: 'model/gltf-binary', settings: { prompt: 'a chair', price } } },
+    }) as unknown as SessionEvent
+    const listed = { amount: 0.1, currency: 'USD', from: 'listed' }
+    const periods = foldGenerations([
+      sketch(Date.UTC(2026, 8, 2), listed),
+      sketch(Date.UTC(2026, 8, 3), listed),
+      // A research figure is not fal's published price, and a price per second is not a price per shape.
+      sketch(Date.UTC(2026, 8, 4), { amount: 0.2, currency: 'USD', from: 'researched' }),
+      sketch(Date.UTC(2026, 8, 5), { amount: 0.02, currency: 'USD', from: 'listed', unit: 'second' }),
+      sketch(Date.UTC(2026, 5, 1), listed),
+    ], NOW)
+    expect(periods.month.fal?.['tripo3d/h3.1/text-to-3d']).toEqual({ count: 4, mediaType: 'model/gltf-binary', published: { cost: 0.2, currency: 'USD' } })
+    expect(periods.year.fal?.['tripo3d/h3.1/text-to-3d']?.published).toEqual({ cost: 0.30000000000000004, currency: 'USD' })
+    const usage: FalUsageCache = {
+      fetchedAt: new Date(NOW).toISOString(),
+      year: 2026,
+      months: { '2026-09': [{ endpoint: 'tripo3d/h3.1/text-to-3d', unit: 'requests', quantity: 4, cost: 0.4, currency: 'USD' }] },
+    }
+    expect(generationRows(periods, usage, NOW).rows).toEqual([{
+      provider: 'fal', model: 'tripo3d/h3.1/text-to-3d', mediaType: 'model/gltf-binary', count: 4,
+      published: { cost: 0.2, currency: 'USD' }, billed: { quantity: 4, unit: 'requests', cost: 0.4, currency: 'USD' },
+    }])
+  })
+
   it('adds into the fold it is handed, so one pass covers every session', () => {
     const into = emptyGenerationPeriods()
     foldGenerations([madeAt(Date.UTC(2026, 8, 5), { provider: 'fal', model: 'fal-ai/flux/dev' })], NOW, into)

@@ -102,6 +102,7 @@ const EXTENSION_BY_MEDIA_TYPE: Readonly<Record<string, string>> = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
+  'model/gltf-binary': 'glb',
 }
 
 /** One artefact creation request; the store stamps id, timestamps, and storage facts. */
@@ -260,7 +261,8 @@ export const FOLDERS_SECTION = {
  * @returns `images in Images/, sounds in Sounds/, video in Video/, anything else in Artefacts/`, with the archive subfolder named.
  */
 export function describeFolders(folders: ArtefactFolderSettings): string {
-  return `images in ${folders.images}/, sounds in ${folders.sounds}/, video in ${folders.video}/, anything else in ${folders.other}/ (archived files under each folder's ${folders.archive}/)`
+  return `images in ${folders.images}/, sounds in ${folders.sounds}/, video in ${folders.video}/, 3D models in ${folders.models}/, `
+    + `anything else in ${folders.other}/ (archived files under each folder's ${folders.archive}/)`
 }
 
 /**

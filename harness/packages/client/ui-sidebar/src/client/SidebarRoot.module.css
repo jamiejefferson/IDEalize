@@ -277,8 +277,10 @@
   width: 100%;
 }
 
+/* One occupant per row: the usage meter's card above Pause all agents. */
 .footerActions {
   display: flex;
+  flex-direction: column;
 }
 
 .collapsed .footArea {
@@ -290,6 +292,10 @@
   display: flex;
   justify-content: center;
   width: auto;
+}
+
+.collapsed .footerActions {
+  align-items: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -10,11 +10,12 @@ import type { StudioEvent } from '@idealize/studio'
 import { parseRequest, refuse, WAKE_NOTICE } from '../src/index.ts'
 import { DEFAULT_COMM_CONFIG } from '../src/config.ts'
 import { foldAgentName } from '../src/projection.ts'
-import { chatBriefMessage, foldExchanges, IdealizeComm, MAIL_NOTICE, spaceOfRequest, STUDIO_MAIL_NOTICE } from '../src/service.ts'
+import { chatBriefMessage, clipEnd, clipStart, foldExchanges, IdealizeComm, noticeLabel, MAIL_NOTICE, spaceOfRequest, STUDIO_MAIL_NOTICE } from '../src/service.ts'
 import { NoteLog } from '../src/note-log.ts'
 import { ATTENTION_RATE, MEDIA_SPAWNS_PER_LAUNCH, NOTE_RATE, SenderLimiter } from '../src/rate-limit.ts'
 import { CommStore, commStorePath } from '../src/store.ts'
 import { Wire } from '../src/wire.ts'
+import { claudeConversationId } from '../src/claude-log.ts'
 
 function event(seq: number, type: string, data: unknown): SessionEvent {
   return { seq, time: seq, type, data } as unknown as SessionEvent
@@ -294,6 +295,108 @@ describe('what a chat\'s shell may do to the person\'s screen', () => {
     expect((await comm.handle({ command: 'transcript', target: 'sess-lead' })).ok).toBe(true)
     await comm.state.setRole('sess-worker', 'studio-agent')
     expect((await comm.handle({ command: 'transcript', from: 'sess-worker', target: 'sess-lead' }, { shell: true })).ok).toBe(true)
+  })
+})
+
+describe('what the agents are doing', () => {
+  /** A Claude Code config folder holding one chat's conversation. */
+  async function claudeHome(chat: string, lines: string[]): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'idealize-comm-agents-'))
+    await mkdir(join(dir, 'projects', 'p'), { recursive: true })
+    await writeFile(join(dir, 'projects', 'p', `${claudeConversationId(chat)}.jsonl`), `${lines.join('\n')}\n`)
+    return dir
+  }
+
+  async function bench() {
+    const home = await mkdtemp(join(tmpdir(), 'idealize-comm-agents-home-'))
+    const ctx = new Context()
+    const comm = new IdealizeComm(ctx, { store: new CommStore(commStorePath(home)), config: () => DEFAULT_COMM_CONFIG })
+    const provide = (ctx as unknown as { provide(name: string, value: unknown): void }).provide.bind(ctx)
+    provide('workspaceRegistry', { list: () => [{ path: '/proj/alpha' }, { path: '/proj/beta' }] })
+    const lead = liveAgent('sess-lead', 'idle')
+    const worker = liveAgent('sess-worker', 'idle')
+    const powell = liveAgent('sess-powell', 'idle')
+    powell.session.header.cwd = '/Users/jj'
+    const other = liveAgent('sess-other', 'idle')
+    other.session.header.cwd = '/proj/beta'
+    provide('agents', { roots: () => [lead, worker, powell, other] })
+    await comm.state.setRole('sess-powell', 'studio-agent')
+    // The lead is a model chat; the worker is a Terminal chat running Claude Code.
+    ;(lead.session as { events: unknown[] }).events = [
+      event(1, 'user/message', { source: { kind: 'user' }, content: [{ type: 'text', text: 'write the brief' }] }),
+      event(2, 'assistant/message', { message: { content: [{ type: 'text', text: 'The brief is in the vault. Shall I send it to TJ?' }] } }),
+    ]
+    ;(worker.session as { events: unknown[] }).events = [event(1, 'idealize/space', { space: 'terminal' })]
+    vi.stubEnv('CLAUDE_CONFIG_DIR', await claudeHome('sess-worker', [
+      JSON.stringify({ type: 'user', timestamp: '2026-12-16T09:00:00.000Z', message: { content: 'fix the camera' } }),
+      JSON.stringify({ type: 'assistant', timestamp: '2026-12-16T09:30:00.000Z', message: { content: [{ type: 'text', text: 'Camera fixes built and tested.' }] } }),
+    ]))
+    return { ctx, comm, provide }
+  }
+
+  it('gives the Studio manager every open chat in every project, with its last request and latest reply, and wakes nobody', async () => {
+    const { comm, provide } = await bench()
+    provide('idealizeTerminals', { working: () => ['sess-worker'] })
+    const answer = await comm.handle({ command: 'agents', from: 'sess-powell' }, { shell: true })
+    expect(answer.ok).toBe(true)
+    expect(answer.agents?.map(row => [row.id, row.state, row.asked, row.latest])).toEqual([
+      ['sess-worker', 'working', 'fix the camera', 'Camera fixes built and tested.'],
+      ['sess-lead', 'idle', 'write the brief', 'The brief is in the vault. Shall I send it to TJ?'],
+      ['sess-other', 'idle', undefined, undefined],
+    ])
+    expect(answer.agents?.[0]?.lastActive).toBe('2026-12-16T09:30:00.000Z')
+  })
+
+  it('gives any other chat its own project\'s chats alone, and narrows to one project on request', async () => {
+    const { comm } = await bench()
+    const own = await comm.handle({ command: 'agents', from: 'sess-lead' }, { shell: true })
+    expect(own.agents?.map(row => row.id)).toEqual(['sess-worker'])
+    const beta = await comm.handle({ command: 'agents', from: 'sess-powell', path: '/proj/beta' }, { shell: true })
+    expect(beta.agents?.map(row => row.id)).toEqual(['sess-other'])
+  })
+
+  it('gives the Director one chat\'s full last request and reply, its project and whether it is busy', async () => {
+    const { comm } = await bench()
+    const view = await comm.stopView('sess-lead')
+    expect(view).toMatchObject({
+      id: 'sess-lead', project: '/proj/alpha', busy: false, waiting: false, unread: 0,
+      asked: 'write the brief', reply: 'The brief is in the vault. Shall I send it to TJ?',
+    })
+    expect(await comm.stopView('sess-gone')).toBeUndefined()
+  })
+
+  it('lets the person and the Studio manager answer the Director, and any other chat only read it', async () => {
+    const { comm } = await bench()
+    const calls: string[] = []
+    comm.setDirector(async (action) => { calls.push(action); return { ok: true, info: action } })
+    expect((await comm.handle({ command: 'director', body: 'send', from: 'sess-lead' }, { shell: true })).error)
+      .toBe('only the person or the Studio manager can change the Director')
+    expect((await comm.handle({ command: 'director', body: 'status', from: 'sess-lead' }, { shell: true })).ok).toBe(true)
+    expect((await comm.handle({ command: 'director', body: 'send', from: 'sess-powell' }, { shell: true })).ok).toBe(true)
+    expect((await comm.handle({ command: 'director', body: 'skip' })).ok).toBe(true)
+    expect(calls).toEqual(['status', 'send', 'skip'])
+  })
+
+  it('reads a Terminal chat\'s Claude Code conversation through transcript too', async () => {
+    const { comm } = await bench()
+    const read = await comm.handle({ command: 'transcript', from: 'sess-lead', target: 'sess-worker' }, { shell: true })
+    expect(read.exchanges).toEqual([{ index: 1, question: 'fix the camera', answer: 'Camera fixes built and tested.' }])
+  })
+
+  it('clips a request from its start and a reply from its end, where the outcome and the question are', () => {
+    expect(clipStart('one two three four', 9)).toBe('one two…')
+    const reply = `${'Working through the stages. '.repeat(10)}All four stages are done. Shall I put them live?`
+    const clipped = clipEnd(reply, 60)
+    expect(clipped.startsWith('…')).toBe(true)
+    expect(clipped.endsWith('Shall I put them live?')).toBe(true)
+    expect(clipped.length).toBeLessThanOrEqual(61)
+    expect(clipEnd('short', 60)).toBe('short')
+  })
+
+  it('names the app\'s own wake lines for what they were', () => {
+    expect(noticeLabel(MAIL_NOTICE)).toBe('(woken by a note from another chat)')
+    expect(noticeLabel(STUDIO_MAIL_NOTICE)).toBe('(woken by a note from the person in the Studio)')
+    expect(noticeLabel('yes deploy')).toBeUndefined()
   })
 })
 
@@ -856,7 +959,7 @@ describe('parseRequest', () => {
     expect(parseRequest('{"command":"need","action":"yes"}')).toEqual({ error: 'action must be a boolean' })
     expect(parseRequest('{"command":"spawn","studio":true}')).toEqual({ command: 'spawn', studio: true })
     expect(parseRequest('{"command":"turn","turn":"stop"}')).toEqual({ command: 'turn', turn: 'stop' })
-    expect(parseRequest('{"command":"turn","turn":"done"}')).toEqual({ error: 'turn must be one of open|start|stop|close|wait' })
+    expect(parseRequest('{"command":"turn","turn":"done"}')).toEqual({ error: 'turn must be one of open|start|stop|close|wait|limit' })
   })
 })
 
@@ -880,6 +983,23 @@ describe('IdealizeComm.send', () => {
     await comm.state.drain('sess-lead')
     await comm.handle({ command: 'send', from: 'sess-lead', target: 'sess-lead', body: 'note to self' })
     expect(lead.followups).toHaveLength(1)
+  })
+
+  it('wakes an idle chat again for a new note once it has run a turn without reading its inbox', async () => {
+    // Found in the 1.1.7 proof: Powell ended a turn without `idealize inbox`, and the
+    // person's second Studio question then sat unread and woke nothing.
+    const { comm, lead } = await studioComm()
+    await comm.handle({ command: 'send', from: 'user', target: 'sess-lead', body: 'what are the agents doing?' })
+    expect(lead.followups).toHaveLength(1)
+    // It runs a turn and goes idle again, with the first note still unread.
+    ;(lead.session.events as unknown[]).push({ type: 'turn/end', data: { turn: 1 } })
+    await comm.handle({ command: 'send', from: 'user', target: 'sess-lead', body: 'anyone waiting on me?' })
+    expect(comm.state.unread('sess-lead')).toBe(2)
+    expect(lead.followups).toHaveLength(2)
+    expect(JSON.stringify(lead.followups[1])).toContain(STUDIO_MAIL_NOTICE)
+    // A third note before it runs that turn adds no second wake.
+    await comm.handle({ command: 'send', from: 'user', target: 'sess-lead', body: 'and the 3D work?' })
+    expect(lead.followups).toHaveLength(2)
   })
 
   it('labels a note the person sent from the Studio and tells the idle recipient to answer there', async () => {

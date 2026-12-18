@@ -35,6 +35,7 @@ import { exampleOutput } from './example-output.ts'
 import {
   classifyStatus, endpointFor, queuePayload, refusalReason, refusedFields, requiredFieldDefaults, resultFilesFrom,
 } from './queue-api.ts'
+import type { ResultFile } from './queue-api.ts'
 import { defaultMediaTypes, liveModelsFrom, mergeCatalog } from './queue-catalog.ts'
 import type { QueueCategory } from './queue-catalog.ts'
 import { modelPrice, pricesFrom, pricingUrls } from './queue-pricing.ts'
@@ -105,7 +106,7 @@ export interface QueueBackendOptions {
 }
 
 /** The body fields that carry a clip, a sound, or a frame a clip must open or close on. */
-const HOSTED_FIELDS = ['video_url', 'audio_url', FIRST_FRAME, LAST_FRAME] as const
+const HOSTED_FIELDS = ['video_url', 'audio_url', 'model_url', FIRST_FRAME, LAST_FRAME] as const
 
 /** Catalogue and pricing reads retried after a 429 before the refresh gives up. */
 const RATE_LIMIT_RETRIES = 4
@@ -160,8 +161,18 @@ function mediaTypeOf(stated: string | undefined, header: string | null, url: str
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
     mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
     mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', m4a: 'audio/mp4',
+    glb: 'model/gltf-binary',
   }
   return (extension === undefined ? undefined : byExtension[extension]) ?? 'application/octet-stream'
+}
+
+/**
+ * Whether a result file is a binary glTF: stated as one, or unstated with a
+ * `.glb` name. The only 3D format the view, the project and Blender take.
+ */
+function isGlb(file: ResultFile): boolean {
+  if (file.contentType !== undefined) return file.contentType.split(';')[0]?.trim() === 'model/gltf-binary'
+  return /\.glb(?:$|[?#])/i.test(file.url)
 }
 
 /**
@@ -382,7 +393,15 @@ export function createQueueBackend(options: QueueBackendOptions): QueueBackend {
     if (!result.ok) await refuse(result, what)
     const files = resultFilesFrom(await result.json().catch(() => null))
     const outputs: GenerationOutput[] = []
+    const seen = new Set<string>()
     for (const file of files) {
+      // A 3D result names its mesh more than once (`model_mesh` and
+      // `model_urls.glb`), beside other formats (FBX, OBJ, USDZ, STL) and a
+      // preview picture: each address is read once, only a binary glTF is
+      // read at all, and a 3D result is one model.
+      if (seen.has(file.url)) continue
+      seen.add(file.url)
+      if (info.artefact === 'model' && (outputs.length > 0 || !isGlb(file))) continue
       const download = await send(file.url, {}, signal, 'download')
       if (!download.ok) await refuse(download, 'result download')
       const mediaType = mediaTypeOf(file.contentType, download.headers.get('content-type'), file.url)

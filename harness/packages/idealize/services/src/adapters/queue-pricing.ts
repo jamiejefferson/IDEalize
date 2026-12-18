@@ -87,5 +87,7 @@ export function modelPrice(listed: ListedPrice, artefact: GenArtefact): GenModel
   if (artefact === 'video' && unit === 'second') return per(listed.unitPrice * 5, '5 s clip')
   if (artefact === 'audio' && unit === 'second') return per(listed.unitPrice * 60, 'minute of audio')
   if (artefact === 'audio' && unit === 'minute') return per(listed.unitPrice, 'minute of audio')
+  // A 3D model is priced per run, whatever fal calls the run.
+  if (artefact === 'model' && ['request', 'generation', 'model', 'call'].includes(unit)) return per(listed.unitPrice, 'model')
   return { ...listed }
 }

@@ -39,7 +39,7 @@ export interface MediaPresetDefinition {
   requiredCapabilities: readonly CapabilityRequirement[]
 }
 
-/** The three default media presets, in roster order. */
+/** The default media presets, in roster order. Sketch serves the 3D space's `sketch_model` tool. */
 export const MEDIA_PRESETS: readonly MediaPresetDefinition[] = [
   {
     id: 'images',
@@ -67,6 +67,24 @@ export const MEDIA_PRESETS: readonly MediaPresetDefinition[] = [
     taskIntent: 'generate-audio',
     artefactType: 'audio',
     requiredCapabilities: [{ operation: 'generate', artefact: 'audio', inputModalities: ['text'] }],
+  },
+  {
+    id: 'sketch',
+    name: 'Sketch',
+    description: 'Makes a plain 3D shape from words or a picture, for the 3D view.',
+    order: -37,
+    taskIntent: 'generate-model',
+    artefactType: 'model',
+    requiredCapabilities: [{ operation: 'generate', artefact: 'model', inputModalities: ['text'] }],
+  },
+  {
+    id: 'finish',
+    name: 'Finish',
+    description: 'Paints a chosen 3D shape with materials, keeping its shape.',
+    order: -36,
+    taskIntent: 'generate-model',
+    artefactType: 'model',
+    requiredCapabilities: [{ operation: 'generate', artefact: 'model', inputModalities: ['text', 'model'] }],
   },
 ]
 
@@ -110,6 +128,8 @@ const PRESET_BY_SPACE: Readonly<Record<string, string>> = {
   sound: 'sound',
   motion: 'motion',
   video: 'motion',
+  '3d': 'sketch',
+  sketch: 'sketch',
 }
 
 /**

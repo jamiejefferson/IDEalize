@@ -71,6 +71,31 @@ export type StreamEvent =
   | { kind: 'replay'; data: string }
   | { kind: 'data'; data: string }
   | { kind: 'exit'; exitCode: number }
+  | { kind: 'limit'; limit: LimitNotice }
+
+/**
+ * What a chat stopped at the usage limit shows above its terminal: which
+ * window and when it resets, each absent when no reading says. `null` clears it.
+ */
+export type LimitNotice = { window?: 'session' | 'week'; resetsAt?: number } | null
+
+/** The copy the view shows. */
+export type TerminalViewKey =
+  | 'terminal.connecting' | 'terminal.exited' | 'terminal.restart' | 'terminal.error' | 'terminal.noPrompts' | 'terminal.noPrompts.detail'
+  | 'terminal.limit.session' | 'terminal.limit.week' | 'terminal.limit.any' | 'terminal.limit.at' | 'terminal.limit.later' | 'terminal.limit.reset'
+
+/**
+ * When a limit resets, in the meter's words: the time today, else the day and time.
+ * @param resetsAt - epoch milliseconds.
+ * @param now - the time now.
+ * @returns "at 15:10", or "Monday at 09:00".
+ */
+export function resetWhen(resetsAt: number, now = Date.now()): string {
+  const at = new Date(resetsAt)
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (at.toDateString() === new Date(now).toDateString()) return `at ${time}`
+  return `${at.toLocaleDateString('en-GB', { weekday: 'long' })} at ${time}`
+}
 
 const AUTH_HEADERS = { 'x-idealize-auth': '1', 'content-type': 'application/json' }
 
@@ -168,6 +193,8 @@ interface Attachment {
   links: LinkRefresh
   /** The folder the shell opened in; relative paths in its output resolve here. */
   cwd: string | undefined
+  /** Set while the chat's agent waits at the usage limit for the reset. */
+  limit?: Exclude<LimitNotice, null> | undefined
 }
 
 const attachments = new Map<string, Attachment>()
@@ -679,6 +706,11 @@ async function connect(
       terminal.write(event.data)
       return
     }
+    if (event.kind === 'limit') {
+      attachment.limit = event.limit ?? undefined
+      notify(attachment)
+      return
+    }
     attachment.exited = event.exitCode
     notify(attachment)
   }, () => {
@@ -709,7 +741,7 @@ export interface TerminalViewProps {
   transport?: TerminalTransport
   /** Each line typed into the chat's shell, after Enter: the chat's name is read from the first real prompt. */
   onPrompt?: (line: string) => void
-  t: (key: 'terminal.connecting' | 'terminal.exited' | 'terminal.restart' | 'terminal.error' | 'terminal.noPrompts' | 'terminal.noPrompts.detail') => string
+  t: (key: TerminalViewKey) => string
 }
 
 /**
@@ -873,6 +905,7 @@ export function TerminalView({ sessionId, cwd, activity, plain = false, transpor
         : { background: paint.background, ...(paint.paper === undefined ? {} : paperVariables(paint.paper)) }}
     >
       {paint?.paper !== undefined && <TerminalPaper paper={paint.paper} />}
+      {attachment?.limit !== undefined && exited === undefined && <LimitBanner limit={attachment.limit} t={t} />}
       <div ref={hostRef} className={css.grid} style={paint === undefined ? undefined : { padding: gridPadding(paint.margin) }} />
       {error !== undefined && (
         <div className={css.notice} role="alert">
@@ -892,6 +925,33 @@ export function TerminalView({ sessionId, cwd, activity, plain = false, transpor
           <button type="button" className={css.button} onClick={restart}>{t('terminal.restart')}</button>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * The notice above a terminal whose agent stopped at the usage limit (board
+ * 03). Claude Code waits for the reset and carries on by itself, so the
+ * notice offers no choice: it says which limit and when the chat goes on.
+ * @param props - the limit and the copy.
+ * @returns the notice.
+ */
+function LimitBanner({ limit, t }: { limit: Exclude<LimitNotice, null>; t: (key: TerminalViewKey) => string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => { setNow(Date.now()) }, 30_000)
+    return () => { clearInterval(timer) }
+  }, [])
+  const title = t(limit.window === 'session' ? 'terminal.limit.session' : limit.window === 'week' ? 'terminal.limit.week' : 'terminal.limit.any')
+  const detail = limit.resetsAt === undefined
+    ? t('terminal.limit.later')
+    : limit.resetsAt <= now
+      ? t('terminal.limit.reset')
+      : t('terminal.limit.at').replace('{time}', resetWhen(limit.resetsAt, now))
+  return (
+    <div className={css.limit} role="status" data-terminal-limit={limit.window ?? 'any'}>
+      <strong className={css.limitTitle}>{title}</strong>
+      <span className={css.limitDetail}>{detail}</span>
     </div>
   )
 }

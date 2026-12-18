@@ -25,7 +25,7 @@ interface CachedCatalog {
   models: readonly GenModelInfo[]
 }
 
-const ARTEFACTS: readonly GenArtefact[] = ['image', 'video', 'audio']
+const ARTEFACTS: readonly GenArtefact[] = ['image', 'video', 'audio', 'model']
 
 /** One cached row, validated: a file on disk is a boundary, whoever wrote it. */
 function modelFrom(raw: unknown): GenModelInfo | undefined {

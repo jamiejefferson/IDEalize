@@ -35,7 +35,7 @@ import { notifyBrainsChanged } from './brains-changed.ts'
 import { providerDisplayName } from './format.ts'
 import type { BarKey } from './locales.ts'
 import { chatModel, cleanName, mediaModel } from './model-browser.ts'
-import type { BrowserModel, ChatModelDetail, MediaCandidateModel, RatingMap } from './model-browser.ts'
+import type { BrowserModel, ChatModelDetail, MediaCandidateModel, MediaPrice, RatingMap } from './model-browser.ts'
 import { ModelBrowser } from './ModelBrowser.tsx'
 import type { BrowserExample } from './ModelBrowser.tsx'
 import { RecentModelChanges } from './RouterTab.tsx'
@@ -134,6 +134,44 @@ const MEDIA_SLOTS = ['images', 'motion', 'sound'] as const
 type MediaSlot = typeof MEDIA_SLOTS[number]
 const SLOT_MAKES = { images: 'image', motion: 'video', sound: 'audio' } as const satisfies Record<MediaSlot, string>
 const isMediaSlot = (value: unknown): value is MediaSlot => (MEDIA_SLOTS as readonly unknown[]).includes(value)
+
+/** The model 3D sketches run on until the person chooses one (JJ, 14 Dec 2026). */
+const SKETCH_DEFAULT = { backend: 'fal', model: 'tripo3d/h3.1/text-to-3d' }
+/** The sketch models offered first, cheapest shape first; the rest wait behind Other models (board 08). */
+const SKETCH_SHORTLIST = ['tripo3d/p1/text-to-3d', 'tripo3d/h3.1/text-to-3d', 'tripo3d/p2/text-to-3d']
+/** The model finishes run on until the person chooses one (JJ, 14 Dec 2026). */
+const FINISH_DEFAULT = { backend: 'fal', model: 'meshy/v7/retexture' }
+/** The painting models offered first; the rest wait behind Other models (board 08). */
+const FINISH_SHORTLIST = ['meshy/v7/retexture', 'meshy/v6/retexture', 'fal-ai/trellis-2/retexture']
+
+/** The 3D view's two paid steps: a plain shape from words, and its finish. */
+const SHAPE_ROWS = {
+  sketch: {
+    fallback: SKETCH_DEFAULT, fallbackName: 'Tripo H3.1', shortlist: SKETCH_SHORTLIST,
+    // A sketch starts from words; models that need a picture or a model first are left out.
+    fits: (needs: readonly string[]) => needs.length === 0,
+    keys: {
+      main: 'models.sketch.main', note: 'models.sketch.note', each: 'models.sketch.each', choose: 'models.sketch.choose',
+      other: 'models.sketch.other', none: 'models.sketch.none', saved: 'models.sketch.saved',
+    },
+  },
+  finish: {
+    fallback: FINISH_DEFAULT, fallbackName: 'Meshy 7', shortlist: FINISH_SHORTLIST,
+    fits: (needs: readonly string[]) => needs.includes('model'),
+    keys: {
+      main: 'models.finish.main', note: 'models.finish.note', each: 'models.finish.each', choose: 'models.finish.choose',
+      other: 'models.sketch.other', none: 'models.sketch.none', saved: 'models.finish.saved',
+    },
+  },
+} as const
+
+/** One shape's price as fal lists it: `$0.10`, or the unit price with its unit. */
+function shapePrice(price: MediaPrice | undefined): string | undefined {
+  if (price === undefined) return undefined
+  const amount = price.perOutput?.amount ?? price.unitPrice
+  const figure = price.currency === 'USD' ? `$${amount.toFixed(2)}` : `${amount.toFixed(2)} ${price.currency}`
+  return price.perOutput === undefined && !['request', 'requests', 'generation', 'generations', 'model', 'models', 'call', 'calls'].includes(price.unit) ? `${figure} per ${price.unit}` : figure
+}
 
 /** A media model as the browser names its rows; empty while the app picks. */
 const refValue = (choice: { backend: string; model: string } | null): string => choice === null ? '' : `${choice.backend} ${choice.model}`
@@ -307,6 +345,7 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
   const [checks, setChecks] = useState<Record<string, ServiceCheck | 'checking'>>({})
   /** The Coding row's list of apps. */
   const [codingOpen, setCodingOpen] = useState(false)
+  const [shapeOpen, setShapeOpen] = useState<{ sketch: false | 'short' | 'all'; finish: false | 'short' | 'all' }>({ sketch: false, finish: false })
   /** The list under "Another subscription". */
   const [subscriptionsOpen, setSubscriptionsOpen] = useState(false)
   /** The service list under "A key from a model company". */
@@ -854,7 +893,7 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
    * one action that changes it. A row that can run says nothing about its
    * state; one that cannot says what it needs (JJ, 14 Dec 2026).
    */
-  const viewRow = (view: 'coding' | 'chat' | '3d' | 'studioChat' | MediaSlot, row: {
+  const viewRow = (view: 'coding' | 'chat' | '3d' | '3dChat' | 'studioChat' | 'sketch' | 'finish' | MediaSlot, row: {
     main: string
     note?: string | undefined
     status?: { text: string; state: string; ok: boolean } | undefined
@@ -897,7 +936,7 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
     const about = view === 'chat' || own === null || own === undefined
       ? undefined
       : own.automatic ? t(`models.${view}.automatic`) : view === 'studio' ? t('models.studio.briefs') : undefined
-    return viewRow(view === 'studio' ? 'studioChat' : view, {
+    return viewRow(view === 'studio' ? 'studioChat' : view === '3d' ? '3dChat' : view, {
       main: chatMain(),
       note: [about, chatNote()].filter(line => line !== undefined).join(' ') || undefined,
       status: state === null
@@ -931,6 +970,79 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
         <button type="button" className={css.rowLink} data-view-action={slot} onClick={() => { void refreshMedia(); setBrowsing(slot) }}>
           {t('models.change')}
         </button>
+      ),
+    })
+  }
+
+  /**
+   * The 3D view's sketch or finish model (board 08): the default, its price,
+   * and a short list to change it, with every other model one step further.
+   */
+  const shapeRow = (kind: keyof typeof SHAPE_ROWS): ReactNode => {
+    const { fallback, fallbackName, shortlist, fits, keys } = SHAPE_ROWS[kind]
+    const open = shapeOpen[kind]
+    const setOpen = (next: (now: false | 'short' | 'all') => false | 'short' | 'all'): void => {
+      setShapeOpen(now => ({ ...now, [kind]: next(now[kind]) }))
+    }
+    const preset = (media ?? []).find(row => row.id === kind)
+    const candidates = (preset?.candidates ?? []).filter(candidate => fits(candidate.model.requiredInputs ?? []))
+    const choice = preset?.model ?? fallback
+    const chosen = candidates.find(candidate => candidate.backend === choice.backend && candidate.model.id === choice.model)
+    const name = chosen === undefined ? fallbackName : cleanName(chosen.model.name)
+    const price = shapePrice(chosen?.model.price)
+    const listed: readonly string[] = shortlist
+    const shown = open === 'all' ? candidates : candidates.filter(candidate => listed.includes(candidate.model.id))
+      .sort((left, right) => listed.indexOf(left.model.id) - listed.indexOf(right.model.id))
+    const save = async (backend: string, model: string): Promise<void> => {
+      const ok = await post('/idealize/brains/media', { id: kind, model: { backend, model } })
+      setStatus(ok ? t(keys.saved, { model: cleanName(candidates.find(one => one.model.id === model)?.model.name ?? model) }) : t('models.chat.failed'))
+      if (!ok) return
+      notifyBrainsChanged()
+      await refreshMedia()
+    }
+    return viewRow(kind, {
+      main: price === undefined ? name : t(keys.main, { model: name, price }),
+      note: t(keys.note),
+      status: services === null || media === null
+        ? undefined
+        : runs(choice.backend) ? { text: '', state: 'ready', ok: true } : { text: t('models.status.needsKey'), state: 'needs-key', ok: false },
+      action: (
+        <button
+          type="button" className={css.rowLink} aria-expanded={open !== false} data-view-action={kind}
+          onClick={() => { void refreshMedia(); setOpen(now => now === false ? 'short' : false) }}
+        >
+          {t('models.change')}
+        </button>
+      ),
+      reveal: open !== false && (
+        <div className={css.viewReveal} role="radiogroup" aria-label={t(keys.choose)} data-sketch-models={kind}>
+          {shown.length === 0 && <span className={css.viewNote}>{t(keys.none)}</span>}
+          {shown.map((candidate) => {
+            const each = shapePrice(candidate.model.price)
+            return (
+              <label key={`${candidate.backend} ${candidate.model.id}`} className={css.choice} data-sketch-model={candidate.model.id}>
+                <input
+                  type="radio" name={`idealize-${kind}-model`} value={candidate.model.id}
+                  checked={candidate.backend === choice.backend && candidate.model.id === choice.model}
+                  onChange={() => { void save(candidate.backend, candidate.model.id) }}
+                />
+                <span>
+                  {cleanName(candidate.model.name)}
+                  <small className={css.viewNote}>
+                    {each === undefined
+                      ? t('models.media.through', { service: serviceLabel(candidate.backend) })
+                      : t(keys.each, { service: serviceLabel(candidate.backend), price: each })}
+                  </small>
+                </span>
+              </label>
+            )
+          })}
+          {open === 'short' && candidates.length > shown.length && (
+            <button type="button" className={css.rowLink} data-sketch-other="" onClick={() => { setOpen(() => 'all') }}>
+              {t(keys.other)}
+            </button>
+          )}
+        </div>
       ),
     })
   }
@@ -995,7 +1107,14 @@ export function BrainsPanel({ host, request, onRequestHandled, t }: {
               ),
             })}
           {modelRow('chat')}
-          {modelRow('3d')}
+          <div className={css.studioBlock} role="group" aria-label={t('models.view.3d')} data-view="3d">
+            <strong className={css.viewName}>{t('models.view.3d')}</strong>
+            <div className={css.studioLines}>
+              {modelRow('3d')}
+              {shapeRow('sketch')}
+              {shapeRow('finish')}
+            </div>
+          </div>
           <div className={css.studioBlock} role="group" aria-label={t('models.view.studio')} data-view="studio" data-view-status={services === null ? undefined : studioOn.length > 0 ? 'ready' : 'needs-key'}>
             <strong className={css.viewName}>{t('models.view.studio')}</strong>
             <div className={css.studioLines}>

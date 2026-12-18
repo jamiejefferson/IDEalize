@@ -70,6 +70,9 @@
   max-height: min(420px, calc(100vh - 120px));
   padding: 14px;
   overflow: auto;
+  /* A floating menu is an elevated surface: the thumb pair takes the l2 tokens (ui-theme styles/scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
   background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));

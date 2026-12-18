@@ -170,6 +170,54 @@ interface Participant {
   name: string
   title: string
   project: string | undefined
+  /** Whether the chat is open in IDEalize; absent counts as open. */
+  live?: boolean
+  /** The chat's comm role; `studio-agent` is the Studio coordinator itself. */
+  role?: string
+}
+
+/** A participant name reduced to letters and digits, so "R2-D2", "r2 d2" and a transcript's "R2D2" match. */
+function nameKey(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
+/**
+ * Resolve a line that opens with an open chat's agent name and no `@`, the
+ * way the person answers one: "R2-D2, go ahead and put it live". Only agent
+ * names count (never titles or ids, which read like ordinary words), only
+ * for chats open in IDEalize, and never the Studio coordinator. Spelling and
+ * punctuation inside the name are ignored, so a spoken "R2 D2" matches. The
+ * longest name wins; a tie, or a name with nothing after it, resolves to
+ * nothing.
+ * @param text - the person's line.
+ * @param participants - the roster.
+ * @returns the addressed participant and the rest of the line, or null.
+ */
+export function resolveBareName(text: string, participants: readonly Participant[]): { target: Participant; body: string } | null {
+  const words = [...text.trim().matchAll(/\S+/g)]
+  let best: { target: Participant; words: number; ties: number } | null = null
+  for (const participant of participants) {
+    if (participant.live === false || participant.role === 'studio-agent') continue
+    const key = nameKey(participant.name)
+    if (key === '') continue
+    let joined = ''
+    for (let count = 1; count <= Math.min(words.length, 4); count += 1) {
+      joined += nameKey(words[count - 1]?.[0] ?? '')
+      if (joined.length > key.length || !key.startsWith(joined)) break
+      if (joined !== key) continue
+      if (best === null || count > best.words) best = { target: participant, words: count, ties: 1 }
+      else if (count === best.words && participant.id !== best.target.id) best.ties += 1
+      break
+    }
+  }
+  if (best === null || best.ties > 1) return null
+  const last = words[best.words - 1]
+  const after = last === undefined ? '' : text.trim().slice(last.index + last[0].length)
+  // The name itself may end in punctuation ("Kuruk,"), which the key ignored.
+  const body = after.replace(/^[\s,:;.!?—–-]+/, '').trim()
+  // A possessive ("R2-D2's build") never matches: its key carries the s.
+  if (body === '') return null
+  return { target: best.target, body }
 }
 
 /**
@@ -394,6 +442,8 @@ export class IdealizeStudio extends Service {
     const response = await comm.handle({ command: 'list' })
     return (response.sessions ?? []).map(row => ({
       id: row.id, name: row.name ?? '', title: row.title, project: row.projectPath,
+      ...row.live === undefined ? {} : { live: row.live },
+      ...row.role === undefined ? {} : { role: row.role },
     }))
   }
 
@@ -454,6 +504,8 @@ export class IdealizeStudio extends Service {
    */
   async postFromChat(text: string, messageId: string): Promise<StudioChatPost> {
     const participants = await this.participants()
+    const named = text.startsWith('@') ? null : resolveBareName(text, participants)
+    if (named !== null) return this.deliverTo(named, messageId)
     if (text.startsWith('@')) {
       const rest = text.slice(1)
       const resolved = resolveAddress(rest, participants)
@@ -463,13 +515,7 @@ export class IdealizeStudio extends Service {
       if (resolved === null && !await this.tagsPerson(rest)) {
         return { kind: 'unresolved', token: rest.split(/\s+/)[0] ?? '', names: participants.map(row => row.name).filter(name => name !== '') }
       }
-      if (resolved !== null) {
-        const project = resolved.target.project ?? resolve('.')
-        const { delivery } = await this.deliver({
-          project, author: 'user', kind: 'message', body: resolved.body, messageId, target: resolved.target.id,
-        })
-        return { kind: 'delivered', target: resolved.target.id, project, delivery }
-      }
+      if (resolved !== null) return this.deliverTo(resolved, messageId)
     }
     const coordinator = await this.studioCoordinator()
     if (coordinator === undefined) {
@@ -479,6 +525,36 @@ export class IdealizeStudio extends Service {
       project: STUDIO_PROJECT, author: 'user', kind: 'message', body: text, messageId, target: coordinator,
     })
     return { kind: 'delivered', target: coordinator, project: STUDIO_PROJECT, delivery }
+  }
+
+  /**
+   * Deliver a line the person addressed to one agent, by `@name` or by
+   * opening with its name, straight to that agent as the person's own words,
+   * on its project's timeline. The owl uses it too, so "R2-D2, put it live"
+   * said to Powell reaches R2-D2 from the person and keeps their say-so
+   * (JJ, 16 Dec 2026), where a note relayed by Powell would not.
+   * @param text - the person's line.
+   * @param messageId - the logical message id.
+   * @returns where it went, or null when the line names no open agent.
+   */
+  async postToNamedAgent(text: string, messageId: string): Promise<(StudioChatPost & { kind: 'delivered'; name: string }) | null> {
+    const participants = await this.participants()
+    const trimmed = text.trim()
+    const resolved = trimmed.startsWith('@')
+      ? resolveAddress(trimmed.slice(1), participants.filter(row => row.live !== false && row.role !== 'studio-agent'))
+      : resolveBareName(trimmed, participants)
+    if (resolved === null || resolved.body === '') return null
+    const post = await this.deliverTo(resolved, messageId)
+    return { ...post, name: resolved.target.name !== '' ? resolved.target.name : resolved.target.title }
+  }
+
+  /** Deliver an addressed line from the person to its participant. */
+  private async deliverTo(resolved: { target: Participant; body: string }, messageId: string): Promise<StudioChatPost & { kind: 'delivered' }> {
+    const project = resolved.target.project ?? resolve('.')
+    const { delivery } = await this.deliver({
+      project, author: 'user', kind: 'message', body: resolved.body, messageId, target: resolved.target.id,
+    })
+    return { kind: 'delivered', target: resolved.target.id, project, delivery }
   }
 
   /**

@@ -10,6 +10,7 @@
   },
   "files": [
     "src/api.ts",
+    "src/director.ts",
     "src/format.ts",
     "src/inbound.ts",
     "src/index.ts",

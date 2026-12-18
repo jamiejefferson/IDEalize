@@ -57,6 +57,66 @@ describe.skipIf(!built)('the idealize CLI', () => {
     expect((await cli(['turn', 'done'])).stderr).toContain('turn needs one of open|start|stop|close|wait')
   })
 
+  it('posts several lines read from stdin with `post -`, keeping the line breaks', async () => {
+    const heard: unknown[] = []
+    const host = createServer((req, res) => {
+      let text = ''
+      req.on('data', (chunk: Buffer) => { text += chunk.toString() })
+      req.on('end', () => {
+        heard.push(JSON.parse(text))
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true,"info":"posted"}')
+      })
+    })
+    await new Promise<void>((done) => { host.listen(0, '127.0.0.1', done) })
+    try {
+      const origin = `http://127.0.0.1:${String((host.address() as AddressInfo).port)}`
+      const lines = 'R2-D2 (IDEalize): stage 3 is built. Commit it?\nKuruk has nothing new.'
+      const child = execFile(process.execPath, [CLI, 'post', '-'], {
+        env: { ...process.env, DSH_IDEALIZE_HOST: origin, DSH_SESSION_ID: 'session-1', DSH_IDEALIZE_KEY: 'k-1' },
+        timeout: 20_000,
+      })
+      child.stdin?.end(`${lines}\n`)
+      await new Promise<void>((done) => { child.on('exit', () => { done() }) })
+      expect(heard).toEqual([{ command: 'post', body: lines, from: 'session-1' }])
+    } finally {
+      await new Promise((done) => { host.close(done) })
+    }
+  })
+
+  it('sends the Director a change with its words and scope, and a forget with its rule', async () => {
+    const heard: unknown[] = []
+    const host = createServer((req, res) => {
+      let text = ''
+      req.on('data', (chunk: Buffer) => { text += chunk.toString() })
+      req.on('end', () => {
+        heard.push(JSON.parse(text))
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true,"info":"Sent R2-D2."}')
+      })
+    })
+    await new Promise<void>((done) => { host.listen(0, '127.0.0.1', done) })
+    try {
+      const origin = `http://127.0.0.1:${String((host.address() as AddressInfo).port)}`
+      const run = (args: string[]) => new Promise<string>((done) => {
+        execFile(process.execPath, [CLI, ...args], {
+          env: { ...process.env, DSH_IDEALIZE_HOST: origin, DSH_SESSION_ID: 'session-1', DSH_IDEALIZE_KEY: 'k-1' },
+          timeout: 20_000,
+        }, (_error, stdout) => { done(stdout) })
+      })
+      expect(await run(['director', 'change', '1a2b3c4d', 'Commit it, then run the 3D checks', '--scope', 'project'])).toBe('Sent R2-D2.\n')
+      await run(['director', 'change', 'Not yet'])
+      await run(['director', 'forget', '9f8e7d6c'])
+      await run(['director'])
+      expect(heard).toEqual([
+        { command: 'director', body: 'change', target: '1a2b3c4d', title: 'Commit it, then run the 3D checks', name: 'project', from: 'session-1' },
+        { command: 'director', body: 'change', title: 'Not yet', from: 'session-1' },
+        { command: 'director', body: 'forget', target: '9f8e7d6c', from: 'session-1' },
+        { command: 'director', body: 'status', from: 'session-1' },
+      ])
+    } finally {
+      await new Promise((done) => { host.close(done) })
+    }
+  })
+
   it('reports a turn as the chat whose shell it runs in, and prints nothing', async () => {
     // What a Claude Code Stop hook runs: the host must hear which chat, proved by its key.
     const heard: { url: string | undefined; session: unknown; key: unknown; body: unknown }[] = []

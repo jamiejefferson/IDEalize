@@ -32,6 +32,7 @@ import type { AgentViewRow, EventRow, ProjectView, StudioTranslate, TaskRow } fr
 import type { StudioViewState } from './store.ts'
 import { StudioOwl } from './StudioOwl.tsx'
 import css from './StudioView.module.css'
+import { DirectorButton, DirectorCard, DirectorSettings, refreshDirector } from './Director.tsx'
 
 /** How often the mounted view re-reads the overview. */
 const POLL_MS = 3000
@@ -108,8 +109,9 @@ export function StudioView({ useStudio, sync, openThread, takeFocus, markRead, u
   const atFoot = useRef(true)
   const opened = useRef(false)
 
+  const [directorOpen, setDirectorOpen] = useState(false)
   useEffect(() => {
-    const tick = (): void => { void sync() }
+    const tick = (): void => { void sync(); void refreshDirector() }
     tick()
     const timer = setInterval(tick, POLL_MS)
     return () => { clearInterval(timer) }
@@ -177,7 +179,11 @@ export function StudioView({ useStudio, sync, openThread, takeFocus, markRead, u
   return (
     <div className={css.root} data-studio-pane="" data-conversation-composer-overlay="">
       <header className={css.header}>
-        <h2 className={css.title}>{t('studio.title')}</h2>
+        <span className={css.headerRow}>
+          <h2 className={css.title}>{t('studio.title')}</h2>
+          <DirectorButton open={() => { setDirectorOpen(true) }} t={t} />
+        </span>
+        {directorOpen && <DirectorSettings close={() => { setDirectorOpen(false) }} t={t} />}
       </header>
       <div className={css.body} ref={body} onScroll={onScroll} data-studio-body="">
         {view.loading && !view.loaded && <p className={css.hint}>{t('studio.loading')}</p>}
@@ -396,7 +402,8 @@ function TimelineRow({ event, named, openThread, unread, focused, rowRef, open, 
         </span>
       </span>
       {event.body !== undefined && event.body !== '' && <span className={css.eventBody}>{event.body}</span>}
-      {request && (
+      {event.subtype === 'director-proposal' && <DirectorCard eventId={event.id} t={t} />}
+      {request && event.subtype !== 'director-proposal' && (
         <span className={css.eventResolution} data-studio-resolution={open ? 'open' : 'answered'}>
           {t(open ? 'studio.request.open' : 'studio.request.answered')}
         </span>

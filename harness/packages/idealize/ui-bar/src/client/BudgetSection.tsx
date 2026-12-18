@@ -96,6 +96,8 @@ interface GenerationRow {
   count: number
   /** What fal billed this month, in fal's own currency. */
   billed?: { quantity: number; unit: string; cost: number; currency: string }
+  /** The published price of what was made, where it was recorded (3D sketches). */
+  published?: { cost: number; currency: string }
 }
 
 /** The usage payload's generation half. */
@@ -125,9 +127,9 @@ const CATEGORIES = ['subscriptions', 'metered', 'free', 'total'] as const
  * type before the slash, which the copy has a word for. A row fal reported
  * that this app did not make carries no media type and reads as items.
  */
-function mediaKind(mediaType: string | undefined): 'image' | 'video' | 'audio' | 'other' {
+function mediaKind(mediaType: string | undefined): 'image' | 'video' | 'audio' | 'model' | 'other' {
   const top = (mediaType ?? '').split('/')[0]
-  if (top === 'image' || top === 'video' || top === 'audio') return top
+  if (top === 'image' || top === 'video' || top === 'audio' || top === 'model') return top
   return 'other'
 }
 
@@ -505,6 +507,11 @@ export function BudgetSection({ providerName, t }: {
                             <small>{t('brains.generations.units', { quantity: row.billed.quantity, unit: row.billed.unit })}</small>
                           </>
                         )}
+                      {row.published !== undefined && (
+                        <small data-generation-published={row.model}>
+                          {t('brains.generations.published', { cost: money(row.published.cost, row.published.currency) })}
+                        </small>
+                      )}
                     </span>
                   </div>
                 ))}

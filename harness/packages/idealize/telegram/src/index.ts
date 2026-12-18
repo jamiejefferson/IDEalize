@@ -19,6 +19,7 @@
  * @module @idealize/telegram
  */
 
+import { DirectorRelay } from './director.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { settingsNamespace, type SettingsScope } from '@deepseek-ai/dsh-settings'
@@ -167,7 +168,17 @@ export function apply(ctx: Context, config: Config): void {
     reopenDelayMs: config.muxReopenDelayMs,
     onError: report('the approvals relay failed'),
   })
+  const director = new DirectorRelay({
+    messenger,
+    enabled: () => pairedChat() !== '',
+    answer: async (action, id) => {
+      const comm = services.comm()
+      if (comm?.handle === undefined) return { ok: false, error: 'the Director is not running' }
+      return await comm.handle({ command: 'director', body: action, target: id })
+    },
+  })
   const inbound = new Inbound({
+    director,
     messenger,
     typing,
     services,
@@ -237,6 +248,10 @@ export function apply(ctx: Context, config: Config): void {
       relay.restart()
       return () => { void relay.stop() }
     }, 'idealize-telegram: approvals relay')
+  })
+
+  ctx.on('idealize/director-proposal', (proposal) => {
+    director.onProposal(proposal).catch(report('a Director proposal could not be sent'))
   })
 
   ctx.on('idealize/studio-event', (event) => {

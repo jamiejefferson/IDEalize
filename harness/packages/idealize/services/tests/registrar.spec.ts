@@ -69,7 +69,7 @@ describe('the media-service registrar', () => {
     // space launcher read exactly this before any key exists.
     const fal = ctx.generation.credentials().find(row => row.backend === 'fal')
     expect(fal).toMatchObject({ displayName: 'fal.ai', env: 'FAL_KEY', connected: false })
-    expect([...(fal?.artefacts ?? [])].sort()).toEqual(['audio', 'image', 'video'])
+    expect([...(fal?.artefacts ?? [])].sort()).toEqual(['audio', 'image', 'model', 'video'])
   })
 
   it('seeds each backend from the catalogue its last run cached', async () => {

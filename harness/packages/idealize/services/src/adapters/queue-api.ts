@@ -17,6 +17,15 @@ export function imageAttachment(request: GenerationRequest): GenAttachment | und
 }
 
 /**
+ * The first 3D model attachment of a request, when it carries one.
+ * @param request - the task request.
+ * @returns the attachment, or undefined.
+ */
+export function modelAttachment(request: GenerationRequest): GenAttachment | undefined {
+  return (request.attachments ?? []).find(attachment => attachment.mediaType.startsWith('model/'))
+}
+
+/**
  * The first clip attachment of a request, when it carries one.
  * @param request - the task request.
  * @returns the attachment, or undefined.
@@ -52,6 +61,8 @@ const IMAGE_TO_VIDEO = 'image-to-video'
 export function endpointFor(modelId: string, request: GenerationRequest): string {
   if (imageAttachment(request) === undefined) return modelId
   const segments = modelId.split('/')
+  // 3D families publish the same pair: `…/text-to-3d` and `…/image-to-3d`.
+  if (segments.at(-1) === 'text-to-3d') return [...segments.slice(0, -1), 'image-to-3d'].join('/')
   if (segments.at(-1) !== TEXT_TO_VIDEO) return modelId
   return [...segments.slice(0, -1), IMAGE_TO_VIDEO].join('/')
 }
@@ -88,6 +99,9 @@ export function queuePayload(request: GenerationRequest): Record<string, unknown
   if (audio !== undefined) body['audio_url'] = `data:${audio.mediaType};base64,${audio.data}`
   const video = videoAttachment(request)
   if (video !== undefined) body['video_url'] = `data:${video.mediaType};base64,${video.data}`
+  // A 3D model to work on (a sketch to paint), from the project's own copy.
+  const model = modelAttachment(request)
+  if (model !== undefined) body['model_url'] = `data:${model.mediaType};base64,${model.data}`
   return body
 }
 

@@ -3,7 +3,7 @@
 // acknowledgement never claims an outcome before the work has happened.
 import { describe, expect, it } from 'vitest'
 import {
-  ACK_LIBRARY, clipFor, isActionable, parseReply, pickAck, PRE_ACTION_ACKS, SentenceStream, tidy, wantsDetail,
+  ACK_LIBRARY, asksAgentStatus, clipFor, isActionable, parseReply, pickAck, PRE_ACTION_ACKS, SentenceStream, tidy, wantsDetail,
 } from '../src/speech-text.ts'
 
 describe('SentenceStream', () => {
@@ -74,5 +74,11 @@ describe('acknowledgements', () => {
   it('relaxes the budget when asked to explain', () => {
     expect(wantsDetail('Explain the voice plan')).toBe(true)
     expect(wantsDetail('Open the plan')).toBe(false)
+    // A status question about the agents names each one with news, so it gets the longer budget.
+    expect(asksAgentStatus("Heya what's happening with the agents")).toBe(true)
+    expect(asksAgentStatus('what are the chats doing?')).toBe(true)
+    expect(asksAgentStatus('is everyone finished?')).toBe(true)
+    expect(asksAgentStatus('open the agents folder')).toBe(false)
+    expect(asksAgentStatus('what is happening in Paper')).toBe(false)
   })
 })

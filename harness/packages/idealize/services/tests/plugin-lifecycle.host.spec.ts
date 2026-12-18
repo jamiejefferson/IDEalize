@@ -196,7 +196,7 @@ describe('the services route on a real composition', () => {
     const media = services.find(row => row.kind === 'media')
     expect(media).toMatchObject({ id: 'fal', name: 'fal.ai', connected: false })
     // fal's shipped endpoints cover all three artefacts before any key is stored.
-    expect(media?.makes).toEqual(['image', 'video', 'audio'])
+    expect(media?.makes).toEqual(['image', 'video', 'audio', 'model'])
     expect(media?.keyUrl).toBe('https://fal.ai/dashboard/keys')
     // The pi-ai adapter's catalogue routes are the chat half of the same list.
     expect(services.some(row => row.kind === 'chat')).toBe(true)

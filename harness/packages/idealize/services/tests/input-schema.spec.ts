@@ -302,6 +302,20 @@ describe('coerceBody', () => {
     expect(coerceBody({ duration: 8 }, speech)).toEqual({ duration: 8 })
   })
 
+  it('sends the words and a style picture to a 3D painting endpoint under its own names', () => {
+    // Meshy 7 retexture, as fal's schema names its inputs on 16 Dec 2026.
+    const meshy = { properties: [
+      { name: 'model_url', type: 'string' as const, required: true },
+      { name: 'text_style_prompt', type: 'other' as const, required: false },
+      { name: 'image_style_url', type: 'other' as const, required: false },
+      { name: 'texture_resolution', type: 'string' as const, required: false },
+    ] }
+    expect(coerceBody({ prompt: 'cream boucle', model_url: 'm' }, meshy)).toEqual({ text_style_prompt: 'cream boucle', model_url: 'm' })
+    expect(coerceBody({ prompt: 'p', image_url: 'pic', model_url: 'm' }, meshy)).toEqual({ text_style_prompt: 'p', image_style_url: 'pic', model_url: 'm' })
+    // Words the caller already placed are left as they are.
+    expect(coerceBody({ prompt: 'p', text_style_prompt: 'q' }, meshy)).toEqual({ prompt: 'p', text_style_prompt: 'q' })
+  })
+
   it('rounds a string for an integer field and leaves booleans and other types as sent', () => {
     const schema = { properties: [
       { name: 'steps', type: 'integer' as const, required: false },

@@ -13,8 +13,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { apply, EVENT_PATH, OVERVIEW_PATH, resolveAddress } from '../src/index.ts'
-import type { StudioOverviewProject } from '../src/index.ts'
+import { apply, EVENT_PATH, OVERVIEW_PATH, resolveAddress, resolveBareName } from '../src/index.ts'
+import type { IdealizeStudio, StudioOverviewProject } from '../src/index.ts'
 
 type RouteHandler = (req: Req, res: Res) => Promise<void> | void
 
@@ -112,6 +112,26 @@ describe('resolveAddress', () => {
   })
 })
 
+describe('resolveBareName', () => {
+  const roster = [
+    { id: 'r2', name: 'R2-D2', title: 'Creative 3D space prompts', project: '/w/idealize', live: true, role: 'chat' },
+    { id: 'max', name: 'Max Rebo', title: 'Documents', project: '/w/docs', live: true, role: 'chat' },
+    { id: 'kuruk', name: 'Kuruk', title: 'Catalog', project: '/w/catalog', live: false, role: 'chat' },
+    { id: 'powell', name: 'Powell', title: 'Studio Coordinator', project: undefined, live: true, role: 'studio-agent' },
+  ]
+  it('routes a line that opens with an open agent\'s name, however the name is spelt or punctuated', () => {
+    for (const line of ['R2-D2, put it live', 'r2 d2 put it live', 'R2D2: put it live', 'R2-D2 — put it live']) {
+      expect(resolveBareName(line, roster)).toEqual({ target: roster[0], body: 'put it live' })
+    }
+    expect(resolveBareName('Max Rebo go on', roster)).toEqual({ target: roster[1], body: 'go on' })
+  })
+  it('leaves ordinary sentences, possessives, bare names, closed chats and the coordinator alone', () => {
+    for (const line of ["R2-D2's build looks done", 'R2-D2', 'R2-D2?', 'Max out the budget', 'Kuruk go on', 'Powell hello', 'what are the agents doing', 'Creative 3D space prompts go']) {
+      expect(resolveBareName(line, roster)).toBeNull()
+    }
+  })
+})
+
 describe('the Studio chat', () => {
   it('delivers a leading @name to that participant on its own project and rejects the step', async () => {
     const comm = new FakeComm([{ id: 's1', name: 'Mas Amedda', title: 'Owl', projectPath: '/w/a' }])
@@ -124,6 +144,35 @@ describe('the Studio chat', () => {
     expect(overview.projects[0]?.recent.map(event => [event.kind, event.target, event.body])).toEqual([
       ['message', 's1', 'how is the owl going?'],
       ['system', 's1', undefined],
+    ])
+  })
+
+  it('delivers a line that opens with an open agent\'s name straight to it, as the person', async () => {
+    const comm = new FakeComm([
+      { id: 'sc', name: 'Wisp Tallow', title: 'Studio Coordinator', role: 'studio-agent', live: true },
+      { id: 'r2', name: 'R2-D2', title: '3D', projectPath: '/w/a', live: true },
+    ])
+    const { preStep } = await mount(comm)
+    expect(await preStep(STUDIO_LOG, 'R2-D2, go ahead and put it live')).toEqual({ kind: 'reject' })
+    expect(comm.sends).toEqual([{ command: 'send', from: 'user', target: 'r2', body: 'go ahead and put it live' }])
+  })
+
+  it('lets the owl hand a named line to that agent, and hands back anything else', async () => {
+    const comm = new FakeComm([
+      { id: 'sc', name: 'Wisp Tallow', title: 'Studio Coordinator', role: 'studio-agent', live: true },
+      { id: 'r2', name: 'R2-D2', title: '3D', projectPath: '/w/a', live: true },
+      { id: 'k', name: 'Kuruk', title: 'Catalog', projectPath: '/w/c', live: false },
+    ])
+    const { ctx } = await mount(comm)
+    const studio = ctx.get('idealizeStudio') as IdealizeStudio
+    expect(await studio.postToNamedAgent('R2-D2 go ahead', 'm1')).toMatchObject({ kind: 'delivered', target: 'r2', project: '/w/a', name: 'R2-D2' })
+    expect(await studio.postToNamedAgent('@R2-D2 and the docs', 'm2')).toMatchObject({ target: 'r2', name: 'R2-D2' })
+    for (const line of ['what are the agents doing?', '@Kuruk go on', 'Kuruk go on', '@Wisp Tallow hi', 'R2-D2']) {
+      expect(await studio.postToNamedAgent(line, `m-${line}`)).toBeNull()
+    }
+    expect(comm.sends).toEqual([
+      { command: 'send', from: 'user', target: 'r2', body: 'go ahead' },
+      { command: 'send', from: 'user', target: 'r2', body: 'and the docs' },
     ])
   })
 

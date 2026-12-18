@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -28,6 +28,8 @@ import {
   takesTurnHooks,
   type TerminalTurn,
   TURN_HOOKS,
+  FAILED_TURNS,
+  withCodexHooks,
   TURN_HOOKS_FILE,
   withKnowledge,
   writeKnowledgeFile,
@@ -36,16 +38,25 @@ import {
 
 // Claude Code's conversations live under a scratch folder, so a launch never
 // reads the real ~/.claude to decide whether a chat's conversation exists.
+// Codex's config sits in a scratch folder too: a Codex launch adds its hook
+// trust to config.toml, and a test must never write the person's.
 const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR
+const codexHomeDir = process.env.CODEX_HOME
 let claudeHome = ''
+let codexHome = ''
 beforeAll(async () => {
   claudeHome = await realpath(await mkdtemp(join(tmpdir(), 'idealize-terminal-claude-')))
+  codexHome = await realpath(await mkdtemp(join(tmpdir(), 'idealize-terminal-codex-')))
   process.env.CLAUDE_CONFIG_DIR = claudeHome
+  process.env.CODEX_HOME = codexHome
 })
 afterAll(async () => {
   if (claudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR
   else process.env.CLAUDE_CONFIG_DIR = claudeConfigDir
+  if (codexHomeDir === undefined) delete process.env.CODEX_HOME
+  else process.env.CODEX_HOME = codexHomeDir
   await rm(claudeHome, { recursive: true, force: true })
+  await rm(codexHome, { recursive: true, force: true })
 })
 
 /** What a fresh launch of `program` in chat `chat` names on its command line. */
@@ -509,7 +520,8 @@ describe('standing rules for a terminal agent', () => {
   it('types a Pi launch with the same option and a Codex launch with its config override after the executable', async () => {
     for (const [launchCommand, typed] of [
       ['pi', (file: string) => `pi ${started('s1', 'pi')} --append-system-prompt "$(cat '${file}')"`],
-      ['codex --yolo', (file: string) => `codex -c developer_instructions="$(cat '${file}')" --yolo`],
+      // The turn hooks go in first (codex-turns.ts), then the rules after the executable.
+      ['codex --yolo', (file: string) => `${withCodexHooks('codex').replace(/^codex/, 'codex -c developer_instructions="$(cat \'' + file + '\')"')} --yolo`],
     ] as const) {
       const { call, terminals } = await mountWithRules({ launchCommand }, () => Promise.resolve('rules'))
       await call('/idealize/terminal/open', { method: 'POST', body: { key: 's1' } })
@@ -668,7 +680,7 @@ describe("a chat's own conversation", () => {
       desktop: true,
       config: { launchByActivity: { coding: 'claude --continue', design: 'codex', writing: 'kimi' } },
     })
-    expect(await launch(call, terminals, 's1', 'design')).toBe('\u0015codex\r')
+    expect(await launch(call, terminals, 's1', 'design')).toBe(`\u0015${withCodexHooks('codex')}\r`)
     expect(await launch(call, terminals, 's2', 'writing')).toBe('\u0015kimi\r')
     expect(await launch(call, terminals, 's3', 'coding')).toBe(claude('claude --continue'))
   })
@@ -975,14 +987,65 @@ describe('a terminal agent reporting its own turns', () => {
     shell.emit({ kind: 'data', data: '$ ' })
     await vi.waitFor(() => { expect(shell.written).toHaveLength(1) }, { timeout: 2_000 })
     expect(shell.written[0]).toBe(`\u0015claude --dangerously-skip-permissions ${started('s1', 'claude')} --settings '${hooksFile(home)}'\r`)
-    expect(JSON.parse(await readFile(hooksFile(home), 'utf8'))).toEqual(TURN_HOOKS)
+    // The same file carries the usage meter's status line (usage-feed.spec.ts runs the script).
+    const script = join(home, 'idealize', 'terminal-turns', 'claude-usage.sh')
+    expect(JSON.parse(await readFile(hooksFile(home), 'utf8'))).toEqual({ ...TURN_HOOKS, statusLine: { type: 'command', command: `'${script}'`, padding: 0 } })
     expect(TURN_HOOKS.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'idealize turn stop >/dev/null 2>&1 || true', timeout: 10 }] }])
     // A wait is reported as the prompt opens, and again by the notification that covers the prompts those events miss.
     const wait = { type: 'command', command: 'idealize turn wait >/dev/null 2>&1 || true', timeout: 10 }
     expect(TURN_HOOKS.hooks.PermissionRequest).toEqual([{ hooks: [wait] }])
     expect(TURN_HOOKS.hooks.Elicitation).toEqual([{ hooks: [wait] }])
-    expect(TURN_HOOKS.hooks.Notification).toEqual([{ matcher: 'permission_prompt|elicitation_dialog', hooks: [wait] }])
+    const start = { type: 'command', command: 'idealize turn start >/dev/null 2>&1 || true', timeout: 10 }
+    expect(TURN_HOOKS.hooks.Notification).toEqual([
+      { matcher: 'permission_prompt|elicitation_dialog', hooks: [wait] },
+      // Claude Code carrying on by itself after the usage limit resets opens the new turn.
+      { matcher: 'quota_auto_resume_fired', hooks: [start] },
+    ])
     expect(TURN_HOOKS.hooks.PreToolUse).toEqual([{ matcher: 'AskUserQuestion|ExitPlanMode', hooks: [wait] }])
+    // StopFailure runs in place of Stop when a turn ends on an API error: the usage limit reports itself, any other error ends the turn.
+    expect(TURN_HOOKS.hooks.StopFailure).toEqual([
+      { matcher: 'rate_limit', hooks: [{ type: 'command', command: 'idealize turn limit >/dev/null 2>&1 || true', timeout: 10 }] },
+      { matcher: FAILED_TURNS, hooks: [{ type: 'command', command: 'idealize turn stop >/dev/null 2>&1 || true', timeout: 10 }] },
+    ])
+    expect(FAILED_TURNS.split('|')).not.toContain('rate_limit')
+  })
+
+  // Claude Code waits at the usage limit and carries on by itself after the reset; before this the chat looked finished.
+  it('shows a chat stopped at the usage limit, with the reset from the newest reading, until its next turn', async () => {
+    const { call, shell, turn, chimes } = await chatShell()
+    const resetsAt = Math.floor(Date.now() / 1000) + 40 * 60
+    const readings = join(home, 'idealize', 'usage', 'claude')
+    await mkdir(readings, { recursive: true })
+    await writeFile(join(readings, 'older.json'), JSON.stringify({ rate_limits: { seven_day: { used_percentage: 100, resets_at: resetsAt + 86_400 } } }))
+    await utimes(join(readings, 'older.json'), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+    await writeFile(join(readings, 'newest.json'), JSON.stringify({
+      session_id: 'newest',
+      rate_limits: {
+        five_hour: { used_percentage: 100, resets_at: resetsAt },
+        seven_day: { used_percentage: 41, resets_at: resetsAt + 86_400 },
+      },
+    }))
+    const stream = await call('/idealize/terminal/stream', { method: 'GET', query: `?id=${shell.id}` })
+    turn('open')
+    turn('start')
+    expect(turn('limit')).toBe(true)
+    const notice = { kind: 'limit', limit: { window: 'session', resetsAt: resetsAt * 1000 } }
+    await vi.waitFor(() => { expect(stream.res.events()).toContainEqual(notice) })
+    // The turn ended without the done chime: the work is not finished.
+    expect(chimes).toEqual([])
+    // A window opened later is told at once.
+    const later = await call('/idealize/terminal/stream', { method: 'GET', query: `?id=${shell.id}` })
+    expect(later.res.events()[1]).toEqual(notice)
+    // Claude Code carrying on clears it everywhere.
+    turn('start')
+    expect(stream.res.events().at(-1)).toEqual({ kind: 'limit', limit: null })
+    expect(later.res.events().at(-1)).toEqual({ kind: 'limit', limit: null })
+    // With no reading the notice still shows, without a time.
+    await rm(readings, { recursive: true, force: true })
+    turn('limit')
+    await vi.waitFor(() => { expect(stream.res.events().at(-1)).toEqual({ kind: 'limit', limit: {} }) })
+    turn('close')
+    expect(stream.res.events().at(-1)).toEqual({ kind: 'limit', limit: null })
   })
 
   it('types a Claude Code launch without its hooks when the file cannot be written', async () => {

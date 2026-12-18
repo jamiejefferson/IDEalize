@@ -99,6 +99,17 @@ export function wantsDetail(text: string): boolean {
   return /\b(explain|tell me more|in detail|walk me through|read (it|that|this) (out|to me)|talk me through)\b/i.test(text)
 }
 
+/**
+ * Whether the person asked what the agents are doing: the answer names each
+ * agent with news, so it gets the explaining budget (JJ, 16 Dec 2026).
+ * @param text - the person's message.
+ * @returns true for a status question about the agents or chats.
+ */
+export function asksAgentStatus(text: string): boolean {
+  return /\b(agents?|chats?|every(one|body))\b/i.test(text)
+    && /\b(status|happening|going on|up to|doing|progress|news|update|finished|done|waiting|where)\b/i.test(text)
+}
+
 /** A marker line Powell writes after its spoken line. */
 const CHOICES_LINE = /^\s*\[\s*choices?\s*:\s*(.+?)\s*\]\s*$/im
 const OPEN_LINE = /^\s*\[\s*open\s*:\s*(.+?)\s*\]\s*$/im

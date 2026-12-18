@@ -4,6 +4,9 @@
   flex-direction: column;
   padding: 8px 0 12px;
   overflow-y: auto;
+  /* Its buttons and rows sit on the elevated layer: the thumb pair takes the l2 tokens (ui-theme styles/scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   min-height: 0;
   flex: 1;
 }
@@ -32,24 +35,31 @@
 .form {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 6px 10px;
   padding: 6px 12px;
 }
 
-.folder {
-  flex: 1 1 140px;
-  min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.14));
-  border-radius: 6px;
-  background: transparent;
-  font: inherit;
+/* The request as a sentence: its two menus sit in the line of text. */
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 2px;
   font-size: var(--idealize-type-body, 12.5px);
+  line-height: 1.45;
   color: var(--dsw-alias-label-primary, #24292f);
+}
+
+/* The time of the last list sits beside the button. */
+.form .pulled {
+  padding: 0;
 }
 
 .pull,
 .action,
+.choice,
 .project {
   flex: none;
   padding: 4px 10px;
@@ -73,12 +83,13 @@
 
 .pull:disabled,
 .action:disabled,
+.choice:disabled,
 .project:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.folder:focus-visible,
+.choice:focus-visible,
 .pull:focus-visible,
 .action:focus-visible,
 .project:focus-visible {
@@ -139,4 +150,8 @@
   white-space: nowrap;
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary, #8b8f94);
+}
+
+.text:disabled {
+  cursor: default;
 }

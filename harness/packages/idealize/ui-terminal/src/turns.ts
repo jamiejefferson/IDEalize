@@ -28,10 +28,11 @@ import { join } from 'node:path'
 
 /**
  * What a terminal agent's hooks report: its session opening, a turn starting
- * and ending, the session closing, and the agent stopping to wait for the
- * person (a permission prompt or a question).
+ * and ending, the session closing, the agent stopping to wait for the person
+ * (a permission prompt or a question), and a turn ending at the
+ * subscription's usage limit.
  */
-export type TerminalTurn = 'open' | 'start' | 'stop' | 'close' | 'wait'
+export type TerminalTurn = 'open' | 'start' | 'stop' | 'close' | 'wait' | 'limit'
 
 /** The settings file's name under the harness home's `idealize/terminal-turns`. */
 export const TURN_HOOKS_FILE = 'claude-turns.json'
@@ -65,6 +66,13 @@ export const WAITING_NOTIFICATIONS = 'permission_prompt|elicitation_dialog'
 export const WAITING_TOOLS = 'AskUserQuestion|ExitPlanMode'
 
 /**
+ * The StopFailure error types that end a turn on something other than the
+ * usage limit. Claude Code runs StopFailure in place of Stop when a turn ends
+ * on an API error, so without these the turn never reported its end.
+ */
+export const FAILED_TURNS = 'authentication_failed|oauth_org_not_allowed|account_on_hold|billing_error|invalid_request|model_not_found|server_error|max_output_tokens|cloud_credential_error|unknown'
+
+/**
  * Claude Code settings carrying the turn hooks; merged with the person's own
  * hooks, never in place of them.
  *
@@ -88,8 +96,12 @@ export const TURN_HOOKS = {
     SessionEnd: hook('close'),
     PermissionRequest: hook('wait'),
     Elicitation: hook('wait'),
-    Notification: hook('wait', WAITING_NOTIFICATIONS),
+    // Claude Code waits at the usage limit and carries on by itself once it
+    // resets (2.1.234 and later, on by default for a claude.ai login); the
+    // notice that it is carrying on opens the new turn.
+    Notification: [...hook('wait', WAITING_NOTIFICATIONS), ...hook('start', 'quota_auto_resume_fired')],
     PreToolUse: hook('wait', WAITING_TOOLS),
+    StopFailure: [...hook('limit', 'rate_limit'), ...hook('stop', FAILED_TURNS)],
   },
 } as const
 
@@ -124,13 +136,16 @@ export function withTurnHooks(command: string, file: string): string {
  * Code refuses to start when a `--settings` file is missing, so the file must
  * stand however long ago it was first written.
  * @param dir - the directory to write it in.
+ * @param statusLine - the usage meter's status line, when the launch carries it.
+ * @param tag - names a second file for a launch whose status line differs (the person's own one runs inside it).
  * @returns the file's absolute path.
  */
-export async function writeTurnHooks(dir: string): Promise<string> {
+export async function writeTurnHooks(dir: string, statusLine?: unknown, tag?: string): Promise<string> {
   await mkdir(dir, { recursive: true })
-  const file = join(dir, TURN_HOOKS_FILE)
+  const file = join(dir, tag === undefined ? TURN_HOOKS_FILE : TURN_HOOKS_FILE.replace(/\.json$/, `-${tag}.json`))
   const draft = `${file}.${String(process.pid)}.${String(Date.now())}.tmp`
-  await writeFile(draft, `${JSON.stringify(TURN_HOOKS, null, 2)}\n`, 'utf8')
+  const settings = statusLine === undefined ? TURN_HOOKS : { ...TURN_HOOKS, statusLine }
+  await writeFile(draft, `${JSON.stringify(settings, null, 2)}\n`, 'utf8')
   await rename(draft, file)
   return file
 }
@@ -148,6 +163,8 @@ export class TerminalTurns {
    * at work again, because the prompt itself is drawn after the report.
    */
   readonly #waiting = new Map<string, boolean>()
+  /** The terminals whose agent stopped at the usage limit and waits for it to reset. */
+  readonly #limited = new Set<string>()
 
   /**
    * Whether a terminal's agent reports its own turns, so the watcher's guess stays quiet.
@@ -172,16 +189,26 @@ export class TerminalTurns {
         return undefined
       case 'start':
         this.#waiting.delete(id)
+        this.#limited.delete(id)
         this.#started.set(id, now)
+        return undefined
+      case 'limit':
+        // The turn ends without a chime: the usage meter has already sent
+        // its notice at the limit, and the agent has not finished its work.
+        this.#waiting.delete(id)
+        this.#limited.add(id)
+        this.#started.set(id, undefined)
         return undefined
       case 'stop': {
         this.#waiting.delete(id)
+        this.#limited.delete(id)
         const started = this.#started.get(id)
         this.#started.set(id, undefined)
         return started === undefined ? null : now - started
       }
       case 'close':
         this.#waiting.delete(id)
+        this.#limited.delete(id)
         this.#started.delete(id)
         return undefined
       case 'wait':
@@ -237,6 +264,16 @@ export class TerminalTurns {
   forget(id: string): void {
     this.#started.delete(id)
     this.#waiting.delete(id)
+    this.#limited.delete(id)
+  }
+
+  /**
+   * Whether a terminal's agent stopped at the usage limit and waits for the reset.
+   * @param id - the terminal's id.
+   * @returns true from a `limit` until the next `start`, `stop` or `close`.
+   */
+  limited(id: string): boolean {
+    return this.#limited.has(id)
   }
 
   /**

@@ -7,6 +7,7 @@ export const zh = {
   'folders.images': '图片',
   'folders.sounds': '声音',
   'folders.video': '视频',
+  'folders.models': '3D 模型',
   'folders.archive': '归档子文件夹',
   'folders.invalid': '请使用项目内的相对路径，不含“..”',
 } as const
@@ -21,6 +22,7 @@ export const en: Record<ArtefactsKey, string> = {
   'folders.images': 'Images',
   'folders.sounds': 'Sounds',
   'folders.video': 'Video',
+  'folders.models': '3D models',
   'folders.archive': 'Archive subfolder',
   'folders.invalid': 'Use a path inside the project, without "..".',
 }

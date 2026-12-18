@@ -52,6 +52,13 @@ declare module '@deepseek-ai/dsh-session/types' {
      */
     'idealize/space': SpaceEventData
     /**
+     * The person allowed a paid 3D model in this 3D chat: later sketches on
+     * that model run without asking (JJ, 14 Dec 2026: ask once before the
+     * first paid model in every chat). Appended with the envelope's
+     * `ignorable` marker.
+     */
+    'idealize/sketch-allowed': { model: string }
+    /**
      * The brain this chat is running: its agent preset id and the standing
      * instructions sent with every message it handles. Latest wins. Model-visible
      * through those instructions, which is why the switch logs rather than only

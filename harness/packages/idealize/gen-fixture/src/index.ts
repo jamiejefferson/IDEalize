@@ -24,11 +24,15 @@ const PNG_PIXEL
 const WAV_SILENCE = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='
 /** A bare 24-byte `ftyp` box — enough for a media-type-correct video stub. */
 const MP4_STUB = 'AAAAGGZ0eXBpc29tAAAAAGlzb20AAAAA'
+/** A 384-byte binary glTF holding one triangle. */
+export const GLB_TRIANGLE
+  = 'Z2xURgIAAACAAQAAQAEAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwic2NlbmVzIjpbeyJub2RlcyI6WzBdfV0sInNjZW5lIjowLCJub2RlcyI6W3sibWVzaCI6MH1dLCJtZXNoZXMiOlt7InByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjB9fV19XSwiYnVmZmVycyI6W3siYnl0ZUxlbmd0aCI6MzZ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6MzZ9XSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MywidHlwZSI6IlZFQzMiLCJtaW4iOlswLDAsMF0sIm1heCI6WzEsMSwwXX1dfSQAAABCSU4AAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA'
 
 const FIXTURE_PAYLOADS: Record<GenArtefact, { mediaType: string; data: string }> = {
   image: { mediaType: 'image/png', data: PNG_PIXEL },
   audio: { mediaType: 'audio/wav', data: WAV_SILENCE },
   video: { mediaType: 'video/mp4', data: MP4_STUB },
+  model: { mediaType: 'model/gltf-binary', data: GLB_TRIANGLE },
 }
 
 /** One configured fixture model. */
@@ -54,8 +58,8 @@ export const Config: z<Config> = z.object({
   backendId: z.string().default('fixture'),
   models: z.array(z.object({
     id: z.string().required(),
-    artefact: z.union(['image', 'video', 'audio']).required(),
-    inputModalities: z.array(z.union(['text', 'image', 'audio', 'video'])).default(['text']),
+    artefact: z.union(['image', 'video', 'audio', 'model']).required(),
+    inputModalities: z.array(z.union(['text', 'image', 'audio', 'video', 'model'])).default(['text']),
   })).default([{ id: 'fixture-still', artefact: 'image', inputModalities: ['text'] }]),
 })
 

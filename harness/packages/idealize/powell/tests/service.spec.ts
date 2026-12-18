@@ -134,6 +134,24 @@ describe('Powell', () => {
     expect(powell.snapshot()).toMatchObject({ mood: 'problem', bubble: { kind: 'problem' } })
   })
 
+  it('hands a line that opens with an agent\'s name to that agent through the Studio, before any model runs', async () => {
+    const { ctx, powell, agents } = await mount()
+    const routed: string[] = []
+    ctx.provide('idealizeStudio', {
+      postToNamedAgent: async (text: string) => {
+        routed.push(text)
+        return text.startsWith('R2-D2') ? { kind: 'delivered', target: 'r2', project: '/w', delivery: 'delivered', name: 'R2-D2' } : null
+      },
+    })
+    await powell.say('R2-D2, go ahead and put it live', 'voice')
+    expect(routed).toEqual(['R2-D2, go ahead and put it live'])
+    expect(agents.size).toBe(0)
+    expect(powell.snapshot()).toMatchObject({ bubble: { text: 'Sent to R2-D2.' } })
+    // Anything else reaches Powell's own model as before.
+    await powell.say('What are the agents doing?', 'text')
+    expect([...agents.values()][0]?.followup).toHaveBeenCalledTimes(1)
+  })
+
   it('wakes its own session and speaks the reply sentence by sentence', async () => {
     const { powell, events, agents } = await mount()
     await powell.say('Put the voice notes in the Idealize docs', 'text')

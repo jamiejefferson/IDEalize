@@ -8,6 +8,7 @@
  * @module @idealize/telegram/inbound
  */
 
+import type { DirectorRelay } from './director.ts'
 import { resolveTarget } from '@idealize/comm'
 import type { TelegramCallbackQuery, TelegramMessage, TelegramUpdate, TelegramUser } from './api.ts'
 import { agentsText, chatPostReply, HELP_TEXT, INBOUND_TEXT, PAIR_REPLIES, statusText } from './format.ts'
@@ -21,6 +22,8 @@ export interface InboundOptions {
   messenger: Messenger
   services: Services
   relay: Pick<Relay, 'press' | 'takeText' | 'pendingCount'>
+  /** The Director's proposal buttons (`d:` presses). */
+  director?: Pick<DirectorRelay, 'press'>
   /** The phone's "typing…", started once a note reaches the Studio coordinator. */
   typing: Pick<Typing, 'start'>
   /** The paired chat id; empty when unpaired. */
@@ -114,6 +117,7 @@ export class Inbound {
     }
     const data = query.data ?? ''
     if (await this.options.relay.press(query.id, data)) return
+    if (await this.options.director?.press(query.id, data) === true) return
     if (data.startsWith('s:')) {
       await this.stop(query.id, query.message.message_id, data.slice(2))
       return

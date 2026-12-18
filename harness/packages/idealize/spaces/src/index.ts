@@ -53,7 +53,8 @@ import type {} from '@deepseek-ai/dsh-agent-presets'
 import { AGENT_DEFAULT_MODEL_SETTINGS_NAMESPACE } from '@deepseek-ai/dsh-agent-default-model'
 import { settingsNamespace } from '@deepseek-ai/dsh-settings'
 import { MEDIA_PRESETS, type GenerationAvailability } from '@idealize/generate'
-import { blender, installBlender, review } from './blender.ts'
+import { blender, installBlender, review, reviewSketch } from './blender.ts'
+import type { Asked } from './blender.ts'
 import { installBrainPrompt } from './brain-prompt.ts'
 import { installHousekeeping } from './housekeeping.ts'
 import { brainProjectionDefinition, foldBrain, foldSpace, spaceProjectionDefinition } from './projection.ts'
@@ -279,7 +280,7 @@ export function apply(ctx: Context): void {
         }
         try {
           const upload = req.headers['content-type'] === 'model/gltf-binary'
-          const asked: { id?: unknown; action?: unknown; version?: unknown } = upload
+          const asked: Asked & { id?: unknown; action?: unknown } = upload
             ? { id: req.headers['x-idealize-chat'], action: 'import' }
             : JSON.parse(await readBody(req)) as object
           const id = typeof asked.id === 'string' ? asked.id : undefined
@@ -300,13 +301,15 @@ export function apply(ctx: Context): void {
               }
               chunks.push(bytes)
             }
-            await blender(id, 'import', undefined, undefined, Buffer.concat(chunks))
+            await blender(id, 'import', { upload: Buffer.concat(chunks) })
             sendJson(res, 200, { ok: true })
             return
           }
           const text = (value: unknown): string => typeof value === 'string' ? value : ''
-          const value = await review(id, text(asked.action), text(asked.version))
-          if (Buffer.isBuffer(value)) res.writeHead(200, { 'content-type': 'model/gltf-binary' }).end(value)
+          const value = await reviewSketch(webCtx, session, text(asked.action), asked) ?? await review(id, text(asked.action), asked)
+          const picture = asked.action === 'thumb' || asked.action === 'propThumb'
+          const kind = picture ? 'image/png' : asked.action === 'lightFile' ? 'image/vnd.radiance' : 'model/gltf-binary'
+          if (Buffer.isBuffer(value)) res.writeHead(200, { 'content-type': kind }).end(value)
           else sendJson(res, 200, value)
         } catch (error) {
           sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) })

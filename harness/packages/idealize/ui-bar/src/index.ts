@@ -61,7 +61,9 @@ import { currentNote, FALLBACK_NOTES_FOLDER, NOTES_FOLDER } from './notes.ts'
 import { isSecretPath } from './secret-paths.ts'
 import { IMAGE_MIME, rawType, streamRawFile, viewerKind } from './raw-file.ts'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { cloudHoldingFolder, createCloudSync, DEFAULT_DRIVE_FOLDER, driveFolderName } from './cloud-sync.ts'
+import { cloudHoldingFolder, createCloudSync, driveFileId, pullAsk } from './cloud-sync.ts'
+import type { FetchResult } from './cloud-sync.ts'
+import { createUsageMeter } from './usage-meter.ts'
 
 /** The desktop shell's settings section (restated; dsh-plugin-desktop owns the schema). */
 const DESKTOP_NS = settingsNamespace('dsh-desktop')
@@ -751,6 +753,18 @@ export function apply(ctx: Context): void {
       sendJson(res, 200, { groups })
     })
 
+    // Usage meter (1.1 Stage B): each subscription's limit at the sidebar foot, one notification at 80% and one at the limit.
+    const usageMeter = createUsageMeter(dshHome, (notice) => {
+      ;(webCtx.get('idealizeBridge') as { buffer: { push(event: { kind: 'notify'; title: string; body: string }): void } } | undefined)
+        ?.buffer.push({ kind: 'notify', title: notice.title, body: notice.body })
+    })
+    webCtx.effect(() => () => { usageMeter.dispose() }, 'idealize-bar: usage meter')
+
+    register('/idealize/bar/usage', false, async (req, res) => {
+      const url = new URL(req.url ?? '', 'http://localhost')
+      sendJson(res, 200, url.searchParams.get('refresh') === '1' ? await usageMeter.refresh() : usageMeter.state())
+    })
+
     // Cloud Sync: files pulled from a cloud source wait in a holding folder until the person adds them to a project.
     const cloudSync = createCloudSync(dshHome)
     webCtx.effect(() => () => { cloudSync.dispose() }, 'idealize-bar: cloud sync')
@@ -760,43 +774,52 @@ export function apply(ctx: Context): void {
     })
 
     register('/idealize/bar/cloudsync/pull', true, async (req, res) => {
-      const body = JSON.parse(await readBody(req)) as { folder?: unknown }
-      const folder = driveFolderName(body.folder ?? DEFAULT_DRIVE_FOLDER)
-      if (folder === undefined) {
-        sendJson(res, 400, { error: 'Type the name of one Google Drive folder.' })
-        return
-      }
+      const ask = pullAsk(JSON.parse(await readBody(req)))
       if ((await cloudSync.state()).running) {
-        sendJson(res, 409, { error: 'A pull is already running.' })
+        sendJson(res, 409, { error: 'Google Drive is busy with the last request. Try again in a moment.' })
         return
       }
-      // A pull takes longer than a request should wait: the pane reads the state until `running` clears.
-      void cloudSync.pull(folder).catch(() => undefined)
+      // A list takes longer than a request should wait: the pane reads the state until `running` clears.
+      void cloudSync.pull(ask).catch(() => undefined)
       sendJson(res, 202, { sources: [await cloudSync.state()] })
     })
 
+    /** A fetch's answer: the copy's path, or the line the person reads. */
+    const sendFetched = async (res: ServerResponse, result: FetchResult, extra: Record<string, unknown> = {}): Promise<void> => {
+      if (result === undefined) sendJson(res, 404, { error: 'That file is no longer in the list. Refresh it.', sources: [await cloudSync.state()] })
+      else if (result === 'busy') sendJson(res, 409, { error: 'Google Drive is busy with the last request. Try again in a moment.' })
+      else if ('error' in result) sendJson(res, 502, { error: result.error, sources: [await cloudSync.state()] })
+      else sendJson(res, 200, { path: result.path, ...extra, sources: [await cloudSync.state()] })
+    }
+
+    // Opening a listed file downloads it first; the request waits for the download.
+    register('/idealize/bar/cloudsync/fetch', true, async (req, res) => {
+      const id = driveFileId((JSON.parse(await readBody(req)) as { id?: unknown }).id)
+      if (id === undefined) {
+        sendJson(res, 400, { error: 'Pick a file from the list.' })
+        return
+      }
+      await sendFetched(res, await cloudSync.fetch(id))
+    })
+
     register('/idealize/bar/cloudsync/add', true, async (req, res) => {
-      const body = JSON.parse(await readBody(req)) as { name?: unknown; project?: unknown }
+      const body = JSON.parse(await readBody(req)) as { id?: unknown; project?: unknown }
+      const id = typeof body.id === 'string' && body.id.startsWith('held:') ? body.id : driveFileId(body.id)
       const project = webCtx.workspaceRegistry.list().find(workspace => workspace.path === body.project)
-      if (typeof body.name !== 'string' || project === undefined) {
+      if (id === undefined || project === undefined) {
         sendJson(res, 400, { error: 'Pick a file and one of your projects.' })
         return
       }
       // A project's documentation folder takes the file when it has one that answers; the project folder otherwise.
       const docs = await webCtx.get('workspaceAliases')?.projectDocumentation(project.path)
       const folder = docs?.accessState === 'ok' ? docs.path : project.path
-      const added = await cloudSync.add(body.name, project.path, folder)
-      if (added === undefined) {
-        sendJson(res, 404, { error: 'That file is no longer in Cloud Sync. Pull again.' })
-        return
-      }
-      sendJson(res, 200, { path: added.path, documentation: docs?.accessState === 'ok', sources: [await cloudSync.state()] })
+      await sendFetched(res, await cloudSync.add(id, project.path, folder), { documentation: docs?.accessState === 'ok' })
     })
 
     register('/idealize/bar/cloudsync/remove', true, async (req, res) => {
-      const body = JSON.parse(await readBody(req)) as { name?: unknown }
-      if (typeof body.name !== 'string' || !await cloudSync.remove(body.name)) {
-        sendJson(res, 404, { error: 'That file is no longer in Cloud Sync.' })
+      const body = JSON.parse(await readBody(req)) as { id?: unknown }
+      if (typeof body.id !== 'string' || !await cloudSync.remove(body.id)) {
+        sendJson(res, 404, { error: 'That file is no longer in the list.' })
         return
       }
       sendJson(res, 200, { sources: [await cloudSync.state()] })

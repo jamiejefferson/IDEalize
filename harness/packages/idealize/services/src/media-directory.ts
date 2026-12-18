@@ -86,6 +86,11 @@ export const MEDIA_SERVICES: readonly MediaServiceRow[] = [
       { category: 'audio-to-audio', artefact: 'audio', inputModalities: ['text', 'audio'], requiredInputs: ['audio'], only: 'inpaint' },
       // The endpoints that edit a clip they are given from an instruction; `edit_video` runs them.
       { category: 'video-to-video', artefact: 'video', inputModalities: ['text', 'video'], requiredInputs: ['video'], only: 'edit' },
+      // 3D models for the 3D space's sketches; `sketch_model` runs them.
+      { category: 'text-to-3d', artefact: 'model', inputModalities: ['text'] },
+      { category: 'image-to-3d', artefact: 'model', inputModalities: ['text', 'image'], requiredInputs: ['image'] },
+      // Painting a sketch; `finish_model` runs them. The category also holds rigging, remeshing and splitting, which are left out.
+      { category: '3d-to-3d', artefact: 'model', inputModalities: ['text', 'model'], requiredInputs: ['model'], only: 'retexture' },
     ],
   },
   {

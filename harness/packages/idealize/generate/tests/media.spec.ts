@@ -12,8 +12,8 @@ import GenerationRuntime, {
 import type { GenerationBackend, GenerationQueries, GenModelInfo } from '../src/index.ts'
 
 describe('MEDIA_PRESETS', () => {
-  it('declares the three default media presets in roster order', () => {
-    expect(MEDIA_PRESET_IDS).toEqual(['images', 'motion', 'sound'])
+  it('declares the default media presets in roster order', () => {
+    expect(MEDIA_PRESET_IDS).toEqual(['images', 'motion', 'sound', 'sketch', 'finish'])
   })
 
   it('declares task intent and required capabilities per preset, matching the artefact', () => {
@@ -42,6 +42,7 @@ describe('presetIdForSpace', () => {
     expect(presetIdForSpace('motion')).toBe('motion')
     expect(presetIdForSpace('video')).toBe('motion')
     expect(presetIdForSpace('images')).toBe('images')
+    expect(presetIdForSpace('3d')).toBe('sketch')
     expect(presetIdForSpace('chat')).toBeUndefined()
     expect(presetIdForSpace('')).toBeUndefined()
   })
@@ -128,7 +129,7 @@ describe('mediaPresetStates', () => {
       fakeQueries([{ backend: 'fx', model: tone }]),
       { models: { sound: { provider: 'fx', model: 'tone' } } },
     )
-    expect(states.map(state => state.id)).toEqual(['images', 'motion', 'sound'])
+    expect(states.map(state => state.id)).toEqual(['images', 'motion', 'sound', 'sketch', 'finish'])
     const sound = states[2]!
     expect(sound.model).toEqual({ backend: 'fx', model: 'tone' })
     expect(sound.candidates.map(entry => entry.model.id)).toEqual(['tone'])

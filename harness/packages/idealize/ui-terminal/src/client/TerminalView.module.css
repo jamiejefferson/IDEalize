@@ -179,3 +179,33 @@
   color: var(--dsw-alias-label-secondary, #777);
   font-size: 12px;
 }
+
+/* A chat stopped at the usage limit (board 03): an amber notice above the
+   grid, on the meter's warning colours, until the chat carries on. It takes
+   its own row, so the grid refits below it and the agent redraws to fit. */
+.limit {
+  /* Positioned, so it paints above the paper layer, which is absolute and
+     follows it in nothing but source order. */
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 16px 0;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 12%, var(--dsw-alias-bg-layer-1, #fff));
+  color: var(--dsw-alias-label-primary, #1c1c1e);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.limitTitle {
+  font-weight: 600;
+}
+
+.limitDetail {
+  color: var(--dsw-alias-label-secondary, #555);
+}

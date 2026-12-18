@@ -5,8 +5,11 @@
  * @module @idealize/generate/types
  */
 
-/** The artefact kinds a generation backend can produce. */
-export type GenArtefact = 'image' | 'video' | 'audio'
+/**
+ * The artefact kinds a generation backend can produce. `model` is a 3D model,
+ * delivered as one binary glTF file (`model/gltf-binary`).
+ */
+export type GenArtefact = 'image' | 'video' | 'audio' | 'model'
 
 /**
  * The setting names a request uses for the time region of a sound it asks a
@@ -30,8 +33,8 @@ export const SECTION_FIELD_PAIRS: readonly (readonly [string, string])[] = [
   ['start_time', 'end_time'],
 ]
 
-/** An input or output modality named by a capability requirement or model. */
-export type GenModality = 'text' | 'image' | 'audio' | 'video'
+/** An input or output modality named by a capability requirement or model; `model` is a 3D model. */
+export type GenModality = 'text' | 'image' | 'audio' | 'video' | 'model'
 
 /**
  * A capability requirement a preset or task states. A model satisfies it when
@@ -117,7 +120,7 @@ export interface GenModelPrice {
    * 5-second clip. Absent when the unit says nothing about outputs (`units`,
    * tokens, compute seconds).
    */
-  perOutput?: { amount: number; output: 'image' | '1 MP image' | '5 s clip' | 'minute of audio' }
+  perOutput?: { amount: number; output: 'image' | '1 MP image' | '5 s clip' | 'minute of audio' | 'model' }
 }
 
 /** One example output a model's provider publishes: a file a detail pane can play or show. */

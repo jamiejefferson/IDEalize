@@ -18,6 +18,7 @@ import type { GenArtefact, GenModality, GenModelInfo } from '@idealize/generate'
 export function defaultMediaTypes(artefact: GenArtefact): string[] {
   if (artefact === 'image') return ['image/*']
   if (artefact === 'video') return ['video/*']
+  if (artefact === 'model') return ['model/gltf-binary']
   return ['audio/*']
 }
 

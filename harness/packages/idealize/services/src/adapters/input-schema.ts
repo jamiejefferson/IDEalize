@@ -315,14 +315,17 @@ export function coerceBody(body: Readonly<Record<string, unknown>>, schema: Inpu
 /**
  * The body with its picture under the field the endpoint names. The seam sends
  * one picture as `image_url`; fal's editing endpoints take a list under
- * `image_urls` instead, and would refuse the body without it.
+ * `image_urls` instead, and would refuse the body without it. A 3D painting
+ * endpoint takes the picture as the style to paint in, `image_style_url`.
  */
 function imageFieldFor(
   body: Readonly<Record<string, unknown>>, byName: ReadonlyMap<string, InputProperty>,
 ): Readonly<Record<string, unknown>> {
-  if (!('image_url' in body) || byName.has('image_url') || !byName.has('image_urls') || 'image_urls' in body) return body
+  if (!('image_url' in body) || byName.has('image_url')) return body
   const { image_url: image, ...rest } = body
-  return { ...rest, image_urls: [image] }
+  if (byName.has('image_urls') && !('image_urls' in body)) return { ...rest, image_urls: [image] }
+  if (byName.has('image_style_url') && !('image_style_url' in body)) return { ...rest, image_style_url: image }
+  return body
 }
 
 /**
@@ -377,17 +380,23 @@ function frameFieldsFor(
   return named
 }
 
+/** The fields an endpoint without `prompt` takes its words under, in the order they are tried. */
+const TEXT_FIELDS = ['text', 'text_style_prompt'] as const
+
 /**
  * The body with its words under the field the endpoint names. The seam sends
  * them as `prompt`; fal's speech and sound-effect endpoints take `text`
- * instead and refuse a body without it ("text: Field required").
+ * instead and refuse a body without it ("text: Field required"), and a 3D
+ * painting endpoint takes the style to paint as `text_style_prompt`.
  */
 function textFieldFor(
   body: Readonly<Record<string, unknown>>, byName: ReadonlyMap<string, InputProperty>,
 ): Readonly<Record<string, unknown>> {
-  if (!('prompt' in body) || byName.has('prompt') || !byName.has('text') || 'text' in body) return body
+  if (!('prompt' in body) || byName.has('prompt')) return body
+  const field = TEXT_FIELDS.find(name => byName.has(name))
+  if (field === undefined || field in body) return body
   const { prompt, ...rest } = body
-  return { ...rest, text: prompt }
+  return { ...rest, [field]: prompt }
 }
 
 /** The `msg` fal's validation layer gives a value outside a literal enum, with the literals quoted. */

@@ -342,12 +342,12 @@ describe('@idealize/artefacts composition', () => {
   it('tells every agent where the project\'s files live, from the folder settings in force', async () => {
     const { ctx } = await loadComposition(true)
     const prompt = async (): Promise<string> => renderPrompt(await ctx.systemPrompt.assemble({}))
-    expect(describeFolders({ images: 'Images', sounds: 'Sounds', video: 'Video', other: 'Artefacts', archive: 'Archive' }))
-      .toBe('images in Images/, sounds in Sounds/, video in Video/, anything else in Artefacts/ (archived files under each folder\'s Archive/)')
+    expect(describeFolders({ images: 'Images', sounds: 'Sounds', video: 'Video', models: 'Models', other: 'Artefacts', archive: 'Archive' }))
+      .toBe('images in Images/, sounds in Sounds/, video in Video/, 3D models in Models/, anything else in Artefacts/ (archived files under each folder\'s Archive/)')
     // The section is registered by an injected child plugin, a tick after the Loader settles.
     await vi.waitFor(async () => { expect(await prompt()).toContain(FOLDERS_SECTION.name === 'idealize:artefacts' ? 'saved under its root' : '') })
     const before = await prompt()
-    expect(before).toContain('saved under its root: images in Images/, sounds in Sounds/, video in Video/, anything else in Artefacts/')
+    expect(before).toContain('saved under its root: images in Images/, sounds in Sounds/, video in Video/, 3D models in Models/, anything else in Artefacts/')
     expect(before).toContain('call artefacts_get with the id')
     expect(before).not.toContain('{{')
     expect(FOLDERS_SECTION.order).toBe(121)

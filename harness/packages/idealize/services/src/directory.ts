@@ -16,7 +16,7 @@
  */
 
 /** What a service produces, in the vocabulary the row shows the person. */
-export type ServiceMakes = 'chat' | 'image' | 'video' | 'audio'
+export type ServiceMakes = 'chat' | 'image' | 'video' | 'audio' | 'model'
 
 /** How a service's key is stored: through the chat provider profile, or the generation seam. */
 export type ServiceKind = 'chat' | 'media'
@@ -121,7 +121,7 @@ export const SUPERSEDED_ROUTES: Readonly<Record<string, string>> = {
   'deepseek': 'deepseek-official',
 }
 
-export const MAKES_ORDER: readonly ServiceMakes[] = ['chat', 'image', 'video', 'audio']
+export const MAKES_ORDER: readonly ServiceMakes[] = ['chat', 'image', 'video', 'audio', 'model']
 
 /**
  * Sort `makes` into {@link MAKES_ORDER} and drop duplicates.

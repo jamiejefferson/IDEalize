@@ -227,32 +227,48 @@ export class IdealizePause extends Service {
     })
   }
 
-  /** @returns true from Pause until Resume: schedule runs and note wakes wait. */
+  /**
+   * Whether the app is paused.
+   * @returns true from Pause until Resume: schedule runs and note wakes wait.
+   */
   held(): boolean {
     return this.controller.held()
   }
 
-  /** @returns the pause as the windows show it. */
+  /**
+   * Read the pause.
+   * @returns the pause as the windows show it.
+   */
   snapshot(): Promise<PauseSnapshot> {
     return this.controller.snapshot()
   }
 
-  /** @returns the pause after every working agent was told to save its notes. */
+  /**
+   * Pause: tell every working agent to save its notes and stop.
+   * @returns the pause after every working agent was told to save its notes.
+   */
   pause(): Promise<PauseSnapshot> {
     return this.controller.pause()
   }
 
-  /** @returns the pause after every agent still saving was interrupted. */
+  /**
+   * Stop every agent still saving its notes.
+   * @returns the pause after every agent still saving was interrupted.
+   */
   stopNow(): Promise<PauseSnapshot> {
     return this.controller.stopNow()
   }
 
-  /** @returns the pause after every paused agent was told to carry on, and the shells to open. */
+  /**
+   * Resume: tell every paused agent to carry on.
+   * @returns the pause after every paused agent was told to carry on, and the shells to open.
+   */
   resume(): Promise<PauseSnapshot & { open: ShellToOpen[] }> {
     return this.controller.resume()
   }
 
   /**
+   * Listen for changes of the pause.
    * @param listener - called after each change of the pause.
    * @returns a function that stops the listening.
    */

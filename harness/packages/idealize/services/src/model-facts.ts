@@ -245,7 +245,8 @@ export function withModelFacts(
   table: ShippedFacts = MODEL_FACTS_DATA,
 ): GenModelInfo[] {
   return models.map((model) => {
-    if (!MEDIA_KINDS.has(model.artefact)) return model
+    // The shipped table covers no 3D models yet.
+    if (model.artefact === 'model' || !MEDIA_KINDS.has(model.artefact)) return model
     const facts = mediaFacts(model.id, table)
     const inputs = facts.controls === undefined ? inputsOf?.(model.id) : undefined
     const controls = facts.controls ?? (inputs === undefined ? undefined : controlsFromInputs(model.artefact, inputs))

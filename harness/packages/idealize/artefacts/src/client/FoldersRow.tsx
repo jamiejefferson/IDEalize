@@ -14,7 +14,7 @@ import type { ArtefactsKey } from './locales.ts'
 import css from './FoldersRow.module.css'
 
 /** The editable fields, in display order. */
-export const FOLDER_FIELDS = ['images', 'sounds', 'video', 'archive'] as const
+export const FOLDER_FIELDS = ['images', 'sounds', 'video', 'models', 'archive'] as const
 
 /** One editable field name. */
 export type FolderField = typeof FOLDER_FIELDS[number]
@@ -39,6 +39,7 @@ const LABEL_KEY: Record<FolderField, ArtefactsKey> = {
   images: 'folders.images',
   sounds: 'folders.sounds',
   video: 'folders.video',
+  models: 'folders.models',
   archive: 'folders.archive',
 }
 

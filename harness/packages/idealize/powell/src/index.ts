@@ -54,13 +54,13 @@ import { chatLines, openProjects, projectChat, type ChatRow, type ProjectChat } 
 import { mergeProjects, readProjectSwitch, resolveProject, subfolders, type ProjectEntry } from './projects.ts'
 import { FalElevenTts, FalScribe, SpeechError, VoiceCache, type SpeechToTextProvider, type TextToSpeechProvider } from './speech.ts'
 import { explainFailure, type FailureLike } from './failure.ts'
-import { clipFor, EXPLAIN_BUDGET, parseReply, SentenceStream, SPOKEN_BUDGET, wantsDetail } from './speech-text.ts'
+import { asksAgentStatus, clipFor, EXPLAIN_BUDGET, parseReply, SentenceStream, SPOKEN_BUDGET, wantsDetail } from './speech-text.ts'
 import { appOfTool, statusOfTool } from './status.ts'
 import type { PowellBubble, PowellChoice, PowellProject, PowellStreamEvent, PowellView } from './types.ts'
 
 export * from './types.ts'
 export { explainFailure } from './failure.ts'
-export { ACK_LIBRARY, clipFor, isActionable, parseReply, pickAck, SentenceStream, tidy, wantsDetail } from './speech-text.ts'
+export { ACK_LIBRARY, asksAgentStatus, clipFor, isActionable, parseReply, pickAck, SentenceStream, tidy, wantsDetail } from './speech-text.ts'
 export { appOfTool, statusOfTool } from './status.ts'
 export { mergeProjects, projectKey, readProjectSwitch, resolveProject } from './projects.ts'
 export { chatLines, inProject, openProjects, projectChat } from './chats.ts'
@@ -128,6 +128,11 @@ interface PendingApproval {
 interface FolderSettings {
   projectsRoot?: string
   documentationFolder?: string
+}
+
+/** The Studio's routing of a line addressed to one agent, probed structurally. */
+interface StudioRouteLike {
+  postToNamedAgent?(text: string, messageId: string): Promise<{ name: string } | null>
 }
 
 /** The `idealize` roster Powell reads, structurally (`@idealize/comm`). */
@@ -308,7 +313,10 @@ export class PowellService extends Service {
     await rename(`${this.stateFile}.tmp`, this.stateFile)
   }
 
-  /** The current view. */
+  /**
+   * The current view.
+   * @returns Powell's state as the windows show it.
+   */
   snapshot(): PowellView {
     return this.view
   }
@@ -362,17 +370,27 @@ export class PowellService extends Service {
     this.speak(sentence)
   }
 
-  /** Whether a session is Powell's. */
+  /**
+   * Whether a session is Powell's.
+   * @param session - the session to test.
+   * @returns true when it is Powell's own chat.
+   */
   isPowell(session: Session | undefined): boolean {
     return session !== undefined && this.state.sessionId !== undefined && String(session.header.id) === this.state.sessionId
   }
 
-  /** The active project, when set. */
+  /**
+   * The active project, when set.
+   * @returns the project, or undefined when none is set.
+   */
   project(): PowellProject | undefined {
     return this.state.project
   }
 
-  /** The folders the guide names, from the vault and docs settings. */
+  /**
+   * The folders the guide names, from the vault and docs settings.
+   * @returns the folders that are set.
+   */
   folders(): FolderSettings {
     const settings = this.ctx.get('settings')
     const read = (ns: string, key: string): string | undefined => {
@@ -392,7 +410,10 @@ export class PowellService extends Service {
     }
   }
 
-  /** The model picked for Powell in the Brains pane (`idealize-activity-pills.models.powell`), when one is. */
+  /**
+   * The model picked for Powell in the Brains pane (`idealize-activity-pills.models.powell`), when one is.
+   * @returns the provider and model, or undefined when none is picked.
+   */
   brainsModel(): { provider: string; model: string } | undefined {
     try {
       const section = this.ctx.get('settings')?.get(settingsNamespace('idealize-activity-pills')) as { models?: Record<string, { provider?: unknown; model?: unknown }> } | undefined
@@ -405,7 +426,10 @@ export class PowellService extends Service {
     }
   }
 
-  /** Connected apps: MCP servers with tools registered right now. */
+  /**
+   * Connected apps: MCP servers with tools registered right now.
+   * @returns their names, sorted.
+   */
   apps(): string[] {
     const tools = this.ctx.get('tools') as { schemas?(): { name: string }[] } | undefined
     const names = new Set<string>()
@@ -416,7 +440,10 @@ export class PowellService extends Service {
     return [...names].sort()
   }
 
-  /** Every chat in IDEalize, open ones marked, from the \`idealize\` roster. */
+  /**
+   * Every chat in IDEalize, open ones marked, from the \`idealize\` roster.
+   * @returns the chats, or none when the roster cannot be read.
+   */
   async chats(): Promise<ChatRow[]> {
     const comm = this.ctx.get('idealizeComm') as CommLike | undefined
     if (comm === undefined) return []
@@ -436,20 +463,29 @@ export class PowellService extends Service {
     }
   }
 
-  /** Look up the active project's chat again (it opens, closes and changes). */
+  /**
+   * Look up the active project's chat again (it opens, closes and changes).
+   * @returns the project's chat, or undefined when it has none open.
+   */
   async refreshTarget(): Promise<ProjectChat | undefined> {
     const project = this.project()
     this.target = project === undefined ? undefined : projectChat(await this.chats(), [project.path, project.notes], this.state.sessionId)
     return this.target
   }
 
-  /** The projects open in IDEalize (each has an open chat), the most recently active first. */
+  /**
+   * The projects open in IDEalize (each has an open chat), the most recently active first.
+   * @returns each project's name and folder.
+   */
   async openProjects(): Promise<{ name: string; path: string }[]> {
     const registered = (this.ctx.get('workspaceRegistry')?.list() ?? []).map(workspace => ({ name: workspace.title, path: workspace.path }))
     return openProjects(await this.chats(), registered, this.state.sessionId)
   }
 
-  /** Every project Powell can switch to. */
+  /**
+   * Every project Powell can switch to.
+   * @returns the projects.
+   */
   async projects(): Promise<ProjectEntry[]> {
     const folders = this.folders()
     const known = (this.ctx.get('workspaceRegistry')?.list() ?? []).map(workspace => workspace.path)
@@ -587,7 +623,10 @@ export class PowellService extends Service {
     }
   }
 
-  /** Start, resume or return Powell's live agent. */
+  /**
+   * Start, resume or return Powell's live agent.
+   * @returns the live agent.
+   */
   async ensureAgent(): Promise<Agent> {
     await this.start()
     const agents = this.ctx.get('agents')
@@ -723,7 +762,7 @@ export class PowellService extends Service {
 
   /**
    * A message from the person, typed or spoken.
-   * @param text - the words.
+   * @param said - the words.
    * @param modality - how they arrived.
    */
   async say(said: string, modality: 'text' | 'voice'): Promise<void> {
@@ -762,7 +801,16 @@ export class PowellService extends Service {
         text = switching.rest
       }
     }
-    this.budget = wantsDetail(words) ? EXPLAIN_BUDGET : SPOKEN_BUDGET
+    // A line that opens with an open agent's name ("R2-D2, put it live") goes
+    // to that agent as the person's own words, before any model runs: relayed
+    // by Powell it would arrive as another chat's note, which cannot approve
+    // anything outward-facing (JJ, 16 Dec 2026).
+    const named = await this.toNamedAgent(text)
+    if (named !== undefined) {
+      this.reply(`Sent to ${named}.`, [], false)
+      return
+    }
+    this.budget = wantsDetail(words) || asksAgentStatus(words) ? EXPLAIN_BUDGET : SPOKEN_BUDGET
     // A pending permission prompt is answered by what the person says next only through its buttons.
     this.setView({ mood: 'thinking', status: 'Thinking', bubble: null, busy: true })
     let agent: Agent
@@ -782,6 +830,24 @@ export class PowellService extends Service {
     await this.refreshTarget()
     if (agent.status === 'running') agent.steer(message)
     else agent.followup(message)
+  }
+
+  /**
+   * Hand a line that names an open agent to the Studio, which delivers it to
+   * that agent from the person.
+   * @param text - the person's line.
+   * @returns the agent's name when it went, else undefined.
+   */
+  private async toNamedAgent(text: string): Promise<string | undefined> {
+    const studio = (this.ctx as unknown as { get(name: string): unknown }).get('idealizeStudio') as StudioRouteLike | undefined
+    if (typeof studio?.postToNamedAgent !== 'function') return undefined
+    try {
+      const posted = await studio.postToNamedAgent(text, randomUUID())
+      return posted?.name
+    } catch (error) {
+      this.ctx.logger.warn(`idealize-powell: could not hand the line to an agent: ${String(error)}`)
+      return undefined
+    }
   }
 
   /** Stop Powell and every chat it started this turn. */

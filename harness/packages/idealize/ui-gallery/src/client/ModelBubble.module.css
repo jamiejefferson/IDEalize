@@ -1,0 +1,10 @@
+/* The person's message in the 3D view's chat column. It sits apart from
+   ModelView.module.css as MessageItem's does from ChatView's: the column
+   scrolls on the base surface, and the bubble's surface is not the scroller's. */
+.question {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--dsw-specific-bubble);
+}

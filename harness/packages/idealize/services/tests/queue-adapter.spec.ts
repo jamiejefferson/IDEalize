@@ -15,6 +15,7 @@ import {
   resultFilesFrom,
 } from '../src/adapters/queue-api.ts'
 import type { InputSchema } from '../src/adapters/input-schema.ts'
+import { modelPrice } from '../src/adapters/queue-pricing.ts'
 import { MEDIA_SERVICES } from '../src/media-directory.ts'
 import { SEEDANCE_DOCUMENT } from './seedance-document.ts'
 
@@ -24,7 +25,7 @@ const FAL_BACKEND_ID = FAL.id
 const CATEGORIES = FAL.categories!
 
 /** One catalogue row, as the cache would hold it. */
-function model(id: string, name: string, artefact: 'image' | 'video' | 'audio'): GenModelInfo {
+function model(id: string, name: string, artefact: 'image' | 'video' | 'audio' | 'model'): GenModelInfo {
   return { id, name, artefact, inputModalities: ['text'], outputMediaTypes: [`${artefact}/*`] }
 }
 
@@ -46,7 +47,7 @@ const PAGE = {
   next_cursor: 'Mg',
 }
 
-function request(model: string, artefact: 'image' | 'video' | 'audio' = 'video', overrides: Partial<GenerationRequest> = {}): GenerationRequest {
+function request(model: string, artefact: 'image' | 'video' | 'audio' | 'model' = 'video', overrides: Partial<GenerationRequest> = {}): GenerationRequest {
   return {
     schemaVersion: GENERATION_SCHEMA_VERSION,
     taskIntent: `generate-${artefact}`,
@@ -375,7 +376,7 @@ describe('the backend', () => {
     const fresh = backend(fal, null)
     expect(fresh.credential).toEqual({ displayName: 'fal.ai', env: 'FAL_KEY' })
     expect(fresh.describe().map(descriptor => `${descriptor.artefact}:${descriptor.availability}`)).toEqual([
-      'image:no-credential', 'video:no-credential', 'audio:no-credential',
+      'image:no-credential', 'video:no-credential', 'audio:no-credential', 'model:no-credential',
     ])
     await fresh.refresh()
     expect(fresh.describe().every(descriptor => descriptor.availability === 'no-credential')).toBe(true)
@@ -923,5 +924,106 @@ describe('the backend as the composition builds it', () => {
     })
     await expect(backend(fal).generate(request('fal-ai/veo3.1'), () => {}, controller.signal))
       .rejects.toMatchObject({ code: 'ABORTED' })
+  })
+})
+
+describe('a 3D model', () => {
+  const tripo = model('acme/h3/text-to-3d', 'Tripo', 'model')
+  const GLB = 'https://files/m.glb'
+  const files = {
+    [GLB]: { type: 'model/gltf-binary', bytes: 'GLBBYTES' },
+    'https://files/m.fbx': { type: 'application/octet-stream', bytes: 'FBX' },
+    'https://files/p.png': { type: 'image/png', bytes: 'PNG' },
+  }
+  const run = async (fal: ReturnType<typeof fakeFal>, overrides: Partial<GenerationRequest> = {}, uploadUrl?: string) => {
+    const fresh = backend(fal, 'fal-secret', { cached: [tripo], inputSchemaUrl: null, ...uploadUrl === undefined ? {} : { uploadUrl } })
+    return fresh.generate(request(tripo.id, 'model', overrides), () => {}, new AbortController().signal)
+  }
+
+  it('keeps the one GLB a result names, reads it once, and leaves the FBX and the preview unread', async () => {
+    // Tripo's result as fal documents it: the mesh twice, an FBX beside it and a preview picture.
+    const fal = fakeFal({
+      files,
+      result: {
+        model_mesh: { url: GLB, content_type: 'model/gltf-binary' },
+        model_urls: { glb: { url: GLB, content_type: 'model/gltf-binary' }, fbx: { url: 'https://files/m.fbx' }, base_model: null },
+        rendered_image: { url: 'https://files/p.png', content_type: 'image/png' },
+      },
+    })
+    const result = await run(fal)
+    expect(result.artefact).toBe('model')
+    expect(result.outputs).toEqual([{ mediaType: 'model/gltf-binary', data: Buffer.from('GLBBYTES').toString('base64') }])
+    expect(fal.calls.filter(call => call.url.startsWith('https://files/')).map(call => call.url)).toEqual([GLB])
+  })
+
+  it('reads the reply Tripo H3.1 sent on 16 Dec 2026 as one shape, read once', async () => {
+    // fal's reply to the paid test, with the file addresses replaced: the mesh three times under one address,
+    // empty FBX and PBR slots, a preview.
+    const mesh = { url: GLB, content_type: 'model/gltf-binary', file_name: 'model.glb', file_size: 41456580 }
+    const fal = fakeFal({
+      files,
+      result: {
+        model_mesh: mesh,
+        model_urls: { glb: mesh, fbx: null, base_model: mesh, pbr_model: null },
+        rendered_image: { url: 'https://files/p.png', content_type: 'image/png', file_name: 'preview.png', file_size: 52760 },
+        task_id: 'b0f33eb5-707f-45cd-ba1a-4c875fa14a2a',
+      },
+    })
+    const result = await run(fal)
+    expect(result.outputs).toEqual([{ mediaType: 'model/gltf-binary', data: Buffer.from('GLBBYTES').toString('base64') }])
+    expect(fal.calls.filter(call => call.url.startsWith('https://files/')).map(call => call.url)).toEqual([GLB])
+  })
+
+  it('reads only the GLB from the reply Meshy 7 retexture sent on 16 Dec 2026, past its OBJ, STL and textures', async () => {
+    const glb = { url: GLB, content_type: 'model/gltf-binary', file_name: 'model.glb' }
+    const other = (name: string, type: string) => ({ url: `https://files/${name}`, content_type: type, file_name: name })
+    const fal = fakeFal({
+      files,
+      result: {
+        model_urls: { obj: other('model.obj', 'model/obj'), stl: other('model.stl', 'model/stl'), usdz: other('model.usdz', 'model/vnd.usdz+zip'), glb, blend: null },
+        model_glb: glb,
+        thumbnail: other('preview.png', 'image/png'),
+        texture_urls: [{ base_color: other('texture_0.png', 'image/png') }],
+        text_style_prompt: 'Seat in cream boucle wool fabric.',
+      },
+    })
+    expect((await run(fal)).outputs).toEqual([{ mediaType: 'model/gltf-binary', data: Buffer.from('GLBBYTES').toString('base64') }])
+    expect(fal.calls.filter(call => call.url.startsWith('https://files/')).map(call => call.url)).toEqual([GLB])
+  })
+
+  it('finds the GLB when the mesh field holds another format, by its extension', async () => {
+    const fal = fakeFal({
+      files: { ...files, 'https://files/n.glb': { type: 'application/octet-stream', bytes: 'GLB2' } },
+      result: { model_mesh: { url: 'https://files/m.fbx' }, model_urls: { glb: { url: 'https://files/n.glb' } } },
+    })
+    expect((await run(fal)).outputs).toEqual([{ mediaType: 'model/gltf-binary', data: Buffer.from('GLB2').toString('base64') }])
+  })
+
+  it('sends a shape from a picture to the picture endpoint of the same family', async () => {
+    const fal = fakeFal({ files, result: { model_mesh: { url: GLB, content_type: 'model/gltf-binary' } } })
+    await run(fal, { attachments: [{ mediaType: 'image/png', data: 'IMG' }] })
+    expect(fal.calls.some(call => call.url === 'https://queue/acme/h3/image-to-3d')).toBe(true)
+    expect(fal.calls.some(call => call.url === 'https://queue/acme/h3/text-to-3d')).toBe(false)
+  })
+
+  it('sends a saved model from the project as a file the service hosts, so it can be worked on after the provider\'s copy has gone', async () => {
+    const fal = fakeFal({
+      files,
+      result: { model_mesh: { url: GLB, content_type: 'model/gltf-binary' } },
+      upload: url => url.startsWith('https://upload/') ? Response.json({ upload_url: 'https://store/put/9', file_url: 'https://store/files/9.glb' }) : new Response(null, { status: 200 }),
+    })
+    const saved = { mediaType: 'model/gltf-binary', data: Buffer.from('SAVEDGLB').toString('base64') }
+    await run(fal, { attachments: [saved] }, 'https://upload/initiate')
+    const put = fal.calls.find(call => call.url === 'https://store/put/9')
+    expect(Buffer.from(put?.init?.body as Uint8Array).toString()).toBe('SAVEDGLB')
+    expect(JSON.parse(fal.bodyOf(fal.calls.find(call => call.url === 'https://queue/acme/h3/text-to-3d')?.init)))
+      .toEqual({ prompt: 'a kite over a beach', model_url: 'https://store/files/9.glb' })
+  })
+
+  it('reads the 3D categories as models, and prices one per run', () => {
+    const page = { models: [{ endpoint_id: 'tripo3d/h3.1/text-to-3d', metadata: { display_name: 'Tripo H3.1', category: 'text-to-3d', status: 'active', kind: 'inference' } }] }
+    expect(liveModelsFrom(page, CATEGORIES).map(row => [row.artefact, row.outputMediaTypes])).toEqual([['model', ['model/gltf-binary']]])
+    expect(modelPrice({ unitPrice: 0.1, unit: 'requests', currency: 'USD' }, 'model').perOutput).toEqual({ amount: 0.1, output: 'model' })
+    expect(modelPrice({ unitPrice: 0.002, unit: 'compute seconds', currency: 'USD' }, 'model').perOutput).toBeUndefined()
   })
 })

@@ -41,11 +41,12 @@ import { peersNotice, projectOf } from './peers.ts'
 import { runsWhenOpened } from './runnable.ts'
 import { pickName, poolFor } from './names.ts'
 import { foldAgentName } from './projection.ts'
+import { claudeExchanges } from './claude-log.ts'
 import { presetOfRole, ROLE_OPENING, ROLE_TITLES, roleOfPreset, STUDIO_AGENT_NAME } from './roles.ts'
 import type { CommConfig } from './config.ts'
 import type { CommRole } from './store.ts'
 import { chatNameFromTask, COMM_TURNS, COMMANDS_SECTION, NOTE_AUTHORITY_RULE, TRUNCATION_WARNING, Wire } from './wire.ts'
-import type { CommExchange, CommMessage, CommRequest, CommResponse, CommRung, CommSessionInfo, CommTurn, StudioTaskRow } from './wire.ts'
+import type { CommAgentReport, CommExchange, CommMessage, CommRequest, CommResponse, CommRung, CommSessionInfo, CommTurn, StudioTaskRow } from './wire.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -249,7 +250,16 @@ interface PeopleLike {
 }
 
 /** The terminal plugin's nudge and turn report, probed structurally so comm takes no dependency on it. */
+/** Runs one `idealize director` action; set by the Director when it starts. */
+export type DirectorHandler = (
+  action: string, id?: string, text?: string, scope?: string,
+) => Promise<{ ok: true; info: string } | { ok: false; error: string }>
+
 interface TerminalsLike {
+  /** The Terminal chats whose CLI is working right now. */
+  working?(): string[]
+  /** The Terminal chats waiting on a prompt (a permission or a question). */
+  waiting?(): string[]
   nudge?(sessionId: string, text: string, wanted?: () => boolean): boolean
   turn?(sessionId: string, turn: CommTurn): boolean
 }
@@ -266,6 +276,55 @@ export function spaceOfRequest(said: string): SpaceId | undefined {
   if (['video', 'videos', 'motion', 'film'].includes(word)) return 'motion'
   if (word === 'chat') return 'chat'
   return undefined
+}
+
+/**
+ * The app's own wake lines, typed into a Terminal chat for it, named for what
+ * they were: Claude Code records them as prompts.
+ * @param question - an exchange's opening line.
+ * @returns the label, or undefined for a line the person wrote.
+ */
+export function noticeLabel(question: string): string | undefined {
+  if (question.startsWith(MAIL_NOTICE.slice(0, 40))) return '(woken by a note from another chat)'
+  if (question.startsWith(STUDIO_MAIL_NOTICE.slice(0, 40))) return '(woken by a note from the person in the Studio)'
+  if (question.startsWith(WAKE_NOTICE.slice(0, 40))) return '(woken by a change on the Studio timeline)'
+  return undefined
+}
+
+/** How much of a chat's last request `agents` carries. */
+const ASKED_CLIP = 300
+
+/** How much of the end of a chat's latest reply `agents` carries. */
+const LATEST_CLIP = 1200
+
+/**
+ * The start of a text, cut on a word boundary.
+ * @param text - the text.
+ * @param max - the most characters kept.
+ * @returns the text, or its start with an ellipsis.
+ */
+export function clipStart(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  if (flat.length <= max) return flat
+  const cut = flat.slice(0, max)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
+/**
+ * The end of a text, starting at a sentence or line where one falls near the
+ * cut: a reply's outcome and its question to the person come last.
+ * @param text - the text.
+ * @param max - the most characters kept.
+ * @returns the text, or an ellipsis and its end.
+ */
+export function clipEnd(text: string, max: number): string {
+  const trimmed = text.trim()
+  if (trimmed.length <= max) return trimmed
+  const tail = trimmed.slice(-max)
+  const breakAt = tail.search(/(?<=[.!?])\s|\n/)
+  const start = breakAt >= 0 && breakAt < max / 2 ? breakAt + 1 : tail.indexOf(' ') + 1
+  return `…${tail.slice(start).trim()}`
 }
 
 function failure(error: string): CommResponse {
@@ -390,6 +449,7 @@ function interrupts(request: CommRequest): boolean {
 /** The refusals worth a line in the note log: a chat reaching past its bounds, as opposed to a typing slip. */
 const AUDITED_COMMANDS: ReadonlySet<CommRequest['command']> = new Set(['spawn', 'transcript', 'reveal'])
 
+/** Chat-to-chat messaging: names, mailboxes, wake notices, the `idealize` commands, and the Studio links between chats. */
 export class IdealizeComm extends Service {
   /** The current settings section (preset→role mapping, background post window); the plugin swaps this for the settings source. */
   config: () => CommConfig
@@ -408,6 +468,8 @@ export class IdealizeComm extends Service {
 
   /** Background generations awaiting their one Studio line, keyed by session id. */
   private readonly pendingBackground = new Map<string, PendingBackground>()
+  /** Each woken chat's event count when its last mail notice went in, so a chat is woken again only after it has run a turn. */
+  private readonly noticedAt = new Map<string, number>()
 
   /**
    * The messaging rules for a command-line agent in a Terminal chat. Claude
@@ -749,6 +811,17 @@ export class IdealizeComm extends Service {
     return this.noteLog.read(Math.max(1, Math.min(limit, 1000)))
   }
 
+  /** The Director's command handler, set once the Director starts. */
+  private director: DirectorHandler | undefined
+
+  /**
+   * Hand the `director` command to the Director.
+   * @param handler - runs one action and returns the text to print.
+   */
+  setDirector(handler: DirectorHandler | undefined): void {
+    this.director = handler
+  }
+
   private async answer(request: CommRequest, caller: CommCaller): Promise<CommResponse> {
     // Two commands read no roster, and building one walks every stored chat:
     // a ping, and a board nobody sent (its scope is the path alone). The bars
@@ -794,6 +867,19 @@ export class IdealizeComm extends Service {
         return this.terminals()?.turn?.(me.id, request.turn) === true ? { ok: true } : failure('this chat has no terminal open here')
       }
 
+      case 'director': {
+        // The Director's controls: anyone may read them; only the person
+        // (the app) and the Studio manager may change them or answer a proposal.
+        const handler = this.director
+        if (handler === undefined) return failure('the Director is not running')
+        const action = request.body ?? 'status'
+        if (caller.shell && me?.role !== 'studio-agent' && !['status', 'lessons'].includes(action)) {
+          return failure('only the person or the Studio manager can change the Director')
+        }
+        const result = await handler(action, request.target, request.title, request.name)
+        return result.ok ? { ok: true, info: result.info } : failure(result.error)
+      }
+
       case 'people': {
         const people = (this.ctx as unknown as { get(name: string): unknown }).get('idealizePeople') as PeopleLike | undefined
         if (people === undefined) return failure('People is not part of this build')
@@ -833,14 +919,25 @@ export class IdealizeComm extends Service {
         // note sitting until the person next talks to it.
         const recipient = found.session.live
         const notice = fromStudio ? STUDIO_MAIL_NOTICE : MAIL_NOTICE
-        const first = found.session.id !== request.from && this.store.unread(found.session.id) === 1
+        const notSelf = found.session.id !== request.from
+        const first = notSelf && this.store.unread(found.session.id) === 1
         // A Terminal chat's agent is the program in its shell: the notice is
-        // typed there, and its own agent behind the terminal stays asleep.
-        if (first && !this.held() && !this.nudgeTerminal(found.session.id, notice) && recipient !== undefined && wakeable(recipient)) {
+        // typed there once, and its own agent behind the terminal stays asleep.
+        const typed = first && !this.held() && this.nudgeTerminal(found.session.id, notice)
+        // An idle chat is woken again when it has run a turn since its last
+        // notice and still has notes unread: one that ended a turn without
+        // reading its inbox would otherwise leave every later note (a second
+        // Studio question) unanswered. Two notes before it starts its turn
+        // still wake it once.
+        const seen = recipient === undefined ? undefined : recipient.session.events.length
+        if (typed && seen !== undefined) this.noticedAt.set(found.session.id, seen)
+        const moved = seen !== undefined && this.noticedAt.get(found.session.id) !== seen
+        if (notSelf && !typed && (first || moved) && !this.held() && recipient !== undefined && wakeable(recipient)) {
           recipient.followup(createUserMessage({
             content: [{ type: 'text', text: notice }],
             source: { kind: 'plugin', plugin: 'idealize-comm', form: 'notice', summary: fromStudio ? 'Studio mail' : 'Mail' },
           }))
+          this.noticedAt.set(found.session.id, recipient.session.events.length)
         }
         return {
           ok: true,
@@ -950,9 +1047,9 @@ export class IdealizeComm extends Service {
           return failure(`${found.session.name ?? found.session.label} is in another project, and a chat can only read the chats in its own`)
         }
         const limit = Math.max(1, Math.min(request.limit ?? 10, 50))
-        const events = await this.eventsOf(found.session)
-        if (events === undefined) return failure(`no transcript available for ${found.session.id}`)
-        const exchanges = foldExchanges(events).slice(-limit).map(exchange => ({
+        const read = await this.exchangesOf(found.session)
+        if (read === undefined) return failure(`no transcript available for ${found.session.id}`)
+        const exchanges = read.exchanges.slice(-limit).map(exchange => ({
           ...exchange,
           ...exchange.answer !== undefined && exchange.answer.length > 4000
             ? { answer: `${exchange.answer.slice(0, 4000)}…` }
@@ -960,6 +1057,9 @@ export class IdealizeComm extends Service {
         }))
         return { ok: true, exchanges }
       }
+
+      case 'agents':
+        return { ok: true, agents: await this.agents(request, roster, me, caller) }
 
       case 'spawn':
         return this.spawn(request, me, roster, caller)
@@ -1196,6 +1296,118 @@ export class IdealizeComm extends Service {
       return (await persistence.inspect(SessionId(entry.id))).events
     } catch {
       return undefined
+    }
+  }
+
+  /**
+   * What a chat has been asked and has answered. A Terminal chat's own log
+   * holds the terminal, so its CLI's conversation is read instead: Claude
+   * Code's file, found from the chat's id (`claude-log.ts`).
+   * @param entry - the chat.
+   * @returns the exchanges and when the chat last moved, or undefined when nothing is readable.
+   */
+  private async exchangesOf(entry: RosterEntry): Promise<{ exchanges: CommExchange[]; at?: number } | undefined> {
+    const events = await this.eventsOf(entry)
+    const terminal = events !== undefined && foldSpace(events) === 'terminal'
+    if (events !== undefined && !terminal) {
+      const last = events.at(-1)?.time
+      return { exchanges: foldExchanges(events), ...last === undefined ? {} : { at: last } }
+    }
+    try {
+      const claude = await claudeExchanges(entry.id)
+      if (claude !== undefined) return claude
+    } catch (error) {
+      this.ctx.logger.warn(`idealize-comm: could not read ${entry.id}'s conversation: ${String(error)}`)
+    }
+    return events === undefined ? undefined : { exchanges: [] }
+  }
+
+  /**
+   * Every open chat the caller may read, with its last request and the end
+   * of its latest reply: what Powell answers "what are the agents doing" from
+   * (JJ, 16 Dec 2026). It reads logs and wakes nobody. The Studio manager
+   * sees every project; any other chat sees its own project's chats.
+   * @param request - `path` narrows the report to one project.
+   * @param roster - every chat.
+   * @param me - the asking chat.
+   * @param caller - whether a chat's shell asked.
+   * @returns the reports, by project, the most recently active first within each.
+   */
+  private async agents(
+    request: CommRequest,
+    roster: readonly RosterEntry[],
+    me: RosterEntry | undefined,
+    caller: CommCaller,
+  ): Promise<CommAgentReport[]> {
+    const roots = this.ctx.get('workspaceRegistry')?.list().map(workspace => workspace.path) ?? []
+    const only = request.path !== undefined && request.path !== '' ? projectOf(resolve(request.path), roots) : undefined
+    const working = new Set(this.terminals()?.working?.() ?? [])
+    const chosen = roster.filter(entry => entry.live !== undefined
+      && entry.id !== me?.id
+      && entry.role !== 'studio-agent'
+      && (!caller.shell || this.mayRead(me, entry))
+      && (only === undefined || (entry.cwd !== undefined && projectOf(entry.cwd, roots) === only)))
+    const reports = await Promise.all(chosen.map(async (entry): Promise<CommAgentReport & { at: number; project: string }> => {
+      const read = await this.exchangesOf(entry)
+      const last = read?.exchanges.at(-1)
+      const status = this.store.status(entry.id)
+      const at = read?.at ?? 0
+      return {
+        id: entry.id,
+        ...entry.name === undefined ? {} : { name: entry.name },
+        title: entry.label,
+        ...entry.cwd === undefined ? {} : { projectPath: entry.cwd },
+        state: entry.running || working.has(entry.id) ? 'working' : 'idle',
+        ...status === undefined ? {} : { status: Wire.cleanStatus(status) },
+        unread: this.store.unread(entry.id),
+        ...at > 0 ? { lastActive: new Date(at).toISOString() } : {},
+        ...last === undefined ? {} : { asked: noticeLabel(last.question) ?? clipStart(last.question, ASKED_CLIP) },
+        ...last?.answer === undefined ? {} : { latest: clipEnd(last.answer, LATEST_CLIP) },
+        at,
+        project: entry.cwd === undefined ? '' : projectOf(entry.cwd, roots),
+      }
+    }))
+    return reports
+      .sort((a, b) => a.project.localeCompare(b.project) || b.at - a.at)
+      .map(({ at: _at, project: _project, ...report }) => report)
+  }
+
+  /**
+   * What the Director reads about one chat when it stops: whether it is
+   * still busy or on a prompt, its unread notes, its project and role, and
+   * its last request and reply in full.
+   * @param chatId - the chat's session id.
+   * @returns the view, or undefined when no open chat has that id.
+   */
+  async stopView(chatId: string): Promise<{
+    id: string
+    name: string
+    project: string
+    role: string | undefined
+    busy: boolean
+    waiting: boolean
+    unread: number
+    at: number
+    asked: string | undefined
+    reply: string | undefined
+  } | undefined> {
+    const entry = (await this.roster()).find(row => row.id === chatId)
+    if (entry?.live === undefined) return undefined
+    const terminals = this.terminals()
+    const roots = this.ctx.get('workspaceRegistry')?.list().map(workspace => workspace.path) ?? []
+    const read = await this.exchangesOf(entry)
+    const last = read?.exchanges.at(-1)
+    return {
+      id: entry.id,
+      name: entry.name ?? entry.label,
+      project: entry.cwd === undefined ? '' : projectOf(entry.cwd, roots),
+      role: entry.role,
+      busy: entry.running || (terminals?.working?.() ?? []).includes(entry.id),
+      waiting: (terminals?.waiting?.() ?? []).includes(entry.id),
+      unread: this.store.unread(entry.id),
+      at: read?.at ?? 0,
+      asked: last === undefined ? undefined : noticeLabel(last.question) ?? last.question,
+      reply: last?.answer,
     }
   }
 

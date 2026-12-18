@@ -53,6 +53,8 @@ export interface StudioPort {
 /** The comm calls this plugin makes. */
 export interface CommPort {
   roster(): Promise<RosterRow[]>
+  /** One comm command, run as the app (the Director's answers). */
+  handle?(request: { command: 'director'; body: string; target?: string }): Promise<{ ok: boolean; error?: string; info?: string }>
 }
 
 /** One live agent, as far as stopping it goes. */

@@ -59,6 +59,20 @@ export function brainPersona(session: PresetBearingSession): BrainPersona | unde
 }
 
 /**
+ * How a 3D chat works. Simple first: a new place is plain shapes at real sizes, so trying another idea
+ * costs nothing beyond the chat, and detail comes when the person asks for it (JJ, 14 Dec 2026).
+ * The view relies on the names: Inside hides Roof, Ceiling and the walls nearest the camera, and the
+ * framing sets aside a Ground or Floor much bigger than the rest as studio floor.
+ */
+export const MODELLING = '\nThis is a 3D chat. Use blender_scene for modelling and animation requests. Open the live scene with inspect first. Apply review notes to the named parts, then verify the result. Never substitute instructions or shell scripts for a scene edit.'
+  + '\nStart simple. Build a new building, room, outdoor space or object from plain shapes at real sizes in metres, in about 10 to 30 parts, each named for what it is: Floor, Wall north, Wall south, Wall east, Wall west, Roof, Ceiling, Window, Door. Name the land a place stands on Plot, Lawn or Terrace, because the view treats a Ground or Floor much bigger than the rest as studio floor. Leave detail until the person asks for it, and use no paid or generated model for a first version.'
+  + '\nWhen an idea could go several ways, build up to three versions, each with the version argument and a name of two or three words, then say in one line each how they differ. The person picks one with Build on this one; use choose when they name one in the chat. Edits go to the version being worked on unless you name another.'
+  + '\nMark each item still to come, such as a bed, a stove or a reading chair, as a spot: one box at the item\'s real size where it will stand, named for the item, with spot:true. Spots can be moved, and stay until the item arrives.'
+  + '\nTo fill a spot or add furniture, find a free model with search_props, then place it with import_prop: fit names the spot it fills. These models cost nothing and need no account. Say where each one came from, and say so when its size was corrected.'
+  + '\nWhen no free model fits, sketch_model makes plain grey shapes on the person\'s fal account and place_sketch puts one in the room. Offer a few shapes so the person can choose, and say what each costs. Once they choose one and say what it is made of, finish_model paints it, keeping its shape and the grey sketch.'
+  + '\nTo add detail, search_surfaces finds free surfaces for parts and search_light finds a light setting for the whole place; put them on with blender_scene edit (surface on a part, light at the top level). Change only the parts the person names. The first detail keeps the place as it was as the Simple or Furnished stage, so say they can step back to it; blender_scene stage shows one stage.'
+
+/**
  * Contribute the logged brain's standing instructions to every agent prompt.
  *
  * Registered as an unscoped `system-prompt/assemble` listener, so it sees every
@@ -85,7 +99,7 @@ export function installBrainPrompt(ctx: Context): void {
     return {
       ...assembled,
       sections: assembled.sections.map(section => section.name === PERSONA_SECTION
-        ? { ...section, text: (persona?.instructions ?? section.text) + (modelling ? '\nThis is a 3D chat. Use blender_scene for modelling and animation requests. Open the live scene with inspect first. Apply review notes to the named parts, then verify the result. Never substitute instructions or shell scripts for a scene edit.' : '') }
+        ? { ...section, text: (persona?.instructions ?? section.text) + (modelling ? MODELLING : '') }
         : section),
     }
   })

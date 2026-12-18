@@ -27,7 +27,7 @@ export const MAX_COUNT = 8
  * times the composer's longest fallback option (10 s), and 300 s of audio
  * covers a full song.
  */
-export const MAX_SECONDS: Readonly<Record<Exclude<GenArtefact, 'image'>, number>> = { video: 60, audio: 300 }
+export const MAX_SECONDS: Readonly<Record<Exclude<GenArtefact, 'image' | 'model'>, number>> = { video: 60, audio: 300 }
 
 /** Input names a provider may read as "how many", across the adapters. */
 const COUNT_INPUTS = ['n', 'num_images', 'num_outputs', 'batch_size', 'number_of_images', 'count']
@@ -65,7 +65,8 @@ export function assertWithinCaps(
     throw new Error(`${toolName} can make at most ${String(MAX_COUNT)} in one call, and this asked for ${String(most)}. `
       + 'Ask for fewer. If the person wants more, tell them why you stopped and let them decide.')
   }
-  if (artefact === 'image') return
+  // A picture or a 3D model has no length.
+  if (artefact === 'image' || artefact === 'model') return
   const seconds = [
     args.duration_s,
     ...SECOND_INPUTS.map(input => numeric(options[input])),

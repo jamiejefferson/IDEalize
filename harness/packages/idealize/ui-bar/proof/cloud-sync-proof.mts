@@ -1,12 +1,14 @@
 /**
  * Proof run (not a vitest spec) for the Files pane's Cloud Sync tab: boot the
- * REAL assembled IDEalize app on scratch data with two pulled files already in
- * the holding folder, open Files, open Cloud Sync, add one file to the project
- * and remove the other, and read each state back off the app's own layout.
+ * REAL assembled IDEalize app on scratch data with a list of three Drive files
+ * already in place, two of them downloaded, open Files, open Cloud Sync, open
+ * one, add one to the project, hide one, and read each state back off the
+ * app's own layout.
  *
- * The pull itself is not run here: the scratch HOME has no Claude sign-in, so
- * a pull is proven separately against a real Drive account. The run does press
- * Pull once to show the line a person reads when Claude Code cannot start.
+ * The list and the download are not run against Drive here: the scratch HOME
+ * has no Claude sign-in, so both are proven separately against a real Drive
+ * account. The run does open the file not yet downloaded, and presses Get files,
+ * to show the line a person reads when Claude Code cannot start.
  *
  * Isolation is the Files viewer proof's: `DSH_HOME` and `HOME` sit inside one
  * temporary directory, the calling shell's `DSH_*`, `IDEALIZE_*` and `CLAUDE*`
@@ -62,19 +64,23 @@ if (leaked.length > 0) throw new Error(`refusing to run: the live app's variable
 console.log(`isolated: HOME=${String(env.HOME)}`)
 console.log(`isolated: DSH_HOME=${String(env.DSH_HOME)}`)
 
-// ── Two files a pull left in the holding folder ────────────────────────────
+// ── A list of three Drive files, two of them downloaded ────────────────────
 const holding = join(dshHome, 'idealize', 'cloudsync', 'google-drive')
 await mkdir(join(holding, 'files'), { recursive: true })
 const NOTE = 'Kick-off notes.md'
 const SHEET = 'Budget.csv'
 await writeFile(join(holding, 'files', NOTE), '# Kick-off notes\n\nPulled from Drive for the proof.\n')
 await writeFile(join(holding, 'files', SHEET), 'item,cost\nvenue,1200\n')
+const NOTE_TITLE = 'Kick-off notes'
+const SHEET_TITLE = 'Budget'
+const DECK_TITLE = 'Studio deck with a long name that has to wrap inside a narrow Files pane'
+const GOOGLE = 'application/vnd.google-apps.'
 await writeFile(join(holding, 'index.json'), JSON.stringify({
-  folder: 'IDEalize inbox',
-  pulledAt: '2026-12-09T09:00:00.000Z',
+  pulledAt: '2026-12-12T09:00:00.000Z',
   files: [
-    { name: NOTE, title: 'Kick-off notes', size: 52, added: [] },
-    { name: SHEET, title: 'Budget', size: 22, added: [] },
+    { id: 'note1', title: NOTE_TITLE, type: `${GOOGLE}document`, modified: '2026-12-12T08:30:00Z', name: NOTE, size: 52, added: [] },
+    { id: 'sheet1', title: SHEET_TITLE, type: `${GOOGLE}spreadsheet`, modified: '2026-12-11T16:00:00Z', name: SHEET, size: 22, added: [] },
+    { id: 'deck1', title: DECK_TITLE, type: `${GOOGLE}presentation`, modified: '2026-12-10T10:00:00Z', added: [] },
   ],
 }))
 await writeFile(join(projectDir, 'README.md'), '# Proof project\n')
@@ -260,13 +266,19 @@ await state('1-tab', async () => {
   const tab = await files.locator('[data-tab="cloudSync"]').boundingBox()
   expect(strip !== null && tab !== null && tab.x >= strip.x - 0.5 && tab.x + tab.width <= strip.x + strip.width + 0.5, `the tab's whole name is in view: ${JSON.stringify(tab)} in ${JSON.stringify(strip)}`)
   expect(await files.locator('[data-kind]').count() === 0, 'the second row of tabs is gone')
-  expect((await cloud.locator('[data-cloud-folder]').inputValue()) === 'IDEalize inbox', 'the Drive folder field holds the folder last pulled')
-  expect(await cloud.getByRole('button', { name: 'Pull from Google Drive' }).isVisible(), 'the Pull from Google Drive action shows')
+  expect(await cloud.locator('input, [data-cloud-folder]').count() === 0, 'the pane asks for no Drive folder')
+  const sentence = await cloud.locator('[data-cloud-ask]').evaluate(node => [...node.children].map(part => part instanceof HTMLSelectElement ? part.selectedOptions[0]?.textContent : part.textContent).join(' '))
+  expect(sentence === 'Get the last 10 files from Google Docs', `the request reads as a sentence: ${JSON.stringify(sentence)}`)
+  const places = await cloud.locator('[data-cloud-from] option').allTextContents()
+  expect(places.join('|') === 'Google Drive|Google Docs|Google Sheets|Google Slides', `the places on offer: ${JSON.stringify(places)}`)
+  expect(await cloud.getByRole('button', { name: 'Get files' }).isVisible(), 'the Get files action shows')
   const names = await cloud.locator('[data-cloud-file]').evaluateAll(rows => rows.map(row => row.getAttribute('data-cloud-file')))
-  expect(JSON.stringify(names) === JSON.stringify([NOTE, SHEET]), `both pulled files are listed: ${JSON.stringify(names)}`)
+  expect(JSON.stringify(names) === JSON.stringify([NOTE_TITLE, SHEET_TITLE, DECK_TITLE]), `the three latest files are listed by their Drive titles: ${JSON.stringify(names)}`)
+  const meta = (await cloud.locator(`[data-cloud-file="${NOTE_TITLE}"] button`).first().textContent() ?? '').trim()
+  expect(meta.includes('12 Dec'), `a row shows when the file last changed: ${JSON.stringify(meta)}`)
   // Nothing is clipped: every row's controls sit inside the pane.
   const pane = await cloud.boundingBox()
-  const boxes = await cloud.locator('[data-cloud-file] button, [data-cloud-file] select, [data-cloud-pull], [data-cloud-folder]').evaluateAll(nodes => nodes.map((node) => {
+  const boxes = await cloud.locator('[data-cloud-file] button, [data-cloud-file] select, [data-cloud-ask] select, [data-cloud-pull]').evaluateAll(nodes => nodes.map((node) => {
     const box = node.getBoundingClientRect()
     return { left: box.left, right: box.right, width: box.width }
   }))
@@ -275,14 +287,14 @@ await state('1-tab', async () => {
 })
 
 await state('2-open', async () => {
-  await cloud.locator(`[data-cloud-file="${NOTE}"] button`).first().click()
+  await cloud.locator(`[data-cloud-file="${NOTE_TITLE}"] button`).first().click()
   const viewer = page.locator('[data-viewer-body]')
   await viewer.getByText('Pulled from Drive for the proof.').waitFor({ timeout: 15_000 })
-  expect(true, 'a pulled Markdown file opens in the viewer')
+  expect(true, 'a downloaded Google Doc opens in the viewer')
 })
 
 await state('3-add', async () => {
-  const row = cloud.locator(`[data-cloud-file="${NOTE}"]`)
+  const row = cloud.locator(`[data-cloud-file="${NOTE_TITLE}"]`)
   const options = await row.locator('select option').allTextContents()
   console.log(`  projects offered: ${JSON.stringify(options)}`)
   expect(options.length === 2 && options[0] === 'Add to project…', `the menu offers the open project: ${JSON.stringify(options)}`)
@@ -290,36 +302,67 @@ await state('3-add', async () => {
   await row.getByText(/Added to /u).waitFor({ timeout: 15_000 })
   const landed = await readFile(join(projectDir, NOTE), 'utf8').catch(() => '')
   expect(landed.startsWith('# Kick-off notes'), `the file is in the project folder: ${join(projectDir, NOTE)}`)
-  expect((await stat(join(holding, 'files', NOTE))).isFile(), 'the pulled copy stays in Cloud Sync')
+  expect((await stat(join(holding, 'files', NOTE))).isFile(), 'the downloaded copy stays in Cloud Sync')
   expect((await row.locator('select').inputValue()) === '', 'the menu goes back to "Add to project…"')
+  // The name's own text, measured: the tab's box carries padding that may sit at the strip's scrolled edge.
   const strip = await files.locator('[role="tablist"]').first().boundingBox()
-  const tab = await files.locator('[data-tab="cloudSync"]').boundingBox()
-  expect(strip !== null && tab !== null && tab.x + tab.width <= strip.x + strip.width + 1, `the tab's whole name is still in view after the list redraws: ${JSON.stringify(tab)}`)
+  const label = await files.locator('[data-tab="cloudSync"]').evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = range.getBoundingClientRect()
+    return { x: box.x, width: box.width }
+  })
+  expect(strip !== null && label.x >= strip.x - 0.5 && label.x + label.width <= strip.x + strip.width + 0.5, `the tab's whole name is still in view after the list redraws: ${JSON.stringify(label)} in ${JSON.stringify(strip)}`)
 })
 
-await state('4-remove', async () => {
-  await cloud.locator(`[data-cloud-file="${SHEET}"] [data-cloud-remove]`).click()
-  await cloud.locator(`[data-cloud-file="${SHEET}"]`).waitFor({ state: 'detached', timeout: 15_000 })
-  expect(await stat(join(holding, 'files', SHEET)).then(() => false, () => true), 'the removed file is gone from the holding folder')
-  expect(await cloud.locator('[data-cloud-file]').count() === 1, 'one file is left in the list')
+await state('4-hide', async () => {
+  const hide = cloud.locator(`[data-cloud-file="${SHEET_TITLE}"] [data-cloud-remove]`)
+  expect((await hide.textContent() ?? '').trim() === 'Hide', 'the row\'s action reads Hide')
+  await hide.click()
+  await cloud.locator(`[data-cloud-file="${SHEET_TITLE}"]`).waitFor({ state: 'detached', timeout: 15_000 })
+  expect(await stat(join(holding, 'files', SHEET)).then(() => false, () => true), 'the hidden file\'s copy is gone from the holding folder')
+  expect(await cloud.locator('[data-cloud-file]').count() === 2, 'two files are left in the list')
 })
 
-await state('5-project-tab', async () => {
+await state('5-open-not-downloaded', async () => {
+  const row = cloud.locator(`[data-cloud-file="${DECK_TITLE}"]`)
+  expect(await row.getAttribute('data-cloud-fetched') === null, 'the deck has not come down from Drive yet')
+  await row.locator('button').first().click()
+  await row.getByText('Downloading from Drive…').waitFor({ timeout: 5_000 })
+  expect(true, 'opening a file not yet downloaded says it is downloading')
+  const alert = cloud.locator('[data-cloud-error]')
+  await alert.waitFor({ timeout: 90_000 })
+  const text = (await alert.textContent() ?? '').trim()
+  console.log(`  the line: ${JSON.stringify(text)}`)
+  expect(text.length > 0 && !text.includes('undefined'), 'a download that cannot run says why')
+  expect(await row.getByText('Downloading from Drive…').count() === 0, 'the row stops saying it is downloading')
+  const pane = await cloud.boundingBox()
+  const title = await row.locator('button').first().boundingBox()
+  expect(pane !== null && title !== null && title.x + title.width <= pane.x + pane.width + 0.5, `the long title wraps inside the pane: ${JSON.stringify(title)}`)
+})
+
+await state('6-project-tab', async () => {
   await files.locator('[data-tab="project"]').click()
   await files.locator(`[data-path="${join(projectDir, NOTE)}"]`).waitFor({ timeout: 15_000 })
   expect(true, 'the added file shows under This project')
   expect(await files.locator('[data-cloud-sync]').count() === 0, 'leaving the tab brings the folder tree back')
 })
 
-await state('6-pull-without-claude', async () => {
+await state('7-get-without-claude', async () => {
   await files.locator('[data-tab="cloudSync"]').click()
+  await cloud.locator('[data-cloud-count]').selectOption('25')
+  await cloud.locator('[data-cloud-from]').selectOption('sheets')
   await cloud.locator('[data-cloud-pull]').click()
   const alert = cloud.locator('[data-cloud-error]')
   await alert.waitFor({ timeout: 90_000 })
   const text = (await alert.textContent() ?? '').trim()
   console.log(`  the line: ${JSON.stringify(text)}`)
-  expect(text.length > 0 && !text.includes('undefined'), 'a pull that cannot run says why')
-  expect(await cloud.locator('[data-cloud-file]').count() === 1, 'the files already pulled stay listed')
+  expect(text.length > 0 && !text.includes('undefined'), 'a request that cannot run says why')
+  expect(await cloud.locator('[data-cloud-file]').count() === 2, 'the files already listed stay listed')
+  await files.locator('[data-tab="project"]').click()
+  await files.locator('[data-tab="cloudSync"]').click()
+  await cloud.locator('[data-cloud-ask]').waitFor()
+  expect(await cloud.locator('[data-cloud-count]').inputValue() === '25' && await cloud.locator('[data-cloud-from]').inputValue() === 'sheets', 'the choice is remembered when the tab is opened again')
 })
 
 console.log(`\n${String(passes.length)} passed, ${String(failures.length)} failed`)

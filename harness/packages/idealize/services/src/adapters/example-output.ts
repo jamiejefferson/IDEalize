@@ -14,6 +14,7 @@ const BY_EXTENSION: Readonly<Record<GenArtefact, Readonly<Record<string, string>
   image: { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' },
   video: { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' },
   audio: { mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', m4a: 'audio/mp4' },
+  model: { glb: 'model/gltf-binary' },
 }
 
 /** The media type a URL's extension names for an artefact, or undefined. */

@@ -594,6 +594,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   CronTask: 'scheduled task definition is owned by packages/idealize/cron/src/store.ts',
   TaskView: 'HTTP task projection is owned by packages/idealize/cron/src/index.ts',
   CommMessage: 'mailbox message payload is owned by packages/idealize/comm/src/wire.ts',
+  Proposal: 'Director proposal payload is owned by packages/idealize/comm/src/director/store.ts',
+  DirectorHandler: 'Director command handler is owned by packages/idealize/comm/src/service.ts',
   StudioEvent: 'Studio timeline record is owned by packages/idealize/studio/src/events.ts',
   StudioEventInput: 'Studio event submission is owned by packages/idealize/studio/src/events.ts',
   StudioAppendResult: 'Studio append outcome is owned by packages/idealize/studio/src/store.ts',
